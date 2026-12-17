@@ -111,6 +111,10 @@ class Workshop:
         turn = smooth(t,.31,.94) if self.hidden else smooth(t,.42,.87)
         start = self.start_rotation
         delta = (end.yaw-start.yaw+180)%360-180
+        # Take the opposite arc for the half-turn. Keep small corrections short
+        # when the player has already turned toward the exit.
+        if abs(delta) > 90:
+            delta -= math.copysign(360, delta)
         pitch = start.pitch + ((end.pitch-start.pitch+180)%360-180)*turn
         self.player.set_control_rotation(ue.Rotator(yaw=start.yaw+delta*turn,pitch=pitch-6*dip))
         if t >= 1:
