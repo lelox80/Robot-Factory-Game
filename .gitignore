@@ -1,0 +1,9 @@
+/ProductionContinues/Binaries/
+/ProductionContinues/DerivedDataCache/
+/ProductionContinues/Intermediate/
+/ProductionContinues/Saved/
+/ProductionContinues/.vs/
+/ProductionContinues/Content/Developers/
+__pycache__/
+*.py[cod]
+*.blend[0-9]
