@@ -1,3 +1,4 @@
+import math
 import unreal as ue
 
 V = ue.Vector
@@ -20,11 +21,18 @@ def target_locker(eye, forward):
     return None
 
 
+def smooth(t, start, end):
+    fraction = min(1.0, max(0.0, (t-start)/(end-start)))
+    return fraction*fraction*(3-2*fraction)
+
+
 class Workshop:
     def __init__(self, player, parts):
         self.player = player
         self.pawn = ue.GameplayStatics.get_player_pawn(player.get_world(),0)
         self.movement = self.pawn.get_component_by_class(ue.CharacterMovementComponent)
+        self.transition = None
+        self.doors = [parts['Door'+str(i)] for i in range(len(LOCKERS))]
         self.hidden = False
         self.open = False
         self.fast = False
@@ -37,49 +45,90 @@ class Workshop:
         self.menu = parts['Menu']
         self.hint = parts['Hint']
         self.menu.set_actor_scale3d(V(1,.32,.32))
-        self.hint.set_actor_scale3d(V(1,.135,.105))
+        self.hint.set_actor_scale3d(V(1,.081,.020))
+        camera = self.pawn.get_component_by_class(ue.CameraComponent)
+        snap = ue.AttachmentRule.SNAP_TO_TARGET
+        for actor, height in ((self.menu,0), (self.hint,-6)):
+            actor.attach_to_component(camera,'None',snap,snap,ue.AttachmentRule.KEEP_WORLD,False)
+            actor.set_actor_relative_location(V(19,0,height),False,True)
         self.frames = {}
         self.shown = {}
-        for name in ('Enter','Leave','Debug00','Debug01','Debug10','Debug11'):
+        for name in ('Hide','Exit','Debug00','Debug01','Debug10','Debug11'):
             self.frames[name] = ue.load_object(None,f'/Game/Hall/M_{name}.M_{name}')
 
-    def overlay(self,actor,image,position,rotation):
+    def overlay(self,actor,image):
         if self.shown.get(actor) != image:
             actor.set_actor_hidden_in_game(image is None)
             if image:
                 actor.static_mesh_component.set_material(0,self.frames[image])
             self.shown[actor] = image
-        if image:
-            actor.set_actor_location_and_rotation(position,rotation,False,True)
 
     def place(self,position,yaw):
         self.movement.stop_movement_immediately()
         self.pawn.set_actor_location(position,False,True)
         self.player.set_control_rotation(ue.Rotator(yaw=yaw))
 
-    def enter(self,locker,eye):
-        x,y,yaw = locker
-        self.return_position = self.pawn.get_actor_location()
-        self.return_yaw = self.player.get_control_rotation().yaw
-        self.player.set_ignore_move_input(True)
-        self.movement.disable_movement()
-        self.pawn.set_actor_enable_collision(False)
-        self.hidden = True
-        self.place(V(x,y,166-eye.z+self.return_position.z),yaw)
-        ue.log('STATION hiding ' + str(locker))
+    def begin(self, locker, eye):
+        if not self.hidden:
+            self.locker = locker
+            self.door = self.doors[LOCKERS.index(locker)]
+            self.return_position = self.pawn.get_actor_location()
+            self.return_rotation = self.player.get_control_rotation()
+            self.seat = V(locker[0],locker[1],166-eye.z+self.return_position.z)
+            self.player.set_ignore_move_input(True)
+            self.movement.stop_movement_immediately()
+            self.movement.disable_movement()
+            self.pawn.set_actor_enable_collision(False)
+        self.player.set_ignore_look_input(True)
+        self.start_rotation = self.player.get_control_rotation()
+        self.transition = 0.0
 
     def leave(self):
-        self.place(self.return_position,self.return_yaw)
+        self.pawn.set_actor_location(self.return_position,False,True)
+        self.player.set_control_rotation(self.return_rotation)
         self.pawn.set_actor_enable_collision(True)
         self.movement.set_movement_mode(ue.MovementMode.MOVE_WALKING)
         self.player.set_ignore_move_input(False)
         self.hidden = False
-        ue.log('STATION outside')
 
-    def update(self,eye,forward,rotation):
+    def animate(self, dt):
+        self.transition = min(1.0, self.transition + dt/1.26)
+        t = self.transition
+        x,y,yaw = self.locker
+        path = 1-t if self.hidden else t
+        opening = smooth(path,.08,.36) - smooth(path,.72,1)
+        self.door.set_actor_rotation(ue.Rotator(yaw=yaw+96*opening),False)
+
+        # Align with the opening before crossing the sill.
+        approach = V(x,y,self.return_position.z) + ue.MathLibrary.get_forward_vector(ue.Rotator(yaw=yaw))*126
+        position = self.return_position + (approach-self.return_position)*smooth(path,0,.32)
+        position += (self.seat-approach)*smooth(path,.32,.79)
+        dip = math.sin(math.pi*smooth(path,.25,.85))
+        position.z -= 10*dip
+        self.pawn.set_actor_location(position,False,True)
+
+        end = self.return_rotation if self.hidden else ue.Rotator(yaw=yaw)
+        turn = smooth(t,.31,.94) if self.hidden else smooth(t,.42,.87)
+        start = self.start_rotation
+        delta = (end.yaw-start.yaw+180)%360-180
+        pitch = start.pitch + ((end.pitch-start.pitch+180)%360-180)*turn
+        self.player.set_control_rotation(ue.Rotator(yaw=start.yaw+delta*turn,pitch=pitch-6*dip))
+        if t >= 1:
+            self.transition = None
+            self.player.set_ignore_look_input(False)
+            if self.hidden:
+                self.leave()
+            else:
+                self.hidden = True
+            ue.log('STATION hidden=' + str(self.hidden))
+
+    def update(self,dt,eye,forward):
         held = {name for name,key in self.keys.items() if self.player.is_input_key_down(key)}
         pressed = held - self.previous
         self.previous = held
+        if self.transition is not None:
+            self.animate(dt)
+            return True
         target = target_locker(eye,forward)
         if 'F1' in pressed:
             self.open = not self.open
@@ -97,16 +146,13 @@ class Workshop:
         if self.open and 'Three' in pressed:
             self.fast = not self.fast
             self.pawn.set_editor_property('custom_time_dilation',2.0 if self.fast else 1.0)
-        if 'E' in pressed:
-            if self.hidden:
-                self.leave()
-            elif target:
-                self.enter(target,eye)
+        if 'E' in pressed and (self.hidden or target):
+            self.open = False
+            self.begin(target,eye)
         menu = f'Debug{int(self.hidden)}{int(self.fast)}' if self.open else None
         hint = None
-        if not self.open and (self.hidden or target):
-            hint = 'Leave' if self.hidden else 'Enter'
-        up = ue.MathLibrary.get_up_vector(rotation)
-        self.overlay(self.menu,menu,eye+forward*19,rotation)
-        self.overlay(self.hint,hint,eye+forward*19-up*6,rotation)
-        return self.open or self.hidden
+        if self.transition is None and not self.open and (self.hidden or target):
+            hint = 'Exit' if self.hidden else 'Hide'
+        self.overlay(self.menu,menu)
+        self.overlay(self.hint,hint)
+        return self.open or self.hidden or self.transition is not None

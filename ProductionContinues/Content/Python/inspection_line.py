@@ -44,6 +44,11 @@ class Station:
             self.workshop = Workshop(player,parts)
         self.beam = parts['Beam']
         self.aim = parts['Aim']
+        pawn = ue.GameplayStatics.get_player_pawn(self.world,0)
+        camera = pawn.get_component_by_class(ue.CameraComponent)
+        snap = ue.AttachmentRule.SNAP_TO_TARGET
+        self.aim.attach_to_component(camera,'None',snap,snap,ue.AttachmentRule.KEEP_WORLD,False)
+        self.aim.set_actor_relative_location(V(22,0,0),False,True)
         self.monitors = {name: parts[name].static_mesh_component for name in ('Terminal','Xray')}
         self.images = {}
         for name in ('Wait','Accept','Reject','Travel','Scan','Good','Bad','Blank','Full','Blind','Cut'):
@@ -82,13 +87,12 @@ class Station:
         camera = ue.GameplayStatics.get_player_camera_manager(self.world,0)
         eye = camera.get_camera_location()
         forward = ue.MathLibrary.get_forward_vector(camera.get_camera_rotation())
-        blocked = self.workshop and self.workshop.update(eye,forward,camera.get_camera_rotation())
+        blocked = self.workshop and self.workshop.update(dt,eye,forward)
         self.aim.set_actor_hidden_in_game(bool(blocked))
         hover = None if blocked else hit_test(eye,forward)
         down = self.player.is_input_key_down(self.button)
         click = down and not self.pressed
         self.pressed = down
-        self.aim.set_actor_location(eye + forward * 22,False,True)
         self.elapsed += min(dt,.1)
         if self.phase == 'Travel':
             progress = min(1,self.elapsed / 2.1)
