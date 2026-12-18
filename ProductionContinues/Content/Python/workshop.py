@@ -29,6 +29,8 @@ def smooth(t, start, end):
 class Workshop:
     def __init__(self, player, parts):
         self.player = player
+        from breach import Breach
+        self.breach = Breach(player, parts) if 'Bulkhead0' in parts else None
         self.pawn = ue.GameplayStatics.get_player_pawn(player.get_world(),0)
         self.movement = self.pawn.get_component_by_class(ue.CharacterMovementComponent)
         self.transition = None
@@ -36,9 +38,12 @@ class Workshop:
         self.hidden = False
         self.open = False
         self.fast = False
+        self.lethal = True
+        self.death = None
+        self.fault = ue.load_object(None,'/Game/Hall/A_Fault.A_Fault')
         self.keys = {}
         self.previous = set()
-        for name in ('E','F1','One','Two','Three'):
+        for name in ('E','F1','F2','One','Two','Three','Four','Five','Six','Seven','R'):
             key = ue.Key()
             key.import_text(name)
             self.keys[name] = key
@@ -47,14 +52,28 @@ class Workshop:
         self.menu.set_actor_scale3d(V(1,.32,.32))
         self.hint.set_actor_scale3d(V(1,.081,.020))
         camera = self.pawn.get_component_by_class(ue.CameraComponent)
+        self.camera = camera
+        self.lens = ue.load_object(None,'/Game/Lens/M_Fisheye.M_Fisheye')
+        self.fisheye = False
+        self.set_lens(True)
         snap = ue.AttachmentRule.SNAP_TO_TARGET
         for actor, height in ((self.menu,0), (self.hint,-6)):
             actor.attach_to_component(camera,'None',snap,snap,ue.AttachmentRule.KEEP_WORLD,False)
             actor.set_actor_relative_location(V(19,0,height),False,True)
         self.frames = {}
         self.shown = {}
-        for name in ('Hide','Exit','Debug00','Debug01','Debug10','Debug11'):
-            self.frames[name] = ue.load_object(None,f'/Game/Hall/M_{name}.M_{name}')
+        screens = ['Lens'+format(i,'04b') for i in range(16)]
+        for name in screens+['Hide','Exit','FatalFace','FatalEnd']:
+            folder = 'Lens' if name in screens else 'Hall'
+            self.frames[name] = ue.load_object(None,f'/Game/{folder}/M_{name}.M_{name}')
+
+    def set_lens(self, enabled):
+        if enabled:
+            self.camera.add_or_update_blendable(self.lens,1.0)
+        else:
+            self.camera.remove_blendable(self.lens)
+        self.fisheye = enabled
+        ue.log('Fisheye '+str(enabled))
 
     def overlay(self,actor,image):
         if self.shown.get(actor) != image:
@@ -126,10 +145,62 @@ class Workshop:
                 self.hidden = True
             ue.log('STATION hidden=' + str(self.hidden))
 
+    def die(self):
+        self.open = False
+        self.death = 0.
+        self.player.set_ignore_move_input(True)
+        self.player.set_ignore_look_input(True)
+        self.movement.stop_movement_immediately()
+        self.overlay(self.hint,None)
+        self.menu.set_actor_relative_location(V(12,0,0),False,True)
+        ue.GameplayStatics.play_sound2d(self.player.get_world(),self.fault,volume_multiplier=.78)
+        ue.log('TYPE A caught player')
+
+    def death_screen(self,dt):
+        self.death += min(dt,.1)
+        if self.death < .74:
+            size=.398+.092*smooth(self.death,0,.24)
+            shake=.3*math.sin(48*self.death)
+            self.menu.set_actor_relative_location(V(12,shake,-8*size+shake*.6),False,True)
+            image='FatalFace'
+        else:
+            size=.54
+            self.menu.set_actor_relative_location(V(12,0,0),False,True)
+            image='FatalEnd'
+        self.menu.set_actor_scale3d(V(1,size,size))
+        self.overlay(self.menu,image)
+        return True
+
     def update(self,dt,eye,forward):
         held = {name for name,key in self.keys.items() if self.player.is_input_key_down(key)}
         pressed = held - self.previous
         self.previous = held
+        retry = self.death is not None and self.death>=.74 and 'R' in pressed
+        if self.death is not None:
+            if not retry:
+                return self.death_screen(dt)
+            self.player.set_ignore_move_input(False)
+            self.player.set_ignore_look_input(False)
+            self.menu.set_actor_relative_location(V(19,0,0),False,True)
+            self.menu.set_actor_scale3d(V(1,.32,.32))
+            self.death=None
+        if self.open and 'Seven' in pressed:
+            self.set_lens(not self.fisheye)
+        if self.open and 'Five' in pressed:
+            self.lethal=not self.lethal
+            ue.log('TYPE A lethal='+str(self.lethal))
+        restart = retry or (self.open and 'Four' in pressed and self.transition is None and self.breach is not None)
+        if restart:
+            if self.hidden:
+                self.leave()
+            self.place(V(-47,12,100),-99)
+            self.player.set_control_rotation(ue.Rotator(yaw=-99,pitch=-6))
+            self.open = False
+            pressed.clear()
+        if self.breach:
+            self.breach.update(dt,eye,forward,restart or 'F2' in pressed,
+                               self.hidden or self.transition is not None)
+
         if self.transition is not None:
             self.animate(dt)
             return True
@@ -140,11 +211,14 @@ class Workshop:
             for key,percent in (('One',28),('Two',40),('Three',100)):
                 if key in pressed:
                     ue.SystemLibrary.execute_console_command(self.player.get_world(),f'r.ScreenPercentage {percent}')
-        if self.open and ('One' in pressed or 'Two' in pressed):
+        if self.open and ('One' in pressed or 'Two' in pressed or 'Six' in pressed):
             if self.hidden:
                 self.leave()
             if 'One' in pressed:
                 self.place(V(-47,12,100),3)
+            elif 'Six' in pressed:
+                self.place(V(-500,160,100),90)
+                self.open = False
             else:
                 self.place(V(-478,0,100),180)
         if self.open and 'Three' in pressed:
@@ -153,7 +227,11 @@ class Workshop:
         if 'E' in pressed and (self.hidden or target):
             self.open = False
             self.begin(target,eye)
-        menu = f'Debug{int(self.hidden)}{int(self.fast)}' if self.open else None
+        if (self.breach and self.breach.pursuit.caught and self.lethal and not self.open
+                and not self.hidden and self.transition is None):
+            self.die()
+            return self.death_screen(dt)
+        menu = f'Lens{int(self.hidden)}{int(self.fast)}{int(self.lethal)}{int(self.fisheye)}' if self.open else None
         hint = None
         if self.transition is None and not self.open and (self.hidden or target):
             hint = 'Exit' if self.hidden else 'Hide'
