@@ -1,4 +1,7 @@
 /ProductionContinues/Binaries/
+/ProductionContinues/Build/Windows/FileOpenOrder/*.log
+/ProductionContinues/*.sln
+/ProductionContinues/*.slnx
 /ProductionContinues/DerivedDataCache/
 /ProductionContinues/Intermediate/
 /ProductionContinues/Saved/
