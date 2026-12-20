@@ -19,7 +19,10 @@ class Breach:
         self.world = player.get_world()
         self.door = parts['Bulkhead0']
         self.stages = [asset('SM_Bulkhead'+str(i)) for i in range(5)]
-        self.sounds = {n: asset('A_'+n) for n in ('Hammer','Latch','Stomp')}
+        self.hammers = [asset(f'A_Hammer_{i}') for i in range(1, 5)]
+        self.latch = asset('A_Latch')
+        self.walk_steps = [asset(f'A_Metall_Gehen_{i}') for i in range(1, 5)]
+        self.run_steps = [asset(f'A_Metall_Rennen_{i}') for i in range(1, 5)]
         data = json.loads(Path(__file__).with_name('actuator.json').read_text())
         self.hits = data['hits']
         self.steps = data['steps']
@@ -48,11 +51,11 @@ class Breach:
             rotation = ue.Quat(qx,qy,qz,qw).rotator()
             actor.set_actor_location_and_rotation(ORIGIN+V(x,y,z),rotation,False,True)
 
-    def sound(self, name, volume, pitch):
-        ue.GameplayStatics.play_sound_at_location(self.world,self.sounds[name],V(-110,-380,150),ue.Rotator(),
+    def sound(self, clip, volume, pitch=1.0):
+        ue.GameplayStatics.play_sound_at_location(self.world,clip,V(-110,-380,150),ue.Rotator(),
                                                  volume_multiplier=volume,pitch_multiplier=pitch)
 
-    def update(self, dt, eye, forward, replay, concealed):
+    def update(self, dt, eye, forward, replay, concealed, noise_radius=0):
         if self.test:
             dt = 1/30
         old = self.age
@@ -67,12 +70,12 @@ class Breach:
             distance = max(1,math.sqrt(to.x**2+to.y**2+to.z**2))
             facing = (forward.x*to.x+forward.y*to.y+forward.z*to.z)/distance
             if old < 5 <= self.age:
-                self.sound('Hammer',.48,.63)
+                self.sound(self.hammers[-1],.48,.85)
             if self.age < 2 or facing < .84 or distance < 145:
                 return
             self.running = True
         if self.frame >= 216:
-            self.pursuit.advance(min(dt,.1),eye,concealed,self.sounds['Stomp'])
+            self.pursuit.advance(min(dt,.1),eye,concealed,self.walk_steps,self.run_steps,noise_radius)
             return
         self.time += min(dt,.1)*24
         f = min(int(self.time),216)
@@ -83,13 +86,13 @@ class Breach:
             if self.frame < h <= f:
                 self.stage = i+1
                 self.door.static_mesh_component.set_static_mesh(self.stages[self.stage])
-                self.sound('Hammer',.88+i*.09,[.97,.86,1.04,.74][i])
+                self.sound(self.hammers[i],.78+i*.07)
                 ue.log('BREACH impact '+str(i+1))
         if self.frame < 111 <= f:
-            self.sound('Latch',.83,.81)
+            self.sound(self.latch,.83,.81)
         for index,step in enumerate(self.steps):
             if self.frame < step <= f:
-                self.sound('Stomp',.50,.9 if index%2 else 1.03)
+                self.sound(self.walk_steps[index % len(self.walk_steps)],.58)
         elapsed = max(0,f-self.hits[self.stage-1]) if self.stage else 100
         kick = (2+self.stage)*math.exp(-elapsed*.38)*math.cos(elapsed*1.35)
         t = min(1,max(0,(f-111)/14))

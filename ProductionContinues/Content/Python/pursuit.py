@@ -22,7 +22,9 @@ CORNERS = ((28,-67),(28,207),(-227,-213),(-127,-213),
            (-434,260),(-77,260),(-455,-305))
 
 
-def clear(a,b,boxes):
+def first_block(a,b,boxes):
+    """Fraction along a segment where the nearest obstruction starts."""
+    nearest = None
     for x,y,X,Y in boxes:
         lo,hi = 0.,1.
         for origin,delta,start,end in ((a[0],b[0]-a[0],x,X),(a[1],b[1]-a[1],y,Y)):
@@ -35,8 +37,13 @@ def clear(a,b,boxes):
                 if lo>hi:
                     break
         else:
-            return False
-    return True
+            if nearest is None or lo < nearest:
+                nearest = lo
+    return nearest
+
+
+def clear(a,b,boxes):
+    return first_block(a,b,boxes) is None
 
 
 def angle(a,b):
@@ -106,31 +113,36 @@ class Pursuit:
 
     def reset(self):
         self.gait(False)
+        self.step_index = 0
         self.route=None
         self.caught=False
         self.xy=(-110.,-297.76)
         self.heading=math.pi/2
         self.last=None
-        self.phase=self.blend=self.lost=0.
+        self.phase=self.blend=self.memory=0.
         self.visible=False
+        self.heard=False
         self.previous=None
 
-    def advance(self,dt,eye,hidden,stomp):
+    def advance(self,dt,eye,hidden,walk_steps,run_steps,noise_radius=0):
         target=(eye.x,eye.y)
         distance=math.dist(self.xy,target)
         delta=turn(angle(self.xy,target)-self.heading)
         seen=not hidden and abs(delta)<HALF_FOV and clear(self.xy,target,COVER)
+        heard = not hidden and 0 < noise_radius and distance <= noise_radius
+        self.heard = heard
         self.caught=seen and distance<=106
         if seen!=self.visible:
             ue.log('PURSUIT visible='+str(seen)+' at '+str(self.xy))
             self.visible=seen
-        if seen:
+        if seen or heard:
             self.route=None
             self.last=target
-            self.lost=0.
+            # Allow time to turn around and navigate to a sound behind cover.
+            self.memory = 10. if heard and not seen else 1.3
         else:
-            self.lost+=dt
-            if hidden or self.lost>1.3:
+            self.memory -= dt
+            if self.memory <= 0:
                 self.last=None
 
         walking=self.last is None
@@ -186,8 +198,11 @@ class Pursuit:
         self.blend=min(1.,max(0.,self.blend+(dt*6 if moved else -dt*6)))
         for k in range(int(before)+1,int(self.phase)+1):
             if k%self.count in ((7,21) if walking else (5,15)):
+                steps = walk_steps if walking else run_steps
+                stomp = steps[self.step_index % len(steps)]
+                self.step_index += 1
                 ue.GameplayStatics.play_sound_at_location(self.world,stomp,ue.Vector(*self.xy,12),
-                    ue.Rotator(),volume_multiplier=.32 if walking else .6,pitch_multiplier=.86 if walking else 1.16)
+                    ue.Rotator(),volume_multiplier=.45 if walking else .72)
         self.draw()
 
     def draw(self):

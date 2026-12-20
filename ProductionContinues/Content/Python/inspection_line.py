@@ -131,8 +131,12 @@ def tick(dt):
             retry = .4
             for player in ue.ObjectIterator(ue.PlayerController):
                 world = player.get_world()
-                if world and world.get_name().endswith(('Line03','Workshop')) and ue.GameplayStatics.get_player_pawn(world,0):
-                    station = Station(player)
+                if world and world.get_name().endswith(('Line03','Workshop','THALOS')) and ue.GameplayStatics.get_player_pawn(world,0):
+                    if world.get_name().endswith('THALOS'):
+                        from arrival import Arrival
+                        station = Arrival(player)
+                    else:
+                        station = Station(player)
                     break
         if station is not None:
             station.update(dt)

@@ -1,9 +1,27 @@
 import math
+from typing import NamedTuple
 import unreal as ue
+from debug_panel import DebugPanel, KEYS
 
 V = ue.Vector
 LOCKERS = [(-647, y, 0) for y in range(-315,316,105)]
 LOCKERS.extend((x,343,-90) for x in (-350,-256,-162))
+
+
+class Gait(NamedTuple):
+    speed: float
+    half_height: float
+    eye_drop: float
+    stride: float
+    volume: float
+    hearing_radius: float
+
+
+# Unreal distances are centimetres. Zero half-height uses the original capsule.
+CRAWL = Gait(50, 36, 124, 38, .08, 0)
+SNEAK = Gait(115, 60, 59, 56, .15, 0)
+WALK = Gait(250, 0, 0, 89, .35, 500)
+SPRINT = Gait(500, 0, 0, 134, .72, 1500)
 
 
 def target_locker(eye, forward):
@@ -26,24 +44,22 @@ def smooth(t, start, end):
     return fraction*fraction*(3-2*fraction)
 
 
-class Workshop:
+class FirstPerson:
     def __init__(self, player, parts):
         self.player = player
-        from breach import Breach
-        self.breach = Breach(player, parts) if 'Bulkhead0' in parts else None
         self.pawn = ue.GameplayStatics.get_player_pawn(player.get_world(),0)
         self.movement = self.pawn.get_component_by_class(ue.CharacterMovementComponent)
         self.transition = None
-        self.doors = [parts['Door'+str(i)] for i in range(len(LOCKERS))]
         self.hidden = False
         self.open = False
         self.fast = False
+        self.accent_lighting = True
         self.lethal = True
         self.death = None
         self.fault = ue.load_object(None,'/Game/Hall/A_Fault.A_Fault')
         self.keys = {}
         self.previous = set()
-        for name in ('E','F1','F2','One','Two','Three','Four','Five','Six','Seven','R'):
+        for name in ('E','F1','F2','R','C','LeftShift','RightShift') + KEYS:
             key = ue.Key()
             key.import_text(name)
             self.keys[name] = key
@@ -53,27 +69,127 @@ class Workshop:
         self.hint.set_actor_scale3d(V(1,.081,.020))
         camera = self.pawn.get_component_by_class(ue.CameraComponent)
         self.camera = camera
-        self.lens = ue.load_object(None,'/Game/Lens/M_Fisheye.M_Fisheye')
-        self.fisheye = False
-        self.set_lens(True)
+        self.view_mesh = camera.get_attach_parent()
+        self.mesh_origin = self.view_mesh.get_editor_property('relative_location') + V(0,0,0)
+        self.capsule = self.pawn.get_component_by_class(ue.CapsuleComponent)
+        self.standing_height = self.capsule.get_unscaled_capsule_half_height()
+        self.gait = WALK
+        self.stance = WALK
+        self.c_time = None
+        self.eye_drop = 0.
+        self.step_distance = 0.
+        self.left_step = False
+        self.boot = ue.load_object(None,'/Game/Hall/A_PlayerBoot.A_PlayerBoot')
+        self.cloth = ue.load_object(None,'/Game/Hall/A_PlayerCloth.A_PlayerCloth')
+        self.lenses = {
+            'Aus': None,
+            'Original': ue.load_object(None,'/Game/Lens/M_Fisheye.M_Fisheye'),
+            'Invers': ue.load_object(None,'/Game/Lens/M_ReverseLens.M_ReverseLens'),
+        }
+        self.lens_mode = 'Aus'
+        self.set_lens('Invers')
         snap = ue.AttachmentRule.SNAP_TO_TARGET
         for actor, height in ((self.menu,0), (self.hint,-6)):
             actor.attach_to_component(camera,'None',snap,snap,ue.AttachmentRule.KEEP_WORLD,False)
             actor.set_actor_relative_location(V(19,0,height),False,True)
+
+    def change_stance(self, gait):
+        radius = self.capsule.get_unscaled_capsule_radius()
+        height = max(radius, gait.half_height or self.standing_height)
+        delta = height - self.capsule.get_unscaled_capsule_half_height()
+        position = self.pawn.get_actor_location()
+        if delta > 0:
+            top = position + V(0,0,height-delta-radius)
+            hit = ue.SystemLibrary.sphere_trace_single(
+                self.pawn.get_world(), top, top+V(0,0,2*delta), radius,
+                ue.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [self.pawn],
+                ue.DrawDebugTrace.NONE, True)
+            if hit:
+                return
+        if delta:
+            self.capsule.set_capsule_half_height(height, True)
+            self.pawn.set_actor_location(position+V(0,0,delta),False,True)
+        self.gait = gait
+
+    def requested_gait(self,dt,held,pressed):
+        if 'C' in pressed:
+            self.c_time = 0.
+        if self.c_time is not None:
+            if 'C' not in held:
+                self.stance = SNEAK if self.stance == WALK else WALK
+                self.c_time = None
+            else:
+                self.c_time += dt
+                if self.c_time >= .4 - 1e-9:
+                    self.stance = CRAWL
+                    self.c_time = None
+        if self.stance == WALK and held & {'LeftShift','RightShift'}:
+            return SPRINT
+        return self.stance
+
+    def locomotion(self, dt, held, pressed):
+        if self.hidden or self.transition is not None:
+            self.step_distance = 0.
+            self.c_time = None
+            return 0
+        gait = self.requested_gait(dt,held,pressed)
+        if gait != self.gait:
+            self.change_stance(gait)
+        gait = self.gait
+        if self.movement.max_walk_speed != gait.speed:
+            self.movement.max_walk_speed = gait.speed
+        if self.eye_drop != gait.eye_drop or gait.half_height:
+            shift = min(dt,.1)*430
+            self.eye_drop += max(-shift,min(shift,gait.eye_drop-self.eye_drop))
+            offset = self.standing_height-self.capsule.get_unscaled_capsule_half_height()
+            self.view_mesh.set_relative_location(self.mesh_origin+V(0,0,offset-self.eye_drop),False,True)
+
+        velocity = self.pawn.get_velocity()
+        speed = math.hypot(velocity.x,velocity.y)
+        if speed < 3 or not self.movement.is_moving_on_ground():
+            self.step_distance = 0.
+            return 0
+        if self.step_distance <= 0:
+            self.left_step = not self.left_step
+            ue.GameplayStatics.play_sound2d(
+                self.pawn.get_world(), self.cloth if gait == CRAWL else self.boot,
+                volume_multiplier=gait.volume,pitch_multiplier=.95 if self.left_step else 1.04)
+            self.step_distance = gait.stride
+        self.step_distance -= speed*min(dt,.1)
+        return gait.hearing_radius
+
+    def set_lens(self, mode):
+        previous = self.lenses[self.lens_mode]
+        if previous:
+            self.camera.remove_blendable(previous)
+        if self.lenses[mode]:
+            self.camera.add_or_update_blendable(self.lenses[mode],1.0)
+        self.lens_mode = mode
+        ue.log('Fisheye '+mode)
+
+    def place(self,position,yaw):
+        self.movement.stop_movement_immediately()
+        self.stance = WALK
+        self.c_time = None
+        self.capsule.set_capsule_half_height(self.standing_height,True)
+        self.gait = WALK
+        self.eye_drop = 0.
+        self.view_mesh.set_relative_location(self.mesh_origin,False,True)
+        self.pawn.set_actor_location(position,False,True)
+        self.player.set_control_rotation(ue.Rotator(yaw=yaw))
+
+
+class Workshop(FirstPerson):
+    def __init__(self, player, parts):
+        super().__init__(player, parts)
+        from breach import Breach
+        self.breach = Breach(player, parts) if 'Bulkhead0' in parts else None
+        self.doors = [parts['Door'+str(i)] for i in range(len(LOCKERS))]
         self.frames = {}
         self.shown = {}
-        screens = ['Lens'+format(i,'04b') for i in range(16)]
-        for name in screens+['Hide','Exit','FatalFace','FatalEnd']:
-            folder = 'Lens' if name in screens else 'Hall'
-            self.frames[name] = ue.load_object(None,f'/Game/{folder}/M_{name}.M_{name}')
-
-    def set_lens(self, enabled):
-        if enabled:
-            self.camera.add_or_update_blendable(self.lens,1.0)
-        else:
-            self.camera.remove_blendable(self.lens)
-        self.fisheye = enabled
-        ue.log('Fisheye '+str(enabled))
+        self.debug = DebugPanel(self)
+        for name in ['Hide','Exit','FatalFace','FatalEnd']:
+            self.frames[name] = ue.load_object(None,f'/Game/Hall/M_{name}.M_{name}')
 
     def overlay(self,actor,image):
         if self.shown.get(actor) != image:
@@ -81,11 +197,6 @@ class Workshop:
             if image:
                 actor.static_mesh_component.set_material(0,self.frames[image])
             self.shown[actor] = image
-
-    def place(self,position,yaw):
-        self.movement.stop_movement_immediately()
-        self.pawn.set_actor_location(position,False,True)
-        self.player.set_control_rotation(ue.Rotator(yaw=yaw))
 
     def begin(self, locker, eye):
         if not self.hidden:
@@ -181,15 +292,30 @@ class Workshop:
                 return self.death_screen(dt)
             self.player.set_ignore_move_input(False)
             self.player.set_ignore_look_input(False)
-            self.menu.set_actor_relative_location(V(19,0,0),False,True)
-            self.menu.set_actor_scale3d(V(1,.32,.32))
+            self.overlay(self.menu,None)
+            self.debug.mode = None
+            self.debug.target = None
             self.death=None
-        if self.open and 'Seven' in pressed:
-            self.set_lens(not self.fisheye)
-        if self.open and 'Five' in pressed:
+        if 'F1' in pressed and self.transition is None:
+            self.open = not self.open
+        action = self.debug.navigate(pressed) if self.open and pressed else None
+        if action == 'noise':
+            self.debug.noise = not self.debug.noise
+        if action == 'vision':
+            self.debug.vision = not self.debug.vision
+        if action == 'fisheye':
+            modes = tuple(self.lenses)
+            self.set_lens(modes[(modes.index(self.lens_mode)+1) % len(modes)])
+        if action == 'lighting':
+            self.accent_lighting = not self.accent_lighting
+            world = self.player.get_world()
+            for light in ue.GameplayStatics.get_all_actors_of_class_with_tag(world,ue.SpotLight,'WorkshopAccent'):
+                light.light_component.set_visibility(self.accent_lighting)
+            ue.SystemLibrary.execute_console_command(world,f'r.VolumetricFog {int(self.accent_lighting)}')
+        if action == 'lethal':
             self.lethal=not self.lethal
             ue.log('TYPE A lethal='+str(self.lethal))
-        restart = retry or (self.open and 'Four' in pressed and self.transition is None and self.breach is not None)
+        restart = retry or (action == 'restart' and self.breach is not None)
         if restart:
             if self.hidden:
                 self.leave()
@@ -197,33 +323,33 @@ class Workshop:
             self.player.set_control_rotation(ue.Rotator(yaw=-99,pitch=-6))
             self.open = False
             pressed.clear()
+        noise_radius = self.locomotion(dt,held,pressed)
         if self.breach:
             self.breach.update(dt,eye,forward,restart or 'F2' in pressed,
-                               self.hidden or self.transition is not None)
+                               self.hidden or self.transition is not None,noise_radius)
 
         if self.transition is not None:
             self.animate(dt)
+            self.debug.draw(dt,eye,forward,0)
             return True
         target = target_locker(eye,forward)
-        if 'F1' in pressed:
-            self.open = not self.open
         if not self.open:
             for key,percent in (('One',28),('Two',40),('Three',100)):
                 if key in pressed:
                     ue.SystemLibrary.execute_console_command(self.player.get_world(),f'r.ScreenPercentage {percent}')
-        if self.open and ('One' in pressed or 'Two' in pressed or 'Six' in pressed):
+        if action in ('desk','locker','hall'):
             if self.hidden:
                 self.leave()
-            if 'One' in pressed:
+            if action == 'desk':
                 self.place(V(-47,12,100),3)
-            elif 'Six' in pressed:
+            elif action == 'hall':
                 self.place(V(-500,160,100),90)
                 self.open = False
             else:
                 self.place(V(-478,0,100),180)
-        if self.open and 'Three' in pressed:
+        if action == 'fast':
             self.fast = not self.fast
-            self.pawn.set_editor_property('custom_time_dilation',2.0 if self.fast else 1.0)
+            self.pawn.custom_time_dilation = 2.0 if self.fast else 1.0
         if 'E' in pressed and (self.hidden or target):
             self.open = False
             self.begin(target,eye)
@@ -231,10 +357,9 @@ class Workshop:
                 and not self.hidden and self.transition is None):
             self.die()
             return self.death_screen(dt)
-        menu = f'Lens{int(self.hidden)}{int(self.fast)}{int(self.lethal)}{int(self.fisheye)}' if self.open else None
         hint = None
         if self.transition is None and not self.open and (self.hidden or target):
             hint = 'Exit' if self.hidden else 'Hide'
-        self.overlay(self.menu,menu)
+        self.debug.draw(dt,eye,forward,noise_radius)
         self.overlay(self.hint,hint)
         return self.open or self.hidden or self.transition is not None
