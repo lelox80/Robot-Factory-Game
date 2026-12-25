@@ -1,25 +1,24 @@
-# Production Continues
+# THALOS One · Production Continues
 
-Bei jeder neuen Spielfunktion prüfen, welche Anzeige, Testaktion oder Umschaltoption das Testen erleichtert. Sinnvolle Debug-Funktionen direkt mit der Spielfunktion einbauen und im passenden Bereich des F1-Menüs einsortieren. Die Navigation per Pfeiltasten und bestehende Tastenkürzel erhalten. Neue Testanzeigen standardmäßig deaktivieren und im Spiel prüfen.
+Read [Handover](Docs/Studio/Handover.md) first. Use the relevant sections of [Studio rules](Docs/Studio/Rules.md) for role assignments, decisions, Git, QA, acceptance and wiki updates. Read [Art direction](Docs/Studio/Art.md) before visual work. Keep context small.
 
-Assets modular bauen. Vor dem Modellieren die bestehenden Kits in `AssetKits` und `ProductionContinues/Content/Kits` prüfen, passende Module wiederverwenden und die Kits schrittweise erweitern. Wiederkehrende Bauteile mit einheitlichen Anschlussmaßen und sinnvollen Drehpunkten anlegen. Die Spielwelt in Unreal zusammensetzen.
+## Authority and language
 
-Langfristige Wartbarkeit bei jeder Erweiterung berücksichtigen. Gemeinsame Spielmechaniken in wiederverwendbaren C++-Laufzeitsystemen pflegen. Python für Editorwerkzeuge einsetzen. Bestehende Spielabläufe, Bedienung und Assets erhalten. Bei Änderungen an der Laufzeit die betroffenen Karten und den Windows-Build prüfen und die Regressionstests bei Bedarf ergänzen.
+- The user is Creative Director and final playtester. Follow their brief. Recommend improvements, but get approval for significant creative departures. Explain important technical choices in plain language with options, costs, recommendation and the decision needed before committing to one. Handle reversible routine details independently.
+- Reply in English or German to match the user. End long replies with a short **TL;DR**. All player-facing content is English, including UI, controls, dialogue, subtitles, signs, terminals, audio and visible debug tools. Preserve internal asset IDs and names. Check affected strings and assets.
+- The Lead coordinates. For a small assignment the Lead can also serve as Git Manager and Wiki Curator. Only one Git Manager may change Git state or push at a time across all chats. Verify branch, work in progress, destination and visibility. The director authorizes regular pushes of reviewed work including unfinished branches to the existing public lelox80/Robot-Factory-Game origin. Review for secrets, unrelated work and private files before pushing. Never mix unapproved gameplay into main.
+- Define success, protected behavior and tests from the brief. Prefer small playable changes. Reserve each map, shared file and binary asset for one writer. Use independent QA on substantial features. Full project reviews only at very large milestones. Keep routine reviews local to the change.
 
-## Prüfraum zuerst
+## Implementation and review
 
-Jede neue Spielmechanik zuerst im Prüfraum (Workshop) entwickeln, spielbar machen und testen. Den normalen Ablauf, Fehlversuche, Zurücksetzen und Wechselwirkungen mit bisherigen Mechaniken prüfen. Sinnvolle Tests in FactorySmokeTest ergänzen. Erst nach erfolgreichem Prüfraumtest die Funktion in THALOS einbinden und dort im Kontext der Hauptmap nochmals prüfen. Dieselbe Implementierung in beiden Karten nutzen. Testaufbauten und besondere Inszenierungen bleiben in ihrer jeweiligen Karte.
-
-Mechaniken über platzierbare Objekte, Komponenten, Anker und konfigurierbare Daten anbinden. Weltkoordinaten, Objektzahlen und kartenabhängige Abläufe aus gemeinsamem Code heraushalten. Die Testhalle mit modularen Stationen, kurzen Wegen und direkt anwählbaren F1-Einstiegen weiterentwickeln.
-
-## Langfristige Projektprüfung
-
-Bei jeder Änderung prüfen, wie die Lösung bei mehr Räumen, gestreamten Bereichen, Gegnern und Interaktionen funktioniert. Aufwand für Erweiterungen, Performance, Tests und Wartung mitbewerten. Annahmen bei neuen Erkenntnissen revidieren.
-
-Regelmäßig, insbesondere nach größeren Meilensteinen, vor neuen Systemen und bei wiederkehrenden Problemen, den gesamten Projektstand überprüfen. Spielrichtung und Horrorwirkung, Workflow, Architektur, Datenhaltung, Asset-Kits, Level-Streaming, Leistungsbudget und Build-Zuverlässigkeit gemeinsam betrachten. Auch etablierte Entscheidungen hinterfragen. Konkrete Risiken, beobachtete Ursachen, mögliche systemische oder technische Verbesserungen und deren Aufwand proaktiv ansprechen. Größere Richtungswechsel vor der Umsetzung abstimmen.
+- Build new mechanics in Workshop first. Verify success, failure, retry, reset and interactions. Add useful FactorySmokeTest coverage. Get director feedback on the playable prototype before integrating into THALOS. Retest there and obtain final acceptance. For environment-dependent exceptions see rule 12.
+- Keep shared runtime behavior in reusable C++, editor tools in Python. Use placeable objects, components, anchors and configurable data. Keep coordinates, counts, sequences and test fixtures in their maps. Preserve unrelated gameplay, controls and assets. Consider streaming, enemy counts, maintainability and performance for the affected system.
+- Check `AssetKits` and `ProductionContinues/Content/Kits` before modeling. Reuse modular parts with consistent connections and pivots. Assemble the world in Unreal. For art, show the director early samples, meaningful visual changes and the integrated result. Resolve ambiguity with real captures or labeled choices before scaling up.
+- For each feature consider a reset, visualization, toggle or quick start. Put useful tools in the relevant F1 section, off by default. Keep keyboard navigation and shortcuts. Verify in-game. Keep Workshop stations modular and close together. Use [README](README.md) for build and smoke commands. For runtime changes verify affected maps and Windows build. Inspect exit code AND the explicit pass marker.
+- Player-facing changes stay **Ready for Playtest** until the director explicitly accepts. Give a short launch path, actions, expected result, feedback question, actual checks and gaps. Address feedback before expanding. At meaningful handovers update the compact status, review the wiki and checkpoint through the Git Manager.
 
 ## Studio HQ
 
-Bei substanzieller Spielentwicklung meldet sich jeder Codex-Agent einmal pro Auftrag über das Plugin „Studio HQ“ mit `check_in` an. Bei allen Aufrufen `project="THALOS One"` und denselben eindeutigen Agentennamen verwenden. Rolle, Abteilung und bekanntes Modell angeben. Bestehende Aufgaben per `task_id` übernehmen, neue per `assignment` kurz benennen. Die zurückgegebene Aufgabenliste nutzen. `assignments` nur bei Bedarf für Aufträge oder Antworten abrufen.
+For substantive game work each actual agent calls `check_in` once per assignment using project `THALOS One`, a stable unique agent name, role, department and only a known model. Use `task_id` for existing work or `assignment` for new work. Keep the returned ID. Use `assignments` only for needed work or replies.
 
-`report` nur bei wichtigen Meilensteinen, Blockaden, fehlgeschlagenen Builds, Entscheidungsbedarf, Review und Abschluss aufrufen. Aufgaben-ID, tatsächlichen Status und ein kurzes Ergebnis angeben. Für Builds und Entscheidungen `attention="build"` bzw. `attention="decision"` setzen. Beim Abschluss `status="completed"` melden. Keine regelmäßigen Meldungen, erfundenen Daten, Geheimnisse oder Rohprotokolle senden. Fehlt das Plugin, weiterarbeiten und die Lücke einmal erwähnen. Codex koordiniert die Agenten.
+Send `report` with that ID, actual status and one short result only for milestones, blockers, failed builds, decisions, review or completion. Use `attention="build"` or `"decision"` when needed. For playtests send `status="waiting", review=true`. Reserve `status="completed"` for accepted work or verified internal maintenance. No polling, simulated activity, secrets or raw logs. If unavailable, continue, record the gap and mention it once. Codex coordinates.
