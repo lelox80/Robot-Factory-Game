@@ -1,4 +1,4 @@
-# One checkout for THALOS One
+# Branches and temporary worktrees for THALOS One
 
 The Studio Lead coordinates the shared Unreal checkout. One Git Manager runs all Git writes. Start with [Handover](Handover.md) and [rules 7–10](Rules.md#git-manager). Record the topic, owner, branch, affected maps and files in Studio HQ before editing.
 
@@ -9,7 +9,23 @@ The Studio Lead coordinates the shared Unreal checkout. One Git Manager runs all
 | `feature/<topic>` | A planned addition | Verify and obtain player-facing approval |
 | `fix/<topic>` | A targeted repair | Retest the affected behavior and verify approval |
 
-Use one branch per topic. Reuse an existing branch for revisions. Independent contributors can edit reserved files on the same active branch. A branch switch changes files for everyone in the checkout. Queue requests for other branches until the current writers hand off. Never copy a project to work around that queue.
+Use one branch per topic. Reuse an existing branch for revisions. Independent contributors can edit reserved files on the same active branch. A branch switch changes files for everyone in the checkout. Keep one permanent checkout. Take turns for sequential work. For simultaneous work on different branches use temporary linked worktrees. Never clone or copy the project for a task.
+
+## Parallel work
+
+At intake and handoff, compare `git worktree list --porcelain` with open Studio HQ assignments. Follow up on leftovers. The Git Manager checks free space for assets and builds, then records task, branch, folder label, base commit, file reservations and cleanup owner in HQ. Reserve each map, Blueprint, binary asset and affected external actor set for a single writer across all branches.
+
+After the origin checks below, use a short sibling path and a unique branch. Example for a new task based on verified, accepted origin/main:
+
+```powershell
+git worktree add --no-track -b feature/grip ../worktrees/grip origin/main
+git worktree list --porcelain
+git -C ../worktrees/grip lfs pull origin
+git -C ../worktrees/grip lfs fsck --objects HEAD
+git -C ../worktrees/grip status --short --branch
+```
+
+For an existing local branch use `git worktree add ../worktrees/grip feature/grip` only if free. Verify the base, branch and path before editing. Open the .uproject from the assigned folder. Keep Saved, Intermediate and Binaries separate. Queue builds that compete for a tool lock. Apply checkpoint checks to every active branch from its own folder. One Git Manager coordinates all Git writes.
 
 ## Start or resume
 
@@ -74,9 +90,26 @@ The Git Manager integrates the tested commit after the required approval. If mai
 
 Return to main for the next independent task. Verify the merged commit on GitHub and retain milestone tags. Mark finished topics as merged in the handoff. Review outstanding branches at intake and handoff, including local-only commits, missing upstreams and owners. Retire a branch only after confirming its work is preserved and removal is authorized. Keep an unmerged experiment available until its owner decides what to do.
 
+## Remove temporary worktrees after merge
+
+As part of integration, the Git Manager gets the owner's release, closes related editors and builds, then runs the checks from the permanent checkout. Match the absolute path and branch to the HQ registration. Never remove the permanent checkout.
+
+```powershell
+git fetch --prune origin
+git worktree list --porcelain
+git ls-remote --heads origin refs/heads/main refs/heads/feature/grip
+git -C ../worktrees/grip rev-parse HEAD
+git merge-base --is-ancestor feature/grip origin/main
+git -C ../worktrees/grip status --porcelain=v1 --untracked-files=all --ignored
+```
+
+Check each exit code. Require matching remote and fetched main, matching topic HEAD and published tip, successful ancestry check and empty status. Stop on missing, locked or unexpected paths, unresolved uploads, squash merges without proven ancestry or any local files. Preserve unique saves, captures and sources in the private archive. Clear only approved rebuildable outputs. Repeat checks after resolving blockers.
+
+Once verified, immediately run `git worktree remove ../worktrees/grip`. Confirm the entry is gone from `git worktree list --porcelain` and `Test-Path -LiteralPath ../worktrees/grip` returns false. Record the merged SHA and cleanup result in HQ before closing the task. If blocked, record the reason, owner and next check, then retry at handoff or next intake. Never force removal, unlock, delete folders manually or substitute pruning. Retain branch refs until separately authorized.
+
 ## Local defaults
 
-These settings are per checkout. They prevent accidental pull merges, prune obsolete remote-tracking references on fetch and protect against pushing to a differently named upstream. Pruning leaves live GitHub branches and local branches intact.
+These local repository settings are shared by linked worktrees. They prevent accidental pull merges, prune obsolete remote-tracking references on fetch and protect against pushing to a differently named upstream. Pruning leaves live GitHub branches and local branches intact.
 
 ```powershell
 git config --local pull.ff only
