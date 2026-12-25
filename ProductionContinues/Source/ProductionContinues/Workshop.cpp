@@ -71,7 +71,9 @@ bool FWorkshop::Setup()
     };
     LoadSounds(TEXT("Arrival"), {"Relay"});
     LoadSounds(TEXT("Hall"), {"Fault"});
-    if (Original) Worker.Setup(*this);
+    if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
+    if (Bindings().Contains("BuilderStart"))
+        Rows.Add({TEXT("Blockout"), EKeys::R, TEXT("Return to start"), "builderReset"});
     if (!bHasRobot) return true;
     for (FName Name : TArray<FName>{"FatalFace", "FatalEnd"})
         Frames.Add(Name, Asset<UMaterialInterface>(TEXT("/Game/Hall/M_") + Name.ToString()));
@@ -87,6 +89,15 @@ void FWorkshop::ResetRange()
 void FWorkshop::Action(FName Command)
 {
     if (Worker.Action(Command)) return;
+    if (Command=="builderReset" && Bindings().Contains("BuilderStart"))
+    {
+        if (Hiding.bHidden) Hiding.Leave();
+        Field.Reset();
+        RestoreVitals();
+        Worker.RefillSprint();
+        bRestart=true;
+        return;
+    }
     if (bHasRobot && (Command == "desk" || Command == "locker" || Command == "hall" ||
                       Command.ToString().StartsWith(TEXT("Start"))))
         Robot.CancelSearch();

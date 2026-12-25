@@ -196,6 +196,44 @@ void FArrival::TestFrame(int Step)
 }
 void FWorkshop::TestFrame(int Step)
 {
+    if (Bindings().Contains("BuilderStart"))
+    {
+        // The example route is marked in the map, so the builder actors themselves stay reusable.
+        if (!Require({"BuilderDoor", "BuilderTop"})) { bTestFailed=true; FinishTest(); return; }
+        const FVector Start=Part("BuilderStart")->GetActorLocation();
+        const FVector Door=Part("BuilderDoor")->GetActorLocation();
+        const FVector Top=Part("BuilderTop")->GetActorLocation();
+        const FVector Run=(Door-Start).GetSafeNormal2D();
+        const FVector Pos=Pawn->GetActorLocation();
+        if (Step==20)
+        {
+            Expect(Worker.Enabled() && Worker.Rig.Ready() && Movement->IsMovingOnGround(),TEXT("builder walking rig and solid floor"));
+            Expect(!bHasRobot && !bHasStation,TEXT("blockout free from scripted encounters"));
+        }
+        if (Step>=45 && Step<540 && ((Top-Pos)|Run)>0)
+            Pawn->AddMovementInput(Run,1);
+        if (Step==250) Expect(((Pos-Door)|Run)>0,TEXT("walk through paired door"));
+        if (Step==540)
+        {
+            Expect(FVector::Dist2D(Pos,Top)<50 && Movement->IsMovingOnGround() &&
+                FMath::Abs(Pos.Z-Pawn->GetSimpleCollisionHalfHeight()-Top.Z)<6,TEXT("climb stair onto walkway"));
+            Player->SetControlRotation((Start-Pos).Rotation());
+        }
+        if (Step==570) Pressed.Add(EKeys::F1);
+        if (Step==575)
+        {
+            Expect(bOpen,TEXT("builder F1 open"));
+            Pressed.Add(EKeys::R);
+        }
+        if (Step==600)
+        {
+            Expect(!bOpen && FVector::Dist2D(Pos,Start)<25,TEXT("return to blockout start"));
+            FinishTest();
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")) && (Step==38 || Step==245 || Step==558))
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Builder%d"),Step),true,false);
+        return;
+    }
     if (!bLineOnly && Scenario != "Workshop")
     {
         if (Step == 20)

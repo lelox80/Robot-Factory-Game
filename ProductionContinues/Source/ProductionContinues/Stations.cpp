@@ -1,5 +1,5 @@
-#include "FactoryGame.h"
 #include "Stations.h"
+#include "FactoryGame.h"
 using namespace Factory;
 namespace
 {

@@ -1,5 +1,9 @@
 # Production Continues
 
+## Factory Builder 0.1
+
+Open **Factory Builder.cmd** to edit the separate FactoryBlockout example in UE 5.9. For a fresh checkout, build the editor module as below first. Open **Tools → Factory Builder → Open builder** to restore the palette. Save your own map copy before changing the layout. See the [German building guide](Docs/FactoryBuilder.md) for connected rooms, stairs, spline decks, asset requests and editing the Blender kit.
+
 A first-person factory prototype in Unreal Engine 5.9. The main World Partition level is `THALOS`. The separate `Workshop` demo includes a conveyor, a head inspection station, and lockers you can hide in.
 
 ## Run on Windows
@@ -76,7 +80,7 @@ The 8 m hallway leads to a 9 m by 8 m pump room. Circle the twin pumps to break 
 
 ## Workshop sandbox
 
-The Worker movement trial is enabled in Workshop only. Press Space to jump while standing or sprinting. A jump costs 12% of the sprint meter. The quick time drill owns Space while active. Tap C to sneak, hold C to crawl and tap C again to request standing. L toggles the character flashlight. V switches to the observation camera. Hold left Alt and move the mouse to orbit the character. Switch back to first person before aiming at props.
+The Worker movement trial is enabled in Workshop and the separate FactoryBlockout template. Press Space to jump while standing or sprinting. A jump costs 12% of the sprint meter. The quick time drill owns Space while active. Tap C to sneak, hold C to crawl and tap C again to request standing. L toggles the character flashlight. V switches to the observation camera. Hold left Alt and move the mouse to orbit the character. Switch back to first person before aiming at props.
 
 The default jump reaches 80 cm. With empty hands, face a ledge and tap Space within about a metre. Low crates use a two-hand step-up. Above 126 cm and up to 210 cm the worker catches the edge and hangs. Tap Space four more times in quick succession to pull up. Pausing lets you sink back into the hang. C releases the edge. F1 → Movement → Pull-up key presses changes the tap count between four, six and two.
 
@@ -92,12 +96,34 @@ Use the [mechanics guide](Tools/Gameplay.md) for shared systems, test coverage a
 
 F1 then 7 cycles the lens between inverse (default), off and original. F1 then 0 toggles the accent spotlights and volumetric fog together. Both lighting modes use native resolution by default.
 
+## Factory Builder editor checks
+
+Use the development editor from the project root. Each test opens the saved template in its own unattended session and exits without saving. The palette test also needs the startup flag. The commandlet alone cannot exercise editor selection, duplication and undo.
+
+```powershell
+$checks = [ordered]@{
+    CheckFactoryBuilder = "BUILDER-QA PASSED"
+    CheckBuilderTransactions = "BUILDER-TXN PASSED"
+    CheckBuilderPalette = "BuilderPalette PASSED"
+}
+foreach ($test in $checks.Keys) {
+    $script = (Resolve-Path "Tools/$test.py").Path
+    $log = Join-Path (Split-Path $project) "Saved\Logs\$test.log"
+    $flags = @("-FactoryBuilderQA", "-nullrhi")
+    if ($test -eq "CheckBuilderPalette") { $flags = @("-FactoryBuilder", "-dx11", "-RenderOffScreen") }
+    & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project /Game/FactoryBlockout @flags -NoAutoSave -multiprocess -unattended -nosound -nop4 -NoSplash "-abslog=$log" "-ExecutePythonScript=$script"
+    if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -LiteralPath $log -SimpleMatch $checks[$test])) {
+        throw "Editor check failed. See $log"
+    }
+}
+```
+
 ## Gameplay regression checks
 
 Run each level in its own Development process. The test drives inputs after sampling. Check the log as well as the exit code because the editor can exit successfully after a failed assertion.
 
 ```powershell
-foreach ($map in 'THALOS', 'Workshop', 'Line03') {
+foreach ($map in 'THALOS', 'Workshop', 'Line03', 'FactoryBlockout') {
     $log = Join-Path (Split-Path $project) "Saved\Logs\Factory-$(Split-Path $map -Leaf).log"
     & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project "/Game/$map" -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=119 -FactorySmokeTest "-abslog=$log"
     if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -LiteralPath $log -SimpleMatch 'Factory test PASSED')) {
