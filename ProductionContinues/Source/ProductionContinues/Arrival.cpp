@@ -13,24 +13,24 @@ bool FArrival::Setup()
         !RequireSeries(TEXT("Drawn"), 4) || !RequireSeries(TEXT("Drops"), 4) || !RequireSeries(TEXT("Spatter"), 5))
         return false;
     Rows = {
-        {TEXT("Werkstor"), EKeys::One, TEXT("Ankunft zurücksetzen"), "reset"},
-        {TEXT("Werkstor"), EKeys::Two, TEXT("Zur Sprechanlage"), "call"},
-        {TEXT("Werkstor"), EKeys::Four, TEXT("Zum Sicherungskasten"), "box"},
-        {TEXT("Werkstor"), EKeys::Five, TEXT("Strom wiederherstellen"), "supply"},
-        {TEXT("Werkstor"), EKeys::Six, TEXT("Tor öffnen"), "unlock"},
-        {TEXT("Spieler"), EKeys::Three, TEXT("Spieltempo"), "fast"},
-        {TEXT("Atmosphäre"), EKeys::Eight, TEXT("Nächste Durchsage"), "pa"},
-        {TEXT("Personal"), EKeys::Nine, TEXT("Zum Mitarbeitereingang"), "staff"},
-        {TEXT("Personal"), EKeys::F2, TEXT("Rollwagen wegräumen / zurück"), "carts"},
+        {TEXT("Factory gate"), EKeys::One, TEXT("Reset arrival"), "reset"},
+        {TEXT("Factory gate"), EKeys::Two, TEXT("Go to intercom"), "call"},
+        {TEXT("Factory gate"), EKeys::Four, TEXT("Go to fuse box"), "box"},
+        {TEXT("Factory gate"), EKeys::Five, TEXT("Restore power"), "supply"},
+        {TEXT("Factory gate"), EKeys::Six, TEXT("Open gate"), "unlock"},
+        {TEXT("Player"), EKeys::Three, TEXT("Game speed"), "fast"},
+        {TEXT("Atmosphere"), EKeys::Eight, TEXT("Next announcement"), "pa"},
+        {TEXT("Staff entrance"), EKeys::Nine, TEXT("Go to staff entrance"), "staff"},
+        {TEXT("Staff entrance"), EKeys::F2, TEXT("Clear or reset carts"), "carts"},
 
-        {TEXT("Fassadenweg"), EKeys::F3, TEXT("Zur gesperrten Prüfung"), "inspection"},
-        {TEXT("Fassadenweg"), EKeys::F4, TEXT("Wurf vorbereiten"), "throw"},
-        {TEXT("Fassadenweg"), EKeys::F5, TEXT("Leiter herunterlassen"), "lower"},
-        {TEXT("Fassadenweg"), EKeys::F6, TEXT("Zum Wartungssteg"), "bridge"},
-        {TEXT("Pressenhalle"), EKeys::P, TEXT("Steg kippen"), "collapse"},
-        {TEXT("Pressenhalle"), EKeys::B, TEXT("Rettung am Band"), "belt"},
-        {TEXT("Grafik"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
-        {TEXT("Grafik"), EKeys::Zero, TEXT("Volumetrik"), "lighting"},
+        {TEXT("Exterior route"), EKeys::F3, TEXT("Go to locked QC door"), "inspection"},
+        {TEXT("Exterior route"), EKeys::F4, TEXT("Set up throw"), "throw"},
+        {TEXT("Exterior route"), EKeys::F5, TEXT("Lower ladder"), "lower"},
+        {TEXT("Exterior route"), EKeys::F6, TEXT("Go to service walkway"), "bridge"},
+        {TEXT("Press hall"), EKeys::P, TEXT("Collapse walkway"), "collapse"},
+        {TEXT("Press hall"), EKeys::B, TEXT("Conveyor escape"), "belt"},
+        {TEXT("Graphics"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
+        {TEXT("Graphics"), EKeys::Zero, TEXT("Volumetrics"), "lighting"},
     };
     LoadSounds(TEXT("Arrival"), {"Drizzle", "Slide", "Call", "Relay", "Shift0", "Shift1"});
     LoadSounds(TEXT("Arrival/Works"), {"Plant", "Wheels"});

@@ -15,20 +15,20 @@ bool FWorkshop::Setup()
     SpawnView = Original ? FRotator(-6,-99,0) : Player->GetControlRotation();
     Hiding.Setup(*this);
     Rows = {
-        {TEXT("Wahrnehmung"), EKeys::Eight, TEXT("Geräuschradius"), "noise"},
-        {TEXT("Wahrnehmung"), EKeys::Nine, TEXT("Sichtfeld des Roboters"), "vision"},
-        {TEXT("Spieler"), EKeys::Three, TEXT("Spieltempo"), "fast"},
-        {TEXT("Spieler"), EKeys::One, TEXT("Zum Arbeitsplatz"), "desk"},
-        {TEXT("Spieler"), EKeys::Two, TEXT("Zu den Spinden"), "locker"},
-        {TEXT("Spieler"), EKeys::Six, TEXT("Zum Flur"), "hall"},
-        {TEXT("Roboter"), EKeys::Four, TEXT("Türsequenz neu starten"), "restart"},
-        {TEXT("Roboter"), EKeys::P, TEXT("Friedlich"), "peaceful"},
-        {TEXT("Roboter"), EKeys::Five, TEXT("Jumpscare und Tod"), "lethal"},
-        {TEXT("Grafik"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
-        {TEXT("Grafik"), EKeys::Zero, TEXT("Lichtkegel und Volumetrik"), "lighting"},
+        {TEXT("Perception"), EKeys::Eight, TEXT("Noise radius"), "noise"},
+        {TEXT("Perception"), EKeys::Nine, TEXT("Robot field of view"), "vision"},
+        {TEXT("Player"), EKeys::Three, TEXT("Game speed"), "fast"},
+        {TEXT("Player"), EKeys::One, TEXT("Go to workstation"), "desk"},
+        {TEXT("Player"), EKeys::Two, TEXT("Go to lockers"), "locker"},
+        {TEXT("Player"), EKeys::Six, TEXT("Go to hallway"), "hall"},
+        {TEXT("Robot"), EKeys::Four, TEXT("Restart breach"), "restart"},
+        {TEXT("Robot"), EKeys::P, TEXT("Peaceful"), "peaceful"},
+        {TEXT("Robot"), EKeys::Five, TEXT("Jump scare and death"), "lethal"},
+        {TEXT("Graphics"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
+        {TEXT("Graphics"), EKeys::Zero, TEXT("Spotlight and volumetrics"), "lighting"},
     };
     if (Original && bHasRobot)
-        Rows.Insert(FMenuRow{TEXT("Wahrnehmung"), EKeys::J, TEXT("Wurfobjekt in die Hand"), "bait"}, 2);
+        Rows.Insert(FMenuRow{TEXT("Perception"), EKeys::J, TEXT("Equip throwable"), "bait"}, 2);
     if (!Original)
         Rows.RemoveAll([](const FMenuRow &Row) {
             return Row.Action == "desk" || Row.Action == "locker" || Row.Action == "hall";
@@ -38,20 +38,20 @@ bool FWorkshop::Setup()
             return Row.Action == "restart" || Row.Action == "vision" || Row.Action == "peaceful" || Row.Action == "lethal";
         });
     const FMenuRow Starts[] = {
-        {TEXT("Testhalle"), EKeys::F3, TEXT("Zum Halleneingang"), "StartArena"},
-        {TEXT("Testhalle"), EKeys::F4, TEXT("Zum Wurfstand"), "StartRange"},
-        {TEXT("Testhalle"), EKeys::F5, TEXT("Zur Kriechstrecke"), "StartCrawl"},
-        {TEXT("Testhalle"), EKeys::F6, TEXT("Zu den Hindernissen"), "StartClimb"},
-        {TEXT("Testhalle"), EKeys::B, TEXT("Hochziehen · 210 cm"), "StartHigh"},
-        {TEXT("Testhalle"), EKeys::G, TEXT("Geländer im Sprint"), "StartVault"},
-        {TEXT("Testhalle"), EKeys::T, TEXT("Grenztest · 225 cm"), "StartLimit"},
-        {TEXT("Testhalle"), EKeys::F7, TEXT("Erste Hilfe testen"), "StartMedical"}};
+        {TEXT("Test hall"), EKeys::F3, TEXT("Go to entrance"), "StartArena"},
+        {TEXT("Test hall"), EKeys::F4, TEXT("Go to throwing range"), "StartRange"},
+        {TEXT("Test hall"), EKeys::F5, TEXT("Go to crawl course"), "StartCrawl"},
+        {TEXT("Test hall"), EKeys::F6, TEXT("Go to obstacles"), "StartClimb"},
+        {TEXT("Test hall"), EKeys::B, TEXT("Pull-up · 210 cm"), "StartHigh"},
+        {TEXT("Test hall"), EKeys::G, TEXT("Sprint vault"), "StartVault"},
+        {TEXT("Test hall"), EKeys::T, TEXT("Height limit · 225 cm"), "StartLimit"},
+        {TEXT("Test hall"), EKeys::F7, TEXT("Test first aid"), "StartMedical"}};
     for (const auto &Start : Starts)
         if (Bindings().Contains(Start.Action)) Rows.Add(Start);
     if (Bindings().Contains("StartArena"))
     {
-        Rows.Add({TEXT("Testhalle"), EKeys::F8, TEXT("Testobjekte zurücksetzen"), "refill"});
-        Rows.Add({TEXT("Testhalle"), EKeys::F9, TEXT("Reaktionstest"), "quick"});
+        Rows.Add({TEXT("Test hall"), EKeys::F8, TEXT("Reset test props"), "refill"});
+        Rows.Add({TEXT("Test hall"), EKeys::F9, TEXT("Reaction test"), "quick"});
     }
     Field.OnImpact = [this](FVector Point, AActor *HitActor) {
         if (bHasRobot) Robot.HearImpact(Point);

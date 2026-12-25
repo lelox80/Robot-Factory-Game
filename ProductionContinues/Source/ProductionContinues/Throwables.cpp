@@ -173,7 +173,7 @@ FString FFieldInteractions::Update(double Dt)
     if (!Aiming)
     {
         Preview({});
-        return TEXT("RMT");
+        return TEXT("RMB");
     }
     // The flight uses the exact sweep samples displayed while aiming.
     FCollisionQueryParams Params(NAME_None, false, G->Pawn);
@@ -209,5 +209,5 @@ FString FFieldInteractions::Update(double Dt)
         return {};
     }
     Preview(Path);
-    return TEXT("LMT");
+    return TEXT("LMB");
 }

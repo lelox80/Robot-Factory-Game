@@ -59,7 +59,7 @@ UTextureRenderTarget2D *FFactoryGame::PanelTarget(FName Name)
 void FFactoryGame::Prompt(const FString &Caption, double Remaining)
 {
     bool Saving = Remaining >= 0;
-    FString Label = Saving ? TEXT("LEERTASTE") : Caption;
+    FString Label = Saving ? TEXT("SPACE") : Caption;
     if (!Saving && LastCaption == Label)
         return;
     LastCaption = Label;
@@ -171,30 +171,30 @@ void FWorkshop::Radar(UCanvas *Canvas)
     Panel.Line(Center, Center + FVector2D(Forward.X, Forward.Y).GetSafeNormal() * 34, White, 7);
     Panel.Line({350, 360}, {370, 360}, Cyan, 20);
     if (bNoise)
-        Panel.Text(24, 38, FString::Printf(TEXT("Lärm  %g m"), Hearing / 100), Cyan, 3);
+        Panel.Text(24, 38, FString::Printf(TEXT("Noise  %g m"), Hearing / 100), Cyan, 3);
     if (bVision)
-        Panel.Text(366, 38, Robot.Vigilance > 0 ? TEXT("Sicht  121°") : TEXT("Sicht  100°"), Amber, 3);
-    FString Status = TEXT("Roboter inaktiv");
+        Panel.Text(366, 38, Robot.Vigilance > 0 ? TEXT("FOV  121°") : TEXT("FOV  100°"), Amber, 3);
+    FString Status = TEXT("Robot inactive");
     if (Active)
     {
         Status = FString::Printf(TEXT("%.1f m   "), Distance / 100);
         if (bPeaceful)
-            Status += TEXT("Friedlich");
+            Status += TEXT("Peaceful");
         else if (Hiding.Checking >= 0)
-            Status += TEXT("Oeffnet Spind");
+            Status += TEXT("Opening locker");
         else if (Robot.SearchLocker >= 0)
-            Status += TEXT("Prueft Spind");
+            Status += TEXT("Checking locker");
         else if (Robot.bInvestigating)
-            Status += TEXT("Untersucht Aufprall");
+            Status += TEXT("Checking impact");
         else if (Robot.bVisible && Robot.bHeard)
-            Status += TEXT("Sieht und hört dich");
+            Status += TEXT("Sees and hears you");
         else if (Robot.bVisible)
-            Status += TEXT("Sichtkontakt");
+            Status += TEXT("Sees you");
         else if (Robot.bHeard)
-            Status += TEXT("Hört dich");
+            Status += TEXT("Hears you");
         else
-            Status += Robot.Last.IsSet() ? TEXT("Sucht dich") : TEXT("Patrouille");
+            Status += Robot.Last.IsSet() ? TEXT("Searching") : TEXT("Patrolling");
     }
-    if (Robot.Vigilance > 0) Status += TEXT(" | Wachsam");
+    if (Robot.Vigilance > 0) Status += TEXT(" | Alert");
     Panel.Text(24, 680, Status, White, 2.7);
 }

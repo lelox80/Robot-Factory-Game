@@ -82,7 +82,7 @@ void FWorkerRig::Toggle()
 }
 FString FWorkerRig::PreviewName() const
 {
-    const TCHAR *Names[] = {TEXT("Aus"),TEXT("Schleichen"),TEXT("Kriechen")};
+    const TCHAR *Names[] = {TEXT("Off"),TEXT("Sneak"),TEXT("Crawl")};
     return Names[Preview];
 }
 void FWorkerRig::NextPreview()

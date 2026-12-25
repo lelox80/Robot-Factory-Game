@@ -12,11 +12,11 @@ constexpr double MaxClimb = 210., LowLimit = 126.;
 
 const TCHAR *FTraversal::Name() const
 {
-    if (Kind == ETraverse::Vault) return TEXT("Überspringen");
-    if (Kind == ETraverse::StepUp) return TEXT("Aufstützen");
-    if (Slip>0) return TEXT("Abrutschen");
-    if (Dropping) return TEXT("Loslassen");
-    return Phase < .18 ? TEXT("Absprung") : Hanging() ? TEXT("Hängen") : TEXT("Hochziehen");
+    if (Kind == ETraverse::Vault) return TEXT("Vault");
+    if (Kind == ETraverse::StepUp) return TEXT("Step up");
+    if (Slip>0) return TEXT("Slipping");
+    if (Dropping) return TEXT("Let go");
+    return Phase < .18 ? TEXT("Jump") : Hanging() ? TEXT("Hanging") : TEXT("Pull up");
 }
 
 double FTraversal::Weight() const

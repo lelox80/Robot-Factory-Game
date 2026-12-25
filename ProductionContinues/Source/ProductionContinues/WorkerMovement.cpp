@@ -16,15 +16,15 @@ void FWorkerMovement::Setup(FFactoryGame &Game)
     G->LoadSounds(TEXT("Kits/Worker"),{"Breath0","Breath1","Breath2","Breath3"});
     G->Breaths={"Breath3","Breath1","Breath2","Breath0"};
     Light = G->Pawn->FindComponentByClass<USpotLightComponent>();
-    G->Rows.Add({TEXT("Bewegung"), EKeys::L, TEXT("Taschenlampe"), "torch"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::U, TEXT("Sprunghöhe"), "jumpHeight"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::Z, TEXT("Hochziehen · Tastendrücke"), "pullPresses"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::V, TEXT("Außenkamera"), "orbit"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::O, TEXT("Kamerabewegung"), "bob"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::Y, TEXT("Zeitlupe"), "slow"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::I, TEXT("Kapsel und Haltung"), "capsule"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::M, TEXT("Lauftempo"), "pace"});
-    G->Rows.Add({TEXT("Bewegung"), EKeys::N, TEXT("Animationsvorschau"), "preview"});
+    G->Rows.Add({TEXT("Movement"), EKeys::L, TEXT("Flashlight"), "torch"});
+    G->Rows.Add({TEXT("Movement"), EKeys::U, TEXT("Jump height"), "jumpHeight"});
+    G->Rows.Add({TEXT("Movement"), EKeys::Z, TEXT("Pull-up key presses"), "pullPresses"});
+    G->Rows.Add({TEXT("Movement"), EKeys::V, TEXT("Third-person camera"), "orbit"});
+    G->Rows.Add({TEXT("Movement"), EKeys::O, TEXT("Camera motion"), "bob"});
+    G->Rows.Add({TEXT("Movement"), EKeys::Y, TEXT("Slow motion"), "slow"});
+    G->Rows.Add({TEXT("Movement"), EKeys::I, TEXT("Capsule and stance"), "capsule"});
+    G->Rows.Add({TEXT("Movement"), EKeys::M, TEXT("Movement speed"), "pace"});
+    G->Rows.Add({TEXT("Movement"), EKeys::N, TEXT("Animation preview"), "preview"});
     Rig.Setup(Game);
 }
 void FWorkerMovement::RefillSprint()
@@ -53,12 +53,12 @@ void FWorkerMovement::UpdateGripEnergy(double Dt)
 }
 FString FWorkerMovement::Value(FName Command) const
 {
-    if (Command == "torch") return Light.IsValid() && Light->IsVisible() ? TEXT("An") : TEXT("Aus");
+    if (Command == "torch") return Light.IsValid() && Light->IsVisible() ? TEXT("On") : TEXT("Off");
     if (Command == "jumpHeight") return FString::Printf(TEXT("%.0f cm"), JumpHeight);
     if (Command == "pullPresses") return FString::FromInt(Rig.Traverse.RequiredPresses);
-    if (Command == "orbit") return Rig.Third ? TEXT("An") : TEXT("Aus");
-    if (Command == "capsule") return bDebug ? TEXT("An") : TEXT("Aus");
-    if (Command == "slow") return bSlow ? TEXT("25 %") : TEXT("Aus");
+    if (Command == "orbit") return Rig.Third ? TEXT("On") : TEXT("Off");
+    if (Command == "capsule") return bDebug ? TEXT("On") : TEXT("Off");
+    if (Command == "slow") return bSlow ? TEXT("25 %") : TEXT("Off");
     if (Command == "bob" || Command == "pace") return FString::Printf(TEXT("%.0f %%"),100*(Command=="bob"?Bob:Rate));
     if (Command == "preview") return Rig.PreviewName();
     return TEXT("›");
@@ -145,9 +145,9 @@ void FWorkerMovement::Animate(double Dt, bool Concealed)
         double H = Capsule->GetScaledCapsuleHalfHeight();
         DrawDebugCapsule(G->World,G->Pawn->GetActorLocation(),H,Capsule->GetScaledCapsuleRadius(),
                          FQuat::Identity,FColor::Cyan,false,0,0,1.3f);
-        const TCHAR *Names[] = {TEXT("Gehen"),TEXT("Sprint"),TEXT("Schleichen"),TEXT("Kriechen")};
+        const TCHAR *Names[] = {TEXT("Walk"),TEXT("Sprint"),TEXT("Sneak"),TEXT("Crawl")};
         DrawDebugString(G->World,FVector(0,0,H+12),Rig.Traverse.Active()?Rig.Traverse.Name():
-                        G->Movement->IsFalling()?TEXT("Luft"):Names[int(G->CurrentGait())],
+                        G->Movement->IsFalling()?TEXT("Airborne"):Names[int(G->CurrentGait())],
                         G->Pawn,FColor::White,0,true);
     }
 }

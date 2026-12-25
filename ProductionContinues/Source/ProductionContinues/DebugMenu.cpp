@@ -28,12 +28,12 @@ TSharedRef<STextBlock> Label(const FString &Text, int Size, FLinearColor Color, 
 FString Value(const FFactoryGame &Game, FName Action)
 {
     if (Action == "fast") return Game.bFast ? TEXT("2×") : TEXT("1×");
-    if (Action == "fisheye") return Game.Lens == 0 ? TEXT("Aus") : Game.Lens == 1 ? TEXT("Original") : TEXT("Invers");
-    if (Action == "noise") return Game.bNoise ? TEXT("An") : TEXT("Aus");
-    if (Action == "vision") return Game.bVision ? TEXT("An") : TEXT("Aus");
-    if (Action == "lighting") return Game.bLighting ? TEXT("An") : TEXT("Aus");
-    if (Action == "lethal") return Game.bLethal ? TEXT("An") : TEXT("Aus");
-    if (Action == "peaceful") return Game.bPeaceful ? TEXT("An") : TEXT("Aus");
+    if (Action == "fisheye") return Game.Lens == 0 ? TEXT("Off") : Game.Lens == 1 ? TEXT("Original") : TEXT("Inverted");
+    if (Action == "noise") return Game.bNoise ? TEXT("On") : TEXT("Off");
+    if (Action == "vision") return Game.bVision ? TEXT("On") : TEXT("Off");
+    if (Action == "lighting") return Game.bLighting ? TEXT("On") : TEXT("Off");
+    if (Action == "lethal") return Game.bLethal ? TEXT("On") : TEXT("Off");
+    if (Action == "peaceful") return Game.bPeaceful ? TEXT("On") : TEXT("Off");
     return Game.MenuValue(Action);
 }
 }
@@ -56,7 +56,7 @@ class SFactoryMenu final : public SCompoundWidget
             .OnClicked_Lambda([Weak = Game] {
                 if (auto G = Weak.Pin()) G->bCloseRequested = true;
                 return FReply::Handled();
-            })[Label(TEXT("Schließen   ×"), 12, Pale, true)];
+            })[Label(TEXT("Close   ×"), 12, Pale, true)];
         ChildSlot
         [
             SNew(SBorder).BorderImage(&White).BorderBackgroundColor(FLinearColor(0, .002f, .005f, .55f))
@@ -72,7 +72,7 @@ class SFactoryMenu final : public SCompoundWidget
                             + SVerticalBox::Slot().AutoHeight().Padding(4, 0, 0, 16)
                             [
                                 SNew(SHorizontalBox)
-                                + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Debug-Menü"), 19, Pale, true)]
+                                + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Debug menu"), 19, Pale, true)]
                                 + SHorizontalBox::Slot().FillWidth(1).Padding(16, 0).VAlign(VAlign_Center)
                                     [Label(Owner->Scenario.ToUpper(), 11, Accent, true)]
                                 + SHorizontalBox::Slot().AutoWidth()[Close.ToSharedRef()]
@@ -92,7 +92,7 @@ class SFactoryMenu final : public SCompoundWidget
                                 ]
                             ]
                             + SVerticalBox::Slot().AutoHeight().Padding(4, 12, 4, 0)
-                                [Label(TEXT("Linksklick   Ausführen        Mausrad   Scrollen        F1   Zurück zum Spiel"), 11, Quiet)]
+                                [Label(TEXT("Left click   Select        Mouse wheel   Scroll        F1   Return to game"), 11, Quiet)]
                         ]
                     ]
                 ]

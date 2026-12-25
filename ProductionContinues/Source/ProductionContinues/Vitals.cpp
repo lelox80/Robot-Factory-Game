@@ -35,9 +35,9 @@ void FFactoryGame::SetupVitals()
         VitalsFX.Reset(UMaterialInstanceDynamic::Create(Base, Camera));
     if (!bLineOnly)
     {
-        Rows.Add({TEXT("Körper"), EKeys::H, TEXT("Kritisch verletzt"), "hurt"});
-        Rows.Add({TEXT("Körper"), EKeys::J, TEXT("Gesundheit auffüllen"), "heal"});
-        Rows.Add({TEXT("Körper"), EKeys::K, TEXT("Ausdauer leeren"), "exhaust"});
+        Rows.Add({TEXT("Vitals"), EKeys::H, TEXT("Inflict critical injury"), "hurt"});
+        Rows.Add({TEXT("Vitals"), EKeys::J, TEXT("Restore health"), "heal"});
+        Rows.Add({TEXT("Vitals"), EKeys::K, TEXT("Drain stamina"), "exhaust"});
     }
 }
 void FFactoryGame::RestoreVitals()

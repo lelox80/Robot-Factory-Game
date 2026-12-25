@@ -390,8 +390,8 @@ void FWorkshop::TestFrame(int Step)
     if (Step == 2840)
         Expect(Movement->IsMovingOnGround() && NoiseRadius >= 900, TEXT("audible landing"));
     if (Step == 2835 || Step == 2839) Pressed.Add(EKeys::L);
-    if (Step == 2837) Expect(Worker.Value("torch") == TEXT("Aus"),TEXT("flashlight off"));
-    if (Step == 2841) Expect(Worker.Value("torch") == TEXT("An"),TEXT("flashlight on"));
+    if (Step == 2837) Expect(Worker.Value("torch") == TEXT("Off"),TEXT("flashlight off"));
+    if (Step == 2841) Expect(Worker.Value("torch") == TEXT("On"),TEXT("flashlight on"));
     if (Step == 2842) Pressed.Add(EKeys::C);
     if (Step == 2846) Pressed.Add(EKeys::SpaceBar);
     if (Step == 2858)
@@ -427,14 +427,14 @@ void FWorkshop::TestFrame(int Step)
     }
     if (Step == 3350)
     {
-        Expect(Worker.Value("preview")==TEXT("Schleichen") && FMath::IsNearlyEqual(Movement->MaxWalkSpeed,162.5f),
+        Expect(Worker.Value("preview")==TEXT("Sneak") && FMath::IsNearlyEqual(Movement->MaxWalkSpeed,162.5f),
             TEXT("preview and movement speed"));
         Action("preview");
         Action("slow");
     }
     if (Step == 3360)
     {
-        Expect(Worker.Value("preview")==TEXT("Kriechen"),TEXT("crawl preview"));
+        Expect(Worker.Value("preview")==TEXT("Crawl"),TEXT("crawl preview"));
         Action("orbit");
         Action("capsule");
         Action("pace");
