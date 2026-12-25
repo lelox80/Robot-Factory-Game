@@ -88,7 +88,7 @@ Confirm the normal LFS pre-push hook succeeded, both commit IDs match and no upl
 
 The Git Manager integrates the tested commit after the required approval. If main advanced, resolve conflicts on the topic branch with the file owners and retest the combined state. Treat binary assets and external actor sets as coordinated units. Never automatically choose one side of a binary conflict.
 
-Return to main for the next independent task. Verify the merged commit on GitHub and retain milestone tags. Mark finished topics as merged in the handoff. Review outstanding branches at intake and handoff, including local-only commits, missing upstreams and owners. Retire a branch only after confirming its work is preserved and removal is authorized. Keep an unmerged experiment available until its owner decides what to do.
+Return to main for the next independent task. Verify the merged commit on GitHub and retain milestone tags. Mark finished topics as merged in the handoff. Review outstanding branches at intake and handoff, including local-only commits, missing upstreams and owners. Retire completed topic branches using the checks below. Keep an unmerged experiment available until its owner decides what to do.
 
 ## Remove temporary worktrees after merge
 
@@ -105,7 +105,16 @@ git -C ../worktrees/grip status --porcelain=v1 --untracked-files=all --ignored
 
 Check each exit code. Require matching remote and fetched main, matching topic HEAD and published tip, successful ancestry check and empty status. Stop on missing, locked or unexpected paths, unresolved uploads, squash merges without proven ancestry or any local files. Preserve unique saves, captures and sources in the private archive. Clear only approved rebuildable outputs. Repeat checks after resolving blockers.
 
-Once verified, immediately run `git worktree remove ../worktrees/grip`. Confirm the entry is gone from `git worktree list --porcelain` and `Test-Path -LiteralPath ../worktrees/grip` returns false. Record the merged SHA and cleanup result in HQ before closing the task. If blocked, record the reason, owner and next check, then retry at handoff or next intake. Never force removal, unlock, delete folders manually or substitute pruning. Retain branch refs until separately authorized.
+Once verified, immediately run `git worktree remove ../worktrees/grip`. Confirm the entry is gone from `git worktree list --porcelain` and `Test-Path -LiteralPath ../worktrees/grip` returns false. Record the merged SHA and cleanup result in HQ before closing the task. If blocked, record the reason, owner and next check, then retry at handoff or next intake. Never force removal, unlock, delete folders manually or substitute pruning. Then retire the finished branch.
+
+## Retire merged topic branches
+
+The Git Manager removes completed `feature/`, `fix/` and `test/` branches locally and on GitHub as part of handoff, even when no temporary worktree was needed. Preserve main, the default branch, protected or long-lived branches and all tags.
+
+1. Confirm the topic is finished with its owner. Check Studio HQ, open pull requests, dependent work and all worktrees. Never delete an active or checked-out branch. Verify the destination, clean main checkout, LFS uploads and milestone tags.
+2. Fetch origin and compare live GitHub heads with local heads and tracking refs. Require matching main commits and matching topic commits. Record both full commit IDs in HQ. Run `git merge-base --is-ancestor <topic-sha> <main-sha>` and require exit code zero. Confirm `git rev-list --count <main-sha>..<topic-sha>` returns zero. Stop on any uncertainty, including squash or rebase without proven ancestry.
+3. Delete only the named remote topic using its verified SHA as an explicit lease. For example, with the recorded full ID in $tip, run `git push --force-with-lease=refs/heads/feature/grip:$tip origin :refs/heads/feature/grip`. The lease guards deletion against new commits. Never overwrite history. Verify remote removal and unchanged main before rechecking the local tip and running `git branch -d -- feature/grip` from main. Never use forced local deletion.
+4. Verify local and remote branch lists, unchanged main and tags, and continued reachability of each recorded commit. Refresh the HQ Git snapshot and report results. If a check fails, stop, preserve remaining refs and assign follow-up. Never delete by age or by a wildcard.
 
 ## Local defaults
 
