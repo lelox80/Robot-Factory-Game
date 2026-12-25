@@ -1,5 +1,8 @@
 # THALOS One handover · 2026-12-25
 
+- **Working method** — Follow [Branches](Branches.md). One shared checkout, one Git Manager and one active branch. Use `test/<topic>` for trials. Review and push changed work every 30 minutes during active development and before switching or handing off. Report the verified GitHub commit in Studio HQ. Resume older work from GitHub with LFS. Retired local studies are historical references only.
+- **Branch review** — The Factory Builder, Workshop and Level 01 integration branches are already included in the accepted v0.1.0 baseline. Keep their references for history. Start new tasks from current main. Wiki v0.12 records the workflow.
+
 - **Active baseline** — The director accepted the combined Gate 03 project for continued work on main. Start from main, including the Factory Builder work at 86eff30. The Studio Lead is the single Git Manager and Wiki Curator following this integration checkpoint.
 - **Play** — Open THALOS in Unreal Engine 5.9. The level combines the weathered factory, storm sky, indoor dust, Worker rig, traversal, health, stamina and interactive lockers. The robot stays in Workshop. F1 → Staff entrance → Go to lockers brings you to the staff room. Use E to enter and leave. F1 → Workshop tests enables the temporary stations.
 - **Verification** — The combined Windows Development build passed 163 checks across THALOS (74), Workshop (81), Line03 (2) and FactoryBlockout (6). The director confirmed playability. The separate Builder palette was previously tested in the editor.

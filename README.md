@@ -1,5 +1,7 @@
 # Production Continues
 
+Start from the existing checkout and the latest accepted `main`. See [Working with branches](Docs/Studio/Branches.md) before switching tasks or restoring a test from GitHub.
+
 ## Gate 03
 
 Use main as the starting point for new work. Open **THALOS starten.cmd** after building the editor. The main level includes the weathered exterior, storm sky, Worker movement and staff lockers. Press **L** for the flashlight. Use **F1 → Staff entrance → Go to lockers** and **E** to hide or leave. **F1 → Workshop tests** adds temporary practice stations. Reset arrival to clear them. Robot encounters remain in Workshop.
