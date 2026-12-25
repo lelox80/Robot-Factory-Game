@@ -49,10 +49,12 @@ bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running)
     FVector Foot = Floor.ImpactPoint;
     const FVector Probe = Foot+Up*(JumpHeight+.1);
     if (!Trace(Front,Probe,Probe+Aim*(Running ? 164 : 103))) return false;
+    if (Front.GetActor() && Front.GetActor()->ActorHasTag("NoTraversal")) return false;
     Forward = -Front.ImpactNormal.GetSafeNormal2D();
     if (FMath::Abs(Front.ImpactNormal.Z)>.14 || (Forward|Aim)<.80) return false;
     // Project the capsule onto the face so an angled approach does not drift along it.
     FVector Face = Foot+Forward*((Front.ImpactPoint-Foot)|Forward);
+    if (LedgeInset) Face+=Forward*LedgeInset(Front);
     auto Down = [&](FHitResult &Hit,FVector At){
         return Trace(Hit,At+Up*(MaxClimb+8),At-Up*12);
     };

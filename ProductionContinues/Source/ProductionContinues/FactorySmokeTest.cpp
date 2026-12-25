@@ -23,6 +23,9 @@ void FFactoryGame::FinishTest()
 }
 void FArrival::TestFrame(int Step)
 {
+    if (Step == 2 || Step == 5) Pressed.Add(EKeys::L);
+    if (Step == 4) Expect(MenuValue("torch") == TEXT("On"), TEXT("arrival light on"));
+    if (Step == 7) Expect(MenuValue("torch") == TEXT("Off"), TEXT("arrival light off"));
     if (Step == 11 && FApp::CanEverRender())
         Expect(MenuWidget.IsValid() && Player->bShowMouseCursor && Player->IsLookInputIgnored(),
                TEXT("menu owns pointer"));
@@ -191,8 +194,186 @@ void FArrival::TestFrame(int Step)
     if (Step == 2490)
     {
         Expect(!bExhausted && Fatigue == 0, TEXT("sprint recovery"));
+        for (FName Anchor : {FName("ViewStaff"), FName("ViewPress"), FName("ViewAisle")})
+        {
+            Visit(Anchor);
+            Expect(Bindings().Contains(Anchor) && Pawn->GetActorLocation().Equals(Part(Anchor)->GetActorLocation(), 1),
+                   TEXT("night study anchor"));
+        }
+        Action("torch");
+        Action("reset");
+        Expect(MenuValue("torch") == TEXT("Off") && !bActive && !bPower, TEXT("night study reset"));
+        Expect(Worker.Rig.Ready() && Breaths.Num()==4 && SprintCapacity>3.7,TEXT("Workshop worker and stamina"));
+        Expect(Hiding.Lockers.Num()==21,TEXT("staff locker doors bound"));
+        if (Hiding.Lockers.IsEmpty()) {FinishTest();return;}
+        const FVector OldEye=Eye, OldRay=Forward;
+        bool AllValid=true;
+        for (int32 i=0;i<Hiding.Lockers.Num();++i)
+        {
+            const auto &Center=Hiding.Lockers[i].Center;
+            Eye=Center.TransformPosition({165,0,160});
+            Forward=Center.TransformVectorNoScale({-1,0,0});
+            AllValid &= Hiding.TargetLocker()==i;
+        }
+        Eye=OldEye;
+        Forward=OldRay;
+        Expect(AllValid,TEXT("each staff door independently targetable"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step==2493) Pressed.Add(EKeys::F10);
+    if (Step==2505)
+    {
+        Expect(!bOpen && Hiding.TargetLocker()==0,TEXT("F10 staff locker prompt"));
+        Pressed.Add(EKeys::L);
+    }
+    if (Step==2515 || Step==2590 || Step==2660) Pressed.Add(EKeys::E);
+    if (Step==2546) Expect(Hiding.Transition>0 && !Pawn->GetActorEnableCollision(),TEXT("door entry transition"));
+    if (Step==2579)
+    {
+        Expect(Hiding.bHidden && Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored(),TEXT("hidden with free look"));
+        Pressed.Add(EKeys::SpaceBar);
+    }
+    if (Step==2585) Expect(Hiding.bHidden && !Movement->IsFalling() && !bReleased,TEXT("hiding blocks jump and ladder trigger"));
+    if (Step==2655)
+        Expect(!Hiding.bHidden && Hiding.Transition<0 && Pawn->GetActorEnableCollision() &&
+               !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored(),TEXT("staff locker exit and controls"));
+    if (Step==2724)
+    {
+        Expect(Hiding.bHidden,TEXT("repeat locker entry"));
+        Action("reset");
+        Expect(!Hiding.bHidden && Pawn->GetActorEnableCollision() && !Player->IsMoveInputIgnored() &&
+               Pawn->GetActorLocation().X < -1300,TEXT("reset from locker to car"));
+        Pressed.Add(EKeys::V);
+    }
+    if (Step==2740) Pressed.Add(EKeys::SpaceBar);
+    if (Step==2759) Expect(Worker.Rig.Third && Movement->IsFalling() && Pawn->GetActorLocation().Z>166,TEXT("worker jump by gate"));
+    if (Step==2790)
+    {
+        Action("reset");
+        Place({-663,-198,101},-90);
+    }
+    if (Step==2800 || Step==2834 || Step==2840 || Step==2846 || Step==2852) Pressed.Add(EKeys::SpaceBar);
+    if (Step==2829) Expect(Worker.Rig.Traverse.Hanging(),TEXT("grip parked car"));
+    if (Step==2900)
+    {
+        Expect(!Worker.Rig.Traverse.Active() && Pawn->GetActorLocation().Z>242,TEXT("pull up on parked car"));
+        Action("staff");
+        Place({1864,-54,101},0);
+    }
+    if (Step==2910 || Step==2965) Pressed.Add(EKeys::SpaceBar);
+    if (Step==2921) Expect(!Worker.Rig.Traverse.Active() && Door==0,TEXT("cart bypass blocked"));
+    if (Step==2958) Place({1510,-843,101},0);
+    if (Step==2976) Expect(Worker.Rig.Traverse.Kind==ETraverse::StepUp,TEXT("yard table step up"));
+    if (Step==3020)
+    {
+        Action("reset");
+        Expect(!Worker.Rig.Third && !Worker.Rig.Traverse.Active() && !bLocked && !Player->IsMoveInputIgnored(),TEXT("arrival returns to first person"));
+        Action("practiceDesk");
+    }
+    if (Step==3195)
+    {
+        Expect(Station.Phase=="Wait",TEXT("yard terminal scan"));
+        Player->SetControlRotation((Part("Terminal")->GetActorLocation()-FVector(0,0,1)-Eye).Rotation());
+    }
+    if (Step==3205) Pressed.Add(EKeys::LeftMouseButton);
+    if (Step==3209)
+    {
+        Expect(Station.Phase=="Good",TEXT("yard terminal verdict"));
+        Action("practiceTime");
+    }
+    if (Step==3250) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3260)
+    {
+        Expect(PracticeTime<0 && !Movement->IsFalling(),TEXT("yard reaction without jump"));
+        Action("practiceMove");
+    }
+    if (Step>=3262 && Step<=3300)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector(0,1,0),1.);
+    }
+    if (Step==3292) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3302) Expect(Worker.Rig.Traverse.Kind==ETraverse::Vault,TEXT("practice vault"));
+    if (Step==3335)
+    {
+        Expect(Pawn->GetActorLocation().Y>900,TEXT("vault landing beyond rail"));
+        Action("practiceThrow");
+    }
+    if (Step==3344) Pressed.Add(EKeys::E);
+    if (Step==3350)
+    {
+        Expect(Field.bHeld,TEXT("practice tin pickup"));
+        Player->SetControlRotation({8,90,0});
+    }
+    if (Step>=3352 && Step<=3362) Held.Add(EKeys::RightMouseButton);
+    if (Step==3362) Pressed.Add(EKeys::LeftMouseButton);
+    if (Step==3390)
+        Expect(Part("TestSignal")->GetStaticMeshComponent()->GetMaterial(0)==Asset<UMaterialInterface>(TEXT("/Game/Factory/M_Status")),TEXT("practice throw scoring"));
+    if (Step==3400)
+    {
+        Action("reset");
+        Expect(Fixtures.IsEmpty() && !Bindings().Contains("Terminal"),TEXT("remove practice props"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step==3403) Pressed.Add(EKeys::G);
+    if (Step==3408)
+    {
+        Expect(!Fixtures.IsEmpty() && !bOpen,TEXT("F1 exercise course"));
+        Place({-1715,710,100},90);
+        Pressed.Add(EKeys::C);
+    }
+    if (Step==3425)
+    {
+        Expect(CurrentGait()==Factory::EGait::Sneak,TEXT("yard sneak"));
+        Pressed.Add(EKeys::C);
+    }
+    if (Step>=3425 && Step<=3448) Held.Add(EKeys::C);
+    if (Step>=3450 && Step<=3725) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step==3600) Pressed.Add(EKeys::C);
+    if (Step==3610)
+        Expect(CurrentGait()==Factory::EGait::Crawl && Pawn->GetActorLocation().Y>845,TEXT("duct prevents standing"));
+    if (Step==3730)
+    {
+        Expect(CurrentGait()==Factory::EGait::Walk && Pawn->GetActorLocation().Y>990,TEXT("stand beyond duct"));
+        Place({-2060,740,100},90);
+        RestoreVitals();
+    }
+    if (Step==3740) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3800)
+        Expect(Worker.Rig.Traverse.Hanging() && Worker.Rig.Traverse.Height>209,TEXT("yard 210 cm grip"));
+    if (Step==3995)
+        Expect(Worker.Rig.Traverse.Slip>0 && bExhausted && NextBreath>Time,TEXT("yard slip and breath"));
+    if (Step==4030)
+    {
+        Expect(!Worker.Rig.Traverse.Active() && Movement->IsMovingOnGround() &&
+               !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored(),TEXT("yard grip failure returns control"));
+        Action("inspection");
+        Place({3127,-155,100},0);
+    }
+    if (Step==4170) Place({3127,155,100},0);
+    if (Step==4040 || Step==4180)
+    {
+        Expect(!bReleased && Hiding.TargetLocker()!=INDEX_NONE,TEXT("QC side locker approach"));
+        Pressed.Add(EKeys::E);
+    }
+    if (Step==4100 || Step==4240)
+    {
+        Expect(Hiding.bHidden && !bReleased,TEXT("QC side locker entered"));
+        Pressed.Add(EKeys::E);
+    }
+    if (Step==4165 || Step==4305)
+        Expect(!Hiding.bHidden && !bReleased && !Player->IsMoveInputIgnored(),TEXT("QC side locker exit"));
+    if (Step==4310) Place({3160,0,100},0);
+    if (Step==4316)
+    {
+        Expect(bReleased,TEXT("QC approach after hiding unlocks route"));
+        Action("reset");
         FinishTest();
     }
+    if (FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")) &&
+        (Step==2509 || Step==2540 || Step==2582 || Step==2734 || Step==2830 || Step==2976 ||
+         Step==3199 || Step==3302 || Step==3355 || Step==3391 || Step==3610 || Step==3800))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Player%d"),Step),true,false);
 }
 void FWorkshop::TestFrame(int Step)
 {

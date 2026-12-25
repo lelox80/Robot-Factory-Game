@@ -16,7 +16,8 @@ void FWorkerMovement::Setup(FFactoryGame &Game)
     G->LoadSounds(TEXT("Kits/Worker"),{"Breath0","Breath1","Breath2","Breath3"});
     G->Breaths={"Breath3","Breath1","Breath2","Breath0"};
     Light = G->Pawn->FindComponentByClass<USpotLightComponent>();
-    G->Rows.Add({TEXT("Movement"), EKeys::L, TEXT("Flashlight"), "torch"});
+    if (!G->Rows.ContainsByPredicate([](const auto &Row){ return Row.Action=="torch"; }))
+        G->Rows.Add({TEXT("Movement"), EKeys::L, TEXT("Flashlight"), "torch"});
     G->Rows.Add({TEXT("Movement"), EKeys::U, TEXT("Jump height"), "jumpHeight"});
     G->Rows.Add({TEXT("Movement"), EKeys::Z, TEXT("Pull-up key presses"), "pullPresses"});
     G->Rows.Add({TEXT("Movement"), EKeys::V, TEXT("Third-person camera"), "orbit"});

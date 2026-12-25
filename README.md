@@ -1,5 +1,11 @@
 # Production Continues
 
+## Gate 03
+
+Use main as the starting point for new work. Open **THALOS starten.cmd** after building the editor. The main level includes the weathered exterior, storm sky, Worker movement and staff lockers. Press **L** for the flashlight. Use **F1 → Staff entrance → Go to lockers** and **E** to hide or leave. **F1 → Workshop tests** adds temporary practice stations. Reset arrival to clear them. Robot encounters remain in Workshop.
+
+See [Weathered kit](AssetKits/Weathered/README.md) and [Storm sky](AssetKits/Storm/README.md) for editable art. The six staff storage meshes are in `Content/Kits/StaffStorage`. Their source and import tools are in `Kit`.
+
 ## Factory Builder 0.1
 
 Open **Factory Builder.cmd** to edit the separate FactoryBlockout example in UE 5.9. For a fresh checkout, build the editor module as below first. Open **Tools → Factory Builder → Open builder** to restore the palette. Save your own map copy before changing the layout. See the [German building guide](Docs/FactoryBuilder.md) for connected rooms, stairs, spline decks, asset requests and editing the Blender kit.

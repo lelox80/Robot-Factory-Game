@@ -244,19 +244,7 @@ bool FWorkshop::Workshop(double Dt)
         else if (!InFlightOrRecovering) Hint = Field.Update(Dt);
     }
     if (!bOpen && DrillTime >= 0)
-    {
-        DrillTime += Dt;
-        if (Drill.Update(DrillTime, .65, 2.62, Hit(EKeys::SpaceBar)))
-        {
-            Sound("Relay");
-            DrillTime = -1;
-        }
-        else if (DrillTime >= 2.62)
-        {
-            Sound("Fault", .35f);
-            DrillTime = -1;
-        }
-    }
+        Drill.TickPractice(*this,DrillTime,Dt);
     Prompt(Hint, bOpen ? -1 : Drill.Remaining);
     return Blocked;
 }

@@ -153,6 +153,9 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
         return Object;
     }
 
+  protected:
+    void BindFixture(FName Key,AStaticMeshActor *Actor) { check(!Parts.Contains(Key)); Parts.Add(Key,Actor); }
+    void UnbindFixture(FName Key) { Parts.Remove(Key); }
   private:
     TMap<FName, AStaticMeshActor *> Parts;
     TMap<FString, TStrongObjectPtr<UObject>> Assets;

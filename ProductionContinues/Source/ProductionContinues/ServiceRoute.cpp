@@ -7,6 +7,7 @@ void FArrival::Lock()
 {
     if (bLocked)
         return;
+    if (Worker.Rig.Third) Worker.Rig.Toggle();
     bLocked = true;
     Player->SetIgnoreMoveInput(true);
     Player->SetIgnoreLookInput(true);
@@ -27,9 +28,11 @@ void FArrival::Unlock()
 }
 void FArrival::ResetRoute()
 {
+    ResetPlayerActions();
     Unlock();
     Player->PlayerCameraManager->StopCameraFade();
     Field.Reset(true);
+    ClearPractice();
     RestoreVitals();
     bReleased = bDown = bActive = bEscaped = bFailed = false;
     Drop = Rescue.Remaining = Evade = -1;
@@ -90,7 +93,7 @@ FString FArrival::Route(double Dt, FVector Pos)
         ClimbStep(Dt);
     else if (bActive)
         UpdateLine(Dt);
-    else if (Pos.Z > 710 && Pos.Z < 960 && Pos.X > 3160 && Pos.X < 3410 && FMath::Abs(Pos.Y + 1940) < 106)
+    else if (!Worker.Rig.Traverse.Active() && Pos.Z > 710 && Pos.Z < 960 && Pos.X > 3160 && Pos.X < 3410 && FMath::Abs(Pos.Y + 1940) < 106)
         StartFall(Eye, View);
     else if (Drop >= 0)
     {
@@ -105,10 +108,11 @@ FString FArrival::Route(double Dt, FVector Pos)
     }
     else if (!bReleased)
     {
-        if (Pos.X > 3070 && FMath::Abs(Pos.Y) < 156 && Pos.Z < 225)
+        // The two nearest staff lockers start at |Y|=120 cm.
+        if (!Hiding.bHidden && Hiding.Transition<0 && Pos.X > 3070 && FMath::Abs(Pos.Y) < 115 && Pos.Z < 225)
             Release();
     }
-    else if (bDown && Pos.X > 1550 && Pos.X < 1805 && FMath::Abs(Pos.Y + 1200) < 105 && Pos.Z < 185 && Forward.X > .38 && !Field.Busy())
+    else if (bDown && !Movement->IsFalling() && !Worker.Rig.Traverse.Active() && Pos.X > 1550 && Pos.X < 1805 && FMath::Abs(Pos.Y + 1200) < 105 && Pos.Z < 185 && Forward.X > .38 && !Field.Busy())
     {
         if (Hit(EKeys::E))
         {
@@ -120,9 +124,7 @@ FString FArrival::Route(double Dt, FVector Pos)
         }
         return TEXT("E");
     }
-    if (bLocked)
-        return {};
-    return Field.Update(Dt);
+    return {};
 }
 void FArrival::DebugRoute(FName Command)
 {

@@ -9,6 +9,7 @@ struct FTraversal
 {
     ETraverse Kind = ETraverse::None;
     FVector Edge, Forward;
+    TFunction<double(const FHitResult&)> LedgeInset;
     double Height = 0, Phase = 0;
     int32 RequiredPresses = 4;
     double Slip = 0;

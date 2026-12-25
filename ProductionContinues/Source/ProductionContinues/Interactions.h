@@ -7,6 +7,7 @@ class AStaticMeshActor;
 // One input edge is accepted only after the prompt was visible for a frame.
 struct FTimedAction
 {
+    void TickPractice(FFactoryGame &Game, double &Time, double Dt);
     double Remaining = -1;
     bool Update(double Clock, double Start, double End, bool Pressed)
     {

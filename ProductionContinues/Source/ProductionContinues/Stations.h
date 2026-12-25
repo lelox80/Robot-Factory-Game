@@ -14,6 +14,8 @@ class FInspectionStation
     FFactoryGame *G = nullptr;
     TMap<FName, UMaterialInterface *> Frames;
     FName Finding = "Full";
+    FName Shown;
+    void Display(FName Frame);
     int Count = 0, HeadCount = 0;
     double Elapsed = 0;
 };
@@ -28,7 +30,13 @@ class FHideouts
     void Animate(double Dt);
     double Transition = -1;
     bool bHidden = false;
-    struct FLocker { FName Door; FTransform Center; };
+    struct FLocker
+    {
+        TWeakObjectPtr<class USceneComponent> Door;
+        FTransform Center;
+        double HalfWidth = 44, Front = 42;
+        void Open(double Amount) const;
+    };
     TArray<FLocker> Lockers;
     int Locker = -1;
     int Checking = INDEX_NONE;

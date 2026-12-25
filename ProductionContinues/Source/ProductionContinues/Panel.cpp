@@ -37,6 +37,51 @@ void Paint(UWorld *World, UTextureRenderTarget2D *Target, TFunctionRef<void(UCan
     UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(World, Context);
 }
 } // namespace
+void FInspectionStation::Display(FName Frame)
+{
+    if (Frame==Shown) return;
+    Shown=Frame;
+    auto *Screen=G->Part("Terminal");
+    if (!Screen->ActorHasTag("LiveInspection") || !FApp::CanEverRender())
+    {
+        G->Show("Terminal",Frames[Frame]);
+        return;
+    }
+    // Keep the original baked screens for existing stations. New panels share
+    // their 512 by 400 hit coordinates with the inspection controller.
+    auto *Mesh=Screen->GetStaticMeshComponent();
+    auto *Material=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
+    if (!Material)
+    {
+        Material=Mesh->CreateDynamicMaterialInstance(0,G->Asset<UMaterialInterface>(TEXT("/Game/Hall/M_DebugPanel")));
+        if (!Material) return;
+        Material->SetTextureParameterValue("Panel",UKismetRenderingLibrary::CreateRenderTarget2D(G->World,512,400));
+    }
+    auto *Target=Cast<UTextureRenderTarget2D>(Material->K2_GetTextureParameterValue("Panel"));
+    auto *Font=G->Asset<UFont>(TEXT("/Engine/EngineFonts/Roboto"));
+    Paint(G->World,Target,[&](UCanvas *Canvas){
+        const FLinearColor Phosphor(.22f,.95f,.44f);
+        auto Center=[&](const TCHAR *Text,double Y,double Size,FLinearColor Color){
+            Canvas->K2_DrawText(Font,Text,{256,Y},{Size,Size},Color,0,FLinearColor::Black,{0,0},true,true);
+        };
+        Center(TEXT("K03   /   INSPECTION"),50,1.85,Phosphor);
+        Canvas->K2_DrawLine({28,89},{484,89},3,Phosphor);
+        if (Frame=="Travel" || Frame=="Scan" || Frame=="Good" || Frame=="Bad")
+        {
+            Center(Frame=="Travel"?TEXT("FEED ACTIVE"):Frame=="Scan"?TEXT("SCANNING"):
+                   Frame=="Good"?TEXT("CORRECT"):TEXT("ERROR"),224,2.4,Frame=="Bad"?Red:Phosphor);
+            return;
+        }
+        Center(TEXT("2 OPTICS   +   2 CABLES"),126,1.42,Phosphor);
+        auto Button=[&](double Y,const TCHAR *Label,bool Selected){
+            const FLinearColor Ink=Selected?Amber:Phosphor;
+            Canvas->K2_DrawBox({28,Y-44},{456,88},Selected?7:3,Ink);
+            Center(Label,Y,Selected?3.15:2.7,Ink);
+        };
+        Button(207,TEXT("ACCEPT"),Frame=="Accept");
+        Button(319,TEXT("REJECT"),Frame=="Reject");
+    });
+}
 UTextureRenderTarget2D *FFactoryGame::PanelTarget(FName Name)
 {
     auto *Mesh = Part(Name)->GetStaticMeshComponent();

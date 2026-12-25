@@ -1,5 +1,6 @@
 #include "Arrival.h"
 #include "Components/AudioComponent.h"
+#include "Components/SpotLightComponent.h"
 
 using namespace Factory;
 
@@ -22,6 +23,7 @@ bool FArrival::Setup()
         {TEXT("Atmosphere"), EKeys::Eight, TEXT("Next announcement"), "pa"},
         {TEXT("Staff entrance"), EKeys::Nine, TEXT("Go to staff entrance"), "staff"},
         {TEXT("Staff entrance"), EKeys::F2, TEXT("Clear or reset carts"), "carts"},
+        {TEXT("Staff entrance"), EKeys::F10, TEXT("Go to lockers"), "staffLockers"},
 
         {TEXT("Exterior route"), EKeys::F3, TEXT("Go to locked QC door"), "inspection"},
         {TEXT("Exterior route"), EKeys::F4, TEXT("Set up throw"), "throw"},
@@ -31,6 +33,15 @@ bool FArrival::Setup()
         {TEXT("Press hall"), EKeys::B, TEXT("Conveyor escape"), "belt"},
         {TEXT("Graphics"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
         {TEXT("Graphics"), EKeys::Zero, TEXT("Volumetrics"), "lighting"},
+        {TEXT("Night study"), EKeys::L, TEXT("Flashlight"), "torch"},
+        {TEXT("Night study"), EKeys::F7, TEXT("Staff corridor"), "ViewStaff"},
+        {TEXT("Night study"), EKeys::F8, TEXT("Press floor"), "ViewPress"},
+        {TEXT("Night study"), EKeys::F9, TEXT("Factory aisle"), "ViewAisle"},
+        {TEXT("Workshop tests"), EKeys::G, TEXT("Vault, crawl and climb"), "practiceMove"},
+        {TEXT("Workshop tests"), EKeys::Q, TEXT("Inspection terminal"), "practiceDesk"},
+        {TEXT("Workshop tests"), EKeys::T, TEXT("Throwing range"), "practiceThrow"},
+        {TEXT("Workshop tests"), EKeys::R, TEXT("Reaction test"), "practiceTime"},
+        {TEXT("Workshop tests"), EKeys::X, TEXT("Remove kit and reset"), "reset"},
     };
     LoadSounds(TEXT("Arrival"), {"Drizzle", "Slide", "Call", "Relay", "Shift0", "Shift1"});
     LoadSounds(TEXT("Arrival/Works"), {"Plant", "Wheels"});
@@ -39,13 +50,40 @@ bool FArrival::Setup()
                {"Shear", "Skid", "Pipe", "Hydraulics", "Stamp", "Chain", "Tumble", "Release"});
     Rain = UGameplayStatics::SpawnSound2D(World, Sounds["Drizzle"], .59f);
     Plant = UGameplayStatics::SpawnSound2D(World, Sounds["Plant"], .24f);
-    Field.OnImpact = [this](FVector Point, AActor *) { return Strike(Point); };
+    LoadSounds(TEXT("Hall"), {"Fault"});
+    Field.OnImpact = [this](FVector Point, AActor *HitActor) {
+        if (HitActor && HitActor==Fixtures.FindRef("TestTarget"))
+        {
+            Show("TestSignal",Asset<UMaterialInterface>(TEXT("/Game/Factory/M_Status")));
+            Sound("Relay");
+        }
+        return Strike(Point);
+    };
+    SetupNight();
+    Worker.Setup(*this);
+    // The yard table proxy includes both benches. Grip the actual tabletop.
+    Worker.Rig.Traverse.LedgeInset=[](const FHitResult &Face){
+        const auto *Shape=Face.GetComponent();
+        return Shape && Shape->Bounds.BoxExtent.Equals(FVector(94,108,42),1.) &&
+               FMath::Abs(Face.ImpactNormal.X)>.99 ? 38. : 0.;
+    };
+    Hiding.Setup(*this);
+    for (FName Key : {FName("LinenBlock"),FName("CratesBlock"),FName("LadderBlock"),FName("GateBlock"),FName("DoorBlock")})
+        Part(Key)->Tags.AddUnique("NoTraversal");
+    BindStorage();
     Reset();
     Player->SetControlRotation({11, -5, 0});
+#if !UE_BUILD_SHIPPING
+    bReview = FParse::Param(FCommandLine::Get(), TEXT("NightReview"));
+    FString Target;
+    if (FParse::Value(FCommandLine::Get(), TEXT("NightView="), Target))
+        Visit(FName(*(FString(TEXT("View")) + Target)));
+#endif
     return true;
 }
 void FArrival::Reset()
 {
+    if (Torch.IsValid()) Torch->SetVisibility(false);
     ResetRoute();
     bBox = bPower = bEntered = false;
     Phase = EGate::Locked;
@@ -260,6 +298,30 @@ void FArrival::Weather(double Dt, FVector Pos)
 }
 void FArrival::Action(FName Command)
 {
+    if (Worker.Action(Command)) return;
+    if (Command.ToString().StartsWith(TEXT("practice")))
+    {
+        StartPractice(Command);
+        return;
+    }
+    if (Command=="staffLockers")
+    {
+        DebugRoute("inspection");
+        BindStorage();
+        if (!Hiding.Lockers.IsEmpty())
+        {
+            const auto &Slot=Hiding.Lockers[0].Center;
+            Place(Slot.TransformPosition({165,0,100}),Slot.Rotator().Yaw+180);
+        }
+        return;
+    }
+    if (Command=="call" || Command=="box" || Command=="staff" || Command=="carts")
+        ResetPlayerActions();
+    if (Command == "ViewStaff" || Command == "ViewPress" || Command == "ViewAisle")
+    {
+        Visit(Command);
+        return;
+    }
     if (Command == "inspection" || Command == "throw" || Command == "lower" || Command == "bridge" ||
         Command == "collapse" || Command == "belt")
     {
@@ -270,9 +332,9 @@ void FArrival::Action(FName Command)
         ResetRoute();
     if (Command == "reset")
     {
+        Reset();
         Place({-1350, -55, 101}, -5);
         Player->SetControlRotation({11, -5, 0});
-        Reset();
     }
     else if (Command == "call")
         Place({-221, -260, 100}, 0);
@@ -304,8 +366,21 @@ void FArrival::Action(FName Command)
 }
 void FArrival::Play(double Dt)
 {
+#if !UE_BUILD_SHIPPING
+    if (bReview) ReviewStep();
+#endif
+    BindStorage();
+    if (Worker.Rig.Third)
+    {
+        Eye=Camera->GetComponentLocation();
+        View=Player->GetControlRotation();
+        Forward=View.Vector();
+    }
+    const bool InLocker=Hiding.bHidden || Hiding.Transition>=0;
+    if (Movement->IsFalling()) Pressed.Remove(EKeys::C);
     if (!bLocked)
-        Locomotion(Dt);
+        Locomotion(Dt,InLocker || Worker.Rig.Traverse.Active());
+    Worker.Update(Dt,bLocked || InLocker,PracticeTime>=0);
     FVector Pos = Pawn->GetActorLocation();
     Animate(Dt, Pos);
     Weather(Dt, Pos);
@@ -314,11 +389,26 @@ void FArrival::Play(double Dt)
         Pressed.Reset();
         Held.Reset();
     }
-    FString Caption = Route(Dt, Pos);
-    Hide("Aim", bOpen || bLocked);
-    if (bOpen || bLocked)
+    const bool AtLocker=UpdateHiding(Dt);
+    FString Caption=Route(Dt,Pos);
+    const bool Concealed=bLocked || Hiding.bHidden || Hiding.Transition>=0;
+    const bool Blocked=bOpen || Concealed || Worker.Rig.Traverse.Active() || InLocker;
+    if (!bLocked && Field.Busy() && !Field.bHeld) Field.Update(Dt);
+    else if (!Blocked && !AtLocker && Caption.IsEmpty()) Caption=Field.Update(Dt);
+    Worker.Animate(Dt,Concealed);
+    Hide("Aim",Blocked || Worker.Rig.Third);
+    if (AtLocker && !bOpen && Hiding.Transition<0)
+        Caption=TEXT("E");
+    else if (Blocked)
         Caption.Reset();
     else if (Caption.IsEmpty() && !Field.Busy() && Interact(Hit(EKeys::E)))
         Caption = TEXT("E");
-    Prompt(Caption, bOpen ? -1 : Rescue.Remaining);
+    if (!Fixtures.IsEmpty())
+        Station.Update(Dt,Blocked || Field.Busy());
+    if (!bOpen && PracticeTime>=0)
+    {
+        if (bLocked || InLocker) { PracticeTime=-1; Practice={}; }
+        else Practice.TickPractice(*this,PracticeTime,Dt);
+    }
+    Prompt(Caption,bOpen ? -1 : PracticeTime>=0 ? Practice.Remaining : Rescue.Remaining);
 }

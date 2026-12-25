@@ -1,6 +1,20 @@
 #include "Stations.h"
 #include "FactoryGame.h"
 using namespace Factory;
+void FTimedAction::TickPractice(FFactoryGame &Game,double &Time,double Dt)
+{
+    Time+=Dt;
+    if (Update(Time,.65,2.62,Game.Hit(EKeys::SpaceBar)))
+    {
+        Game.Sound("Relay");
+        Time=-1;
+    }
+    else if (Time>=2.62)
+    {
+        Game.Sound("Fault",.35f);
+        Time=-1;
+    }
+}
 namespace
 {
 const FName Findings[] = {"Full", "Blind", "Full", "Cut"};
@@ -15,7 +29,7 @@ bool FInspectionStation::Setup(FFactoryGame &Game)
                                     "Blind", "Cut"})
         Frames.Add(Name, G->Asset<UMaterialInterface>(TEXT("/Game/Line/M_") + Name.ToString()));
     G->Show("Xray", Frames["Blank"]);
-    G->Show("Terminal", Frames["Travel"]);
+    Display("Travel");
     G->Hide("Beam", true);
     return true;
 }
@@ -29,7 +43,7 @@ void FInspectionStation::Update(double Dt, bool Blocked)
     auto Change = [this](FName Next) {
         Phase = Next;
         Elapsed = 0;
-        G->Show("Terminal", Frames[Next]);
+        Display(Next);
         G->Hide("Beam", Next != "Scan");
     };
     Elapsed += Dt;
@@ -71,7 +85,7 @@ void FInspectionStation::Update(double Dt, bool Blocked)
                     Hover = "Reject";
             }
         }
-        G->Show("Terminal", Frames[Hover]);
+        Display(Hover);
         if (Hover != "Wait" && G->Hit(EKeys::LeftMouseButton))
             Change((Hover == "Accept") == (Finding == "Full") ? "Good" : "Bad");
     }
@@ -94,37 +108,41 @@ void FHideouts::Setup(FFactoryGame &Game)
             continue;
         const FQuat Hinge = Pair.Value->GetActorQuat();
         FVector Center = Pair.Value->GetActorLocation() + Hinge.RotateVector(FVector(-39,-38,0));
-        Lockers.Add(FLocker{Pair.Key, FTransform(Hinge, Center)});
+        Lockers.Add(FLocker{Pair.Value->GetRootComponent(), FTransform(Hinge, Center)});
     }
 }
 int FHideouts::TargetLocker() const
 {
     for (int i = 0; i < Lockers.Num(); ++i)
     {
-        if (Checking == i) continue;
+        if (Checking == i || !Lockers[i].Door.IsValid()) continue;
         const auto &Anchor = Lockers[i].Center;
         const FVector Ray = Anchor.InverseTransformVectorNoScale(G->Forward);
         const FVector Eye = Anchor.InverseTransformPosition(G->Eye);
         if (Ray.X >= -.35) continue;
-        double Distance = (42 - Eye.X) / Ray.X;
+        double Distance = (Lockers[i].Front - Eye.X) / Ray.X;
         if (Distance <= 0 || Distance >= 165) continue;
         FVector Point = Eye + Ray * Distance;
-        if (FMath::Abs(Point.Y) < 44 && Point.Z > 0 && Point.Z < 220) return i;
+        if (FMath::Abs(Point.Y) < Lockers[i].HalfWidth && Point.Z > 0 && Point.Z < 220) return i;
     }
     return INDEX_NONE;
+}
+void FHideouts::FLocker::Open(double Amount) const
+{
+    if (Door.IsValid()) Door->SetWorldRotation(Center.GetRotation()*FRotator(0,96*Amount,0).Quaternion());
 }
 void FHideouts::Inspect(int Index, double Opening)
 {
     if (Checking != INDEX_NONE && Checking != Index)
     {
         const auto &Old = Lockers[Checking];
-        G->Part(Old.Door)->SetActorRotation(Old.Center.GetRotation());
+        Old.Open(0);
     }
     Checking = Index;
     if (Index != INDEX_NONE)
     {
         const auto &Slot = Lockers[Index];
-        G->Part(Slot.Door)->SetActorRotation(FRotator(0, Slot.Center.Rotator().Yaw + 96 * Opening, 0));
+        Slot.Open(Opening);
     }
 }
 void FHideouts::PullOut(FVector RobotLocation)
@@ -170,7 +188,7 @@ void FHideouts::Animate(double Dt)
     if (bDragged) Opening = 1 - Smooth(Transition, .68, 1);
     const auto &Slot = Lockers[Locker];
     const double Yaw = Slot.Center.Rotator().Yaw;
-    G->Part(Slot.Door)->SetActorRotation(FRotator(0, Yaw + 96 * Opening, 0));
+    Slot.Open(Opening);
     FVector Approach = Slot.Center.TransformPosition(FVector(126, 0, 0));
     Approach.Z = ReturnLocation.Z;
     FVector Pos =
