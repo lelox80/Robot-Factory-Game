@@ -1,6 +1,12 @@
 # THALOS One art direction
 
-**Status — awaiting the director's detailed brief.** Existing wiki art and the four selected images are useful starting references. The precise target is still being developed with the director. Preserve earlier decisions, never elevate an unapproved draft, and avoid bulk production from a guess.
+**Status — Gate 03 material studies in review.** The director has set a direction for the entrance. The final reference and its implementation in Unreal are still open.
+
+## Gate 03 working brief
+
+- Give the industrial shapes a PS1 influence through low polygon counts and clear, faceted silhouettes. Use subtly visible texels on nearby painted metal and concrete. Keep the final image at full resolution and leave global pixel filters out for now.
+- Keep the approach cold and unwelcoming. Pair modern volumetric fog, fine rain and selective lighting with earthy surfaces. Show years of neglect through localized corrosion, chipped paint and runoff. The factory still operates. Preserve the cleaner prologue as a separate reference until the director decides how much wear belongs in each period.
+- Compare the three weathering studies in the private wiki with the same view in Unreal. Keep the unpowered intercom dark and its yellow cable legible against worn materials. Ask the director to choose the balance of pale paint, damp olive and iron oxide before applying it elsewhere. No concept is an accepted in-game reference yet.
 
 ## Report to the director
 
