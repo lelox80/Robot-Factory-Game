@@ -42,12 +42,10 @@ class FArrival final : public FFactoryGame
     void Animate(double Dt, FVector Pos);
     void Weather(double Dt, FVector Pos);
 
-    bool bLocked = false, bReleased = false, bDown = false, bHeld = false;
-    double Drop = -1, Climb = -1, Recover = -1, Progress = 0;
-    FVector Origin, StoneSpawn, StoneScale;
+    bool bLocked = false, bReleased = false, bDown = false;
+    double Drop = -1, Climb = -1;
+    FVector Origin;
     FRotator InitialView;
-    TArray<FVector> Flight;
-    int Visible = 0;
     void Lock();
     void Unlock();
     void ResetRoute();
@@ -56,13 +54,11 @@ class FArrival final : public FFactoryGame
     bool Strike(FVector Point);
     void ClimbStep(double Dt);
     FString Route(double Dt, FVector Pos);
-    void ResetStone();
-    void Preview(const TArray<FVector> &Points);
-    FString ThrowStone(double Dt);
     void DebugRoute(FName Command);
 
     bool bActive = false, bFailed = false, bEscaped = false;
-    double Clock = 0, Evade = -1, Window = -1;
+    double Clock = 0, Evade = -1;
+    FTimedAction Rescue;
     FVector Ramp(double Angle);
     void Machine(double T);
     void StartFall(FVector Start, FRotator Rotation, bool Belt = false);

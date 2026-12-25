@@ -19,6 +19,8 @@ TStatId UFactoryWorld::GetStatId() const
 }
 void UFactoryWorld::Deinitialize()
 {
+    if (Game)
+        Game->CloseMenu();
     Game.Reset();
     Super::Deinitialize();
 }
@@ -28,7 +30,10 @@ void UFactoryWorld::Tick(float DeltaSeconds)
     if (!Current->HasBegunPlay() || Current->bIsTearingDown)
         return;
     if (Game && !Game->Valid())
+    {
+        Game->CloseMenu();
         Game.Reset();
+    }
     if (!Game)
     {
         if (Current->GetTimeSeconds() < RetryAt)
@@ -37,8 +42,18 @@ void UFactoryWorld::Tick(float DeltaSeconds)
         FString Map = UGameplayStatics::GetCurrentLevelName(Current, true);
         if (Map != "THALOS" && Map != "Workshop" && Map != "Line03")
         {
-            RetryAt = MAX_flt;
-            return;
+            bool bOptIn = false;
+            for (TActorIterator<AStaticMeshActor> It(Current); It; ++It)
+                if (It->ActorHasTag("Kit_Aim"))
+                {
+                    bOptIn = true;
+                    break;
+                }
+            if (!bOptIn)
+            {
+                RetryAt = MAX_flt;
+                return;
+            }
         }
         auto *Controller = Current->GetFirstPlayerController();
         if (!Controller || !Controller->PlayerCameraManager || !Controller->GetCharacter())
@@ -87,6 +102,7 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
     Movement = Pawn->GetCharacterMovement();
     if (!Camera || !Camera->GetAttachParent() || !Movement)
         return false;
+    Scenario = Map;
     bArrival = Map == "THALOS";
     bLineOnly = Map == "Line03";
     const FString Prefix = bArrival ? TEXT("Arrival_") : TEXT("QC_");
@@ -94,7 +110,7 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
         for (FName Tag : It->Tags)
         {
             FString Name = Tag.ToString();
-            if (Name.RemoveFromStart(Prefix))
+            if (Name.RemoveFromStart(Prefix) || Name.RemoveFromStart(TEXT("Kit_")))
                 Parts.Add(FName(*Name), *It);
         }
     if (!Require({"Aim"}) || (!bLineOnly && !Require({"Menu", "Hint"})))
@@ -103,6 +119,9 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
     StandingHeight = Pawn->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
     if (!Setup() || bLoadFailed)
         return false;
+    if (!bLineOnly)
+        Field.Setup(*this);
+    SetupVitals();
     auto Attach = [this](FName Name, FVector Location) {
         auto *Actor = Part(Name);
         Actor->AttachToComponent(Camera, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
@@ -197,9 +216,11 @@ void FFactoryGame::Update(double Dt)
 #endif
     if (!bLineOnly && !HasDied())
     {
-        if (Hit(EKeys::F1) && CanOpenMenu())
+        if (bCloseRequested)
+            bOpen = false;
+        else if (Hit(EKeys::F1) && CanOpenMenu())
             bOpen = !bOpen;
-        if (bOpen && Pressed.Num())
+        if (bOpen && (Pressed.Num() || ClickedRow != INDEX_NONE))
             Navigate();
         else if (!bOpen && CanOpenMenu())
         {
@@ -211,9 +232,16 @@ void FFactoryGame::Update(double Dt)
                 UKismetSystemLibrary::ExecuteConsoleCommand(World, TEXT("r.ScreenPercentage 100"));
         }
     }
+    if (bOpen || bMenuInput)
+    {
+        Pressed.Reset();
+        Held.Reset();
+    }
     Player->PlayerCameraManager->GetCameraViewPoint(Eye, View);
     Forward = View.Vector();
     Play(Dt);
+    SyncMenu();
+    UpdateVitals(Dt);
     if (!bLineOnly && !HasDied())
         DrawPanel(Dt);
 }
@@ -221,8 +249,14 @@ void FFactoryGame::Navigate()
 {
     Refresh = 0;
     FName Command;
+    if (Rows.IsValidIndex(ClickedRow))
+    {
+        Selected = ClickedRow;
+        Command = Rows[Selected].Action;
+        ClickedRow = INDEX_NONE;
+    }
     for (int i = 0; i < Rows.Num(); ++i)
-        if (Hit(Rows[i].Key))
+        if (Command.IsNone() && Hit(Rows[i].Key))
         {
             Selected = i;
             Command = Rows[i].Action;
@@ -245,7 +279,20 @@ void FFactoryGame::Navigate()
         if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar))
             Command = Rows[Selected].Action;
     }
-    if (Command == "fast")
+    if (Command == "exhaust" || Command == "heal" || Command == "hurt")
+    {
+        bOpen = false;
+        if (Command == "exhaust")
+        {
+            if (Meter.IsValid())
+                Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn), 0.);
+            if (Recovering.IsValid())
+                Recovering->SetPropertyValue_InContainer(Pawn, true);
+        }
+        else
+            ChangeHealth(Command == "heal" ? 100 : 12 - Health);
+    }
+    else if (Command == "fast")
     {
         bFast = !bFast;
         Pawn->CustomTimeDilation = bFast ? 2 : 1;
@@ -265,6 +312,8 @@ void FFactoryGame::Navigate()
         bNoise = !bNoise;
     else if (Command == "vision")
         bVision = !bVision;
+    else if (Command == "peaceful")
+        bPeaceful = !bPeaceful;
     else if (Command == "lethal")
         bLethal = !bLethal;
     else if (!Command.IsNone())

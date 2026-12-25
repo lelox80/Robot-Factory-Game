@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Interactions.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Character.h"
@@ -11,6 +12,8 @@
 #include "Sound/SoundBase.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/WeakFieldPtr.h"
+#include "UObject/UnrealType.h"
 
 namespace Factory
 {
@@ -42,7 +45,7 @@ enum class EGait
 };
 } // namespace Factory
 
-class FFactoryGame
+class FFactoryGame : public TSharedFromThis<FFactoryGame>
 {
   public:
     virtual ~FFactoryGame() = default;
@@ -76,6 +79,7 @@ class FFactoryGame
     UCharacterMovementComponent *Movement = nullptr;
     FVector Eye, Forward, MeshOrigin;
     FRotator View;
+    FString Scenario;
     bool bArrival = false, bLineOnly = false, bOpen = false, bFast = false, bLighting = true;
     bool bNoise = false, bVision = false, bLethal = true;
     double Time = 0, NoiseRadius = 0;
@@ -87,6 +91,9 @@ class FFactoryGame
     {
         return Pressed.Contains(Key);
     }
+    FFieldInteractions Field;
+    bool bPeaceful = false;
+    const auto &Bindings() const { return Parts; }
     bool Require(std::initializer_list<FName> Names);
     bool RequireSeries(const TCHAR *Prefix, int Count);
     AStaticMeshActor *Part(FName Name) const
@@ -98,13 +105,38 @@ class FFactoryGame
     void Show(FName Name, UMaterialInterface *Material);
     void Place(FVector Location, double Yaw);
     void Locomotion(double Dt, bool Concealed = false);
+    Factory::EGait CurrentGait() const { return Gait; }
+    double CameraDrop() const { return EyeDrop; }
+    double StanceSpeed = 430.;
+    virtual FString MenuValue(FName Command) const { return TEXT("›"); }
     void SetLens(int Mode);
+    void SetupVitals();
+    void UpdateVitals(double Dt);
+    void RestoreVitals();
+    void ChangeHealth(int Delta) { Health = FMath::Clamp(Health + Delta, 0, 100); }
+    int Health = 100;
+    bool bExhausted = false;
+    double Fatigue = 0, Wound = 0, NextBeat = 0, NextBreath = 0;
+    double SprintCapacity = 0;
+    int32 BreathIndex = 0;
+    TArray<FName> Breaths;
+    TStrongObjectPtr<class UMaterialInstanceDynamic> VitalsFX;
+    TWeakFieldPtr<FBoolProperty> Recovering, WantsSprint;
+    TWeakFieldPtr<FNumericProperty> Meter;
     void Sound(FName Name, float Volume = .6f, float Pitch = 1);
     void LoadSounds(const FString &Folder, std::initializer_list<FName> Names);
     TMap<FName, USoundBase *> Sounds;
     void Prompt(const FString &Caption, double Remaining = -1);
     void DrawPanel(double Dt);
-    void Menu(UCanvas *Canvas);
+    void SyncMenu();
+    void CloseMenu();
+    TSharedPtr<class SFactoryMenu> MenuWidget;
+    int ClickedRow = INDEX_NONE;
+    bool bCloseRequested = false;
+    bool bMenuInput = false;
+#if !UE_BUILD_SHIPPING
+    void TestMenuClick(int Row, bool Group = false);
+#endif
     void Navigate();
     template <typename T> T *Asset(const FString &Path)
     {

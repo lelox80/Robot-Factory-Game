@@ -7,7 +7,7 @@
 
 namespace
 {
-const FLinearColor Background(.012f, .019f, .032f), White(.95f, .97f, 1), Muted(.48f, .59f, .72f);
+const FLinearColor Background(.012f, .019f, .032f), White(.95f, .97f, 1);
 const FLinearColor Cyan(.05f, .87f, 1), Amber(1, .51f, .09f), Red(1, .12f, .1f), Wall(.14f, .20f, .27f);
 struct FPanel
 {
@@ -82,7 +82,7 @@ void FFactoryGame::Prompt(const FString &Caption, double Remaining)
 }
 void FFactoryGame::DrawPanel(double Dt)
 {
-    int Mode = bOpen ? 1 : (bNoise || bVision ? 2 : 0);
+    int Mode = !bOpen && (bNoise || bVision) ? 2 : 0;
     Hide("Menu", Mode == 0);
     if (Mode != PanelMode)
     {
@@ -102,64 +102,11 @@ void FFactoryGame::DrawPanel(double Dt)
         !Player->DeprojectScreenPositionToWorld(Width * .5, Height * .5, Location, Centre))
         return;
     double Units = 19 * tan(acos(FMath::Clamp(Corner | Centre, .01, 1.))) / FVector2D(Width, Height).Size();
-    double Side = FMath::Min(Width, Height) * Units * (bOpen ? 1.57 : .66);
+    double Side = FMath::Min(Width, Height) * Units * .66;
     Part("Menu")->SetActorRelativeLocation(
-        bOpen ? FVector(19, 0, 0) : FVector(19, -Width * Units * .84 + Side / 2, Height * Units * .84 - Side / 2));
+        FVector(19, -Width * Units * .84 + Side / 2, Height * Units * .84 - Side / 2));
     Part("Menu")->SetActorScale3D({1, Side / 64, Side / 50});
-    Paint(World, PanelTarget("Menu"), [&](UCanvas *Canvas) {
-        if (bOpen)
-            Menu(Canvas);
-        else
-            Radar(Canvas);
-    });
-}
-void FFactoryGame::Menu(UCanvas *Canvas)
-{
-    FPanel Panel{Canvas, Asset<UFont>(TEXT("/Engine/EngineFonts/Roboto"))};
-    Panel.Text(30, 40, TEXT("Debug-Menü"), White, 2.6);
-    Panel.Text(473, 40, TEXT("F1   Schließen"), Muted);
-    int First = Selected, Space = 82;
-    while (First > 0)
-    {
-        int Cost = Rows[First].Group == Rows[First - 1].Group ? 40 : 82;
-        if (Space + Cost > 575)
-            break;
-        Space += Cost;
-        --First;
-    }
-    double Y = 52;
-    for (int i = First; i < Rows.Num(); ++i)
-    {
-        auto &Row = Rows[i];
-        bool Heading = i == First || Rows[i - 1].Group != Row.Group;
-        if (Y + (Heading ? 82 : 40) > 627)
-            break;
-        if (Heading)
-        {
-            Y += 42;
-            Panel.Text(32, Y, Row.Group.ToUpper(), Cyan, 1.65);
-        }
-        Y += 40;
-        if (i == Selected)
-            Panel.Line({20, Y}, {700, Y}, FLinearColor(.014f, .075f, .13f), 38);
-        Panel.Text(44, Y, Row.Key.GetDisplayName().ToString(), Cyan);
-        Panel.Text(104, Y, Row.Label);
-        auto Value = [&](bool On) { Panel.Text(606, Y, On ? TEXT("AN") : TEXT("AUS"), On ? Cyan : Muted); };
-        if (Row.Action == "noise")
-            Value(bNoise);
-        if (Row.Action == "vision")
-            Value(bVision);
-        if (Row.Action == "lethal")
-            Value(bLethal);
-        if (Row.Action == "lighting")
-            Value(bLighting);
-        if (Row.Action == "fast")
-            Panel.Text(606, Y, bFast ? TEXT("2x") : TEXT("1x"));
-        if (Row.Action == "fisheye")
-            Panel.Text(557, Y, Lens == 0 ? TEXT("Aus") : Lens == 1 ? TEXT("Original") : TEXT("Invers"), Cyan);
-    }
-    Panel.Line({24, 645}, {696, 645}, Wall, 2);
-    Panel.Text(30, 680, TEXT("↑ ↓  Auswahl     ← →  Bereich     Enter  Ausführen"), Muted, 1.8);
+    Paint(World, PanelTarget("Menu"), [&](UCanvas *Canvas) { Radar(Canvas); });
 }
 void FWorkshop::Radar(UCanvas *Canvas)
 {
@@ -167,9 +114,10 @@ void FWorkshop::Radar(UCanvas *Canvas)
     bool Active = Robot.Frame >= 216;
     FVector2D Center(360, 360), Origin(Eye.X, Eye.Y);
     double Distance = Active ? (Robot.Position - Origin).Size() : 0;
-    double Scale = 275 / FMath::Max3(630., bNoise ? NoiseRadius * 1.07 : 0., Distance * 1.12);
+    const double Hearing = NoiseRadius * (Robot.Vigilance > 0 ? 1.45 : 1.);
+    double Scale = 275 / FMath::Max3(630., bNoise ? Hearing * 1.07 : 0., Distance * 1.12);
     auto Project = [&](FVector2D Point) { return Center + (Point - Origin) * Scale; };
-    for (auto &Box : FRobot::Cover)
+    for (auto &Box : Robot.Cover)
     {
         auto A = Project(Box.Min), B = Project(Box.Max);
         double L = FMath::Max(8., A.X), R = FMath::Min(712., B.X), T = FMath::Max(76., A.Y),
@@ -184,25 +132,31 @@ void FWorkshop::Radar(UCanvas *Canvas)
     }
     auto RobotPoint = Project(Robot.Position);
     FLinearColor Color = Robot.bVisible ? Red : Amber;
-    if (bVision && Active)
+    if (bVision && Active && !bPeaceful)
     {
         for (int i = 0; i <= 30; ++i)
         {
-            double Angle = Robot.Heading + FRobot::HalfFOV * (i / 15. - 1);
+            double Angle = Robot.Heading + (FRobot::HalfFOV + (Robot.Vigilance > 0 ? .18 : 0.)) * (i / 15. - 1);
             FVector2D Direction(cos(Angle), sin(Angle));
             double Reach = FMath::Min((Direction.X > 0 ? 710 - RobotPoint.X : RobotPoint.X - 10) /
                                           FMath::Max(FMath::Abs(Direction.X), 1e-6),
                                       (Direction.Y > 0 ? 644 - RobotPoint.Y : RobotPoint.Y - 76) /
                                           FMath::Max(FMath::Abs(Direction.Y), 1e-6));
             double Fraction =
-                FRobot::FirstBlock(Robot.Position, Robot.Position + Direction * (Reach / Scale), FRobot::Cover);
+                Robot.SightFraction(FVector(Robot.Position + Direction * (Reach / Scale), Robot.Floor + 162));
             Panel.Line(RobotPoint, RobotPoint + Direction * (Reach * FMath::Min(1., Fraction)), Color,
                        i == 0 || i == 30 ? 6 : 2);
         }
     }
+    if (bNoise && Robot.Last && (Robot.bInvestigating || Robot.SearchLocker >= 0))
+    {
+        const auto Point = Project(Robot.Last.GetValue());
+        Panel.Line(RobotPoint, Point, Amber, 2);
+        Panel.Line(Point - FVector2D(7,0), Point + FVector2D(7,0), Amber, 14);
+    }
     if (bNoise && NoiseRadius > 0)
     {
-        double Radius = NoiseRadius * Scale;
+        double Radius = Hearing * Scale;
         auto Prev = Center + FVector2D(Radius, 0);
         for (int i = 1; i <= 80; ++i)
         {
@@ -217,14 +171,22 @@ void FWorkshop::Radar(UCanvas *Canvas)
     Panel.Line(Center, Center + FVector2D(Forward.X, Forward.Y).GetSafeNormal() * 34, White, 7);
     Panel.Line({350, 360}, {370, 360}, Cyan, 20);
     if (bNoise)
-        Panel.Text(24, 38, FString::Printf(TEXT("Lärm  %g m"), NoiseRadius / 100), Cyan, 3);
+        Panel.Text(24, 38, FString::Printf(TEXT("Lärm  %g m"), Hearing / 100), Cyan, 3);
     if (bVision)
-        Panel.Text(366, 38, TEXT("Sicht  100°"), Amber, 3);
+        Panel.Text(366, 38, Robot.Vigilance > 0 ? TEXT("Sicht  121°") : TEXT("Sicht  100°"), Amber, 3);
     FString Status = TEXT("Roboter inaktiv");
     if (Active)
     {
         Status = FString::Printf(TEXT("%.1f m   "), Distance / 100);
-        if (Robot.bVisible && Robot.bHeard)
+        if (bPeaceful)
+            Status += TEXT("Friedlich");
+        else if (Hiding.Checking >= 0)
+            Status += TEXT("Oeffnet Spind");
+        else if (Robot.SearchLocker >= 0)
+            Status += TEXT("Prueft Spind");
+        else if (Robot.bInvestigating)
+            Status += TEXT("Untersucht Aufprall");
+        else if (Robot.bVisible && Robot.bHeard)
             Status += TEXT("Sieht und hört dich");
         else if (Robot.bVisible)
             Status += TEXT("Sichtkontakt");
@@ -233,5 +195,6 @@ void FWorkshop::Radar(UCanvas *Canvas)
         else
             Status += Robot.Last.IsSet() ? TEXT("Sucht dich") : TEXT("Patrouille");
     }
+    if (Robot.Vigilance > 0) Status += TEXT(" | Wachsam");
     Panel.Text(24, 680, Status, White, 2.7);
 }

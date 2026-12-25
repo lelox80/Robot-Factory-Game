@@ -60,14 +60,14 @@ void FFactoryGame::Locomotion(double Dt, bool Concealed)
         }
     }
     const bool Sprint = Held.Contains(EKeys::LeftShift) || Held.Contains(EKeys::RightShift);
-    EGait Desired = Stance == EGait::Walk && Sprint ? EGait::Sprint : Stance;
+    EGait Desired = Stance == EGait::Walk && Sprint && !bExhausted ? EGait::Sprint : Stance;
     if (Desired != Gait)
         ChangeStance(Desired);
     const auto &Settings = Gaits[int(Gait)];
     Movement->MaxWalkSpeed = Settings.Speed;
     if (EyeDrop != Settings.Drop || Settings.Height)
     {
-        EyeDrop += FMath::Clamp(Settings.Drop - EyeDrop, -430 * Dt, 430 * Dt);
+        EyeDrop += FMath::Clamp(Settings.Drop - EyeDrop, -StanceSpeed * Dt, StanceSpeed * Dt);
         double Offset = StandingHeight - Pawn->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
         Camera->GetAttachParent()->SetRelativeLocation(MeshOrigin + FVector(0, 0, Offset - EyeDrop));
     }

@@ -1,6 +1,8 @@
 #pragma once
 #include "FactoryGame.h"
 #include "Robot.h"
+#include "Stations.h"
+#include "WorkerMovement.h"
 
 class FWorkshop final : public FFactoryGame
 {
@@ -11,30 +13,31 @@ class FWorkshop final : public FFactoryGame
 #endif
     void Play(double Dt) override;
     void Action(FName Command) override;
+    FString MenuValue(FName Command) const override { return Worker.Value(Command); }
     bool HasDied() const override
     {
         return Death >= 0;
     }
     bool CanOpenMenu() const override
     {
-        return Transition < 0;
+        return Hiding.Transition < 0 && !Worker.Rig.Traverse.Active();
     }
     void Radar(UCanvas *Canvas) override;
 
   private:
     FRobot Robot;
+    FWorkerMovement Worker;
     TMap<FName, UMaterialInterface *> Frames;
-    FName Phase = "Travel", Finding = "Full";
-    int Count = 0, Locker = -1;
-    double Elapsed = 0, Transition = -1, Death = -1;
-    bool bHidden = false, bRestart = false;
-    FVector ReturnLocation, Seat;
-    FRotator ReturnView, StartView;
-    void Station(double Dt, bool Blocked);
-    int TargetLocker() const;
-    void Begin(int Index);
-    void Leave();
-    void Animate(double Dt);
+    FInspectionStation Station;
+    FHideouts Hiding;
+    bool bHasStation = false, bHasRobot = false;
+    FVector SpawnLocation;
+    FRotator SpawnView;
+    bool bRestart = false;
+    double Death = -1, DrillTime = -1;
+    FTimedAction Drill;
+    TSet<FName> Scored;
+    void ResetRange();
     void DeathScreen(double Dt);
     bool Workshop(double Dt);
 };

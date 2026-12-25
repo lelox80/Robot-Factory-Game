@@ -1,10 +1,18 @@
 #pragma once
 #include "FactoryGame.h"
 
+class FHideouts;
+
 class FRobot
 {
   public:
-    bool Setup(FFactoryGame &Owner);
+    bool Setup(FFactoryGame &Owner, FHideouts &Hideouts);
+    void HearImpact(FVector Point);
+    void WitnessEntry(int Index);
+    double Vigilance = 0;
+    int SearchLocker = INDEX_NONE;
+    bool bInvestigating = false;
+    void CancelSearch();
     void Update(double Dt, bool Replay, bool Concealed);
     bool bCaught = false, bVisible = false, bHeard = false;
     int Frame = -1;
@@ -12,8 +20,10 @@ class FRobot
     double Heading = 0;
     TOptional<FVector2D> Last;
     static constexpr double HalfFOV = UE_DOUBLE_PI * 50 / 180;
-    static const TArray<FBox2D> Cover;
-    static double FirstBlock(FVector2D Start, FVector2D End, const TArray<FBox2D> &Boxes);
+    TArray<FBox2D> Cover;
+    double SightFraction(FVector End) const;
+    double Floor = 0;
+    bool CanNavigate(FVector From, FVector To) const;
 
   private:
     using FPose = TArray<FTransform>;
@@ -23,6 +33,15 @@ class FRobot
         double Stride = 0;
     };
     FFactoryGame *Game = nullptr;
+    FHideouts *Hiding = nullptr;
+    double SearchTime = 0, Pause = 0;
+    bool bWitnessed = false;
+    void ApproachLocker(int Index);
+    FTransform Hinge, StartPose;
+    TArray<FVector> Patrol, Path;
+    FVector Goal = FVector::ZeroVector;
+    double Repath = 0, LastFloor = 0;
+    FVector Waypoint(FVector Destination, double Dt);
     TArray<FString> Bones;
     TArray<AStaticMeshActor *> Links;
     TArray<FPose> Frames;

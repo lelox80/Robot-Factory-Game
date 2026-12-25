@@ -1,26 +1,19 @@
 #include "Workshop.h"
 
 using namespace Factory;
-namespace
-{
-const FVector Lockers[] = {{-647, -315, 0}, {-647, -210, 0}, {-647, -105, 0},  {-647, 0, 0},     {-647, 105, 0},
-                           {-647, 210, 0},  {-647, 315, 0},  {-350, 343, -90}, {-256, 343, -90}, {-162, 343, -90}};
-const FName Findings[] = {"Full", "Blind", "Full", "Cut"};
-} // namespace
 bool FWorkshop::Setup()
 {
-    if (!Require({"Terminal", "Xray", "Beam"}) || !RequireSeries(TEXT("Head"), 9))
-        return false;
-    for (FName Name : TArray<FName>{"Wait", "Accept", "Reject", "Travel", "Scan", "Good", "Bad", "Blank", "Full",
-                                    "Blind", "Cut"})
-        Frames.Add(Name, Asset<UMaterialInterface>(TEXT("/Game/Line/M_") + Name.ToString()));
-    Show("Xray", Frames["Blank"]);
-    Show("Terminal", Frames["Travel"]);
-    Hide("Beam", true);
+    const bool Original = Scenario == "Workshop";
+    bHasStation = Original || bLineOnly || Bindings().Contains("Terminal");
+    if (bHasStation && !Station.Setup(*this)) return false;
     if (bLineOnly)
         return true;
-    if (!RequireSeries(TEXT("Door"), 10) || !Require({"Bulkhead0"}) || !Robot.Setup(*this))
+    bHasRobot = Original || Bindings().Contains("Bulkhead0");
+    if (bHasRobot && (!Require({"Bulkhead0"}) || !Robot.Setup(*this, Hiding)))
         return false;
+    SpawnLocation = Original ? FVector(-47,12,100) : Pawn->GetActorLocation();
+    SpawnView = Original ? FRotator(-6,-99,0) : Player->GetControlRotation();
+    Hiding.Setup(*this);
     Rows = {
         {TEXT("Wahrnehmung"), EKeys::Eight, TEXT("Geräuschradius"), "noise"},
         {TEXT("Wahrnehmung"), EKeys::Nine, TEXT("Sichtfeld des Roboters"), "vision"},
@@ -29,158 +22,123 @@ bool FWorkshop::Setup()
         {TEXT("Spieler"), EKeys::Two, TEXT("Zu den Spinden"), "locker"},
         {TEXT("Spieler"), EKeys::Six, TEXT("Zum Flur"), "hall"},
         {TEXT("Roboter"), EKeys::Four, TEXT("Türsequenz neu starten"), "restart"},
+        {TEXT("Roboter"), EKeys::P, TEXT("Friedlich"), "peaceful"},
         {TEXT("Roboter"), EKeys::Five, TEXT("Jumpscare und Tod"), "lethal"},
         {TEXT("Grafik"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
         {TEXT("Grafik"), EKeys::Zero, TEXT("Lichtkegel und Volumetrik"), "lighting"},
     };
+    if (Original && bHasRobot)
+        Rows.Insert(FMenuRow{TEXT("Wahrnehmung"), EKeys::J, TEXT("Wurfobjekt in die Hand"), "bait"}, 2);
+    if (!Original)
+        Rows.RemoveAll([](const FMenuRow &Row) {
+            return Row.Action == "desk" || Row.Action == "locker" || Row.Action == "hall";
+        });
+    if (!bHasRobot)
+        Rows.RemoveAll([](const FMenuRow &Row) {
+            return Row.Action == "restart" || Row.Action == "vision" || Row.Action == "peaceful" || Row.Action == "lethal";
+        });
+    const FMenuRow Starts[] = {
+        {TEXT("Testhalle"), EKeys::F3, TEXT("Zum Halleneingang"), "StartArena"},
+        {TEXT("Testhalle"), EKeys::F4, TEXT("Zum Wurfstand"), "StartRange"},
+        {TEXT("Testhalle"), EKeys::F5, TEXT("Zur Kriechstrecke"), "StartCrawl"},
+        {TEXT("Testhalle"), EKeys::F6, TEXT("Zu den Hindernissen"), "StartClimb"},
+        {TEXT("Testhalle"), EKeys::B, TEXT("Hochziehen · 210 cm"), "StartHigh"},
+        {TEXT("Testhalle"), EKeys::G, TEXT("Geländer im Sprint"), "StartVault"},
+        {TEXT("Testhalle"), EKeys::T, TEXT("Grenztest · 225 cm"), "StartLimit"},
+        {TEXT("Testhalle"), EKeys::F7, TEXT("Erste Hilfe testen"), "StartMedical"}};
+    for (const auto &Start : Starts)
+        if (Bindings().Contains(Start.Action)) Rows.Add(Start);
+    if (Bindings().Contains("StartArena"))
+    {
+        Rows.Add({TEXT("Testhalle"), EKeys::F8, TEXT("Testobjekte zurücksetzen"), "refill"});
+        Rows.Add({TEXT("Testhalle"), EKeys::F9, TEXT("Reaktionstest"), "quick"});
+    }
+    Field.OnImpact = [this](FVector Point, AActor *HitActor) {
+        if (bHasRobot) Robot.HearImpact(Point);
+        if (HitActor)
+            for (const auto &Pair : Bindings())
+            {
+                FString Suffix = Pair.Key.ToString();
+                if (Pair.Value != HitActor || !Suffix.RemoveFromStart(TEXT("Target"))) continue;
+                FName Lamp(*(TEXT("Signal") + Suffix));
+                if (!Bindings().Contains(Lamp)) continue;
+                Show(Lamp, Asset<UMaterialInterface>(TEXT("/Game/Factory/M_Status")));
+                Scored.Add(Lamp);
+                Sound("Relay");
+                break;
+            }
+        return false;
+    };
+    LoadSounds(TEXT("Arrival"), {"Relay"});
     LoadSounds(TEXT("Hall"), {"Fault"});
-    for (FName Name : TArray<FName>{"Hide", "Exit", "FatalFace", "FatalEnd"})
+    if (Original) Worker.Setup(*this);
+    if (!bHasRobot) return true;
+    for (FName Name : TArray<FName>{"FatalFace", "FatalEnd"})
         Frames.Add(Name, Asset<UMaterialInterface>(TEXT("/Game/Hall/M_") + Name.ToString()));
     return true;
 }
-void FWorkshop::Station(double Dt, bool Blocked)
+void FWorkshop::ResetRange()
 {
-    Hide("Aim", Blocked);
-    auto Change = [this](FName Next) {
-        Phase = Next;
-        Elapsed = 0;
-        Show("Terminal", Frames[Next]);
-        Hide("Beam", Next != "Scan");
-    };
-    Elapsed += Dt;
-    if (Phase == "Travel")
-    {
-        double Progress = FMath::Min(1., Elapsed / 2.1);
-        for (int i = 0; i < 9; ++i)
-        {
-            double Y = Wrap((i + Count - 1 + Progress) * 114 - 96 + 513, 1026) - 513;
-            Move(Indexed(TEXT("Head"), i), {200, Y, 96});
-        }
-        if (Progress >= 1)
-            Change("Scan");
-    }
-    else if (Phase == "Scan")
-    {
-        double Progress = FMath::Min(1., Elapsed / 1.6);
-        Move("Beam", {127, -96, 160 - 50 * Progress});
-        if (Progress >= 1)
-        {
-            Show("Xray", Frames[Finding]);
-            Change("Wait");
-        }
-    }
-    else if (Phase == "Wait")
-    {
-        FName Hover = "Wait";
-        if (!Blocked && Forward.X > 0 && Eye.X < 91 && (91 - Eye.X) / Forward.X <= 180)
-        {
-            FVector Point = Eye + Forward * ((91 - Eye.X) / Forward.X);
-            double X = (Point.Y - 28) * 8 + 256, Y = (145 - Point.Z) * 8 + 200;
-            if (X >= 28 && X <= 484)
-            {
-                if (FMath::Abs(Y - 207) <= 45)
-                    Hover = "Accept";
-                if (FMath::Abs(Y - 319) <= 45)
-                    Hover = "Reject";
-            }
-        }
-        Show("Terminal", Frames[Hover]);
-        if (Hover != "Wait" && Hit(EKeys::LeftMouseButton))
-            Change((Hover == "Accept") == (Finding == "Full") ? "Good" : "Bad");
-    }
-    else if (Elapsed >= 1.5)
-    {
-        ++Count;
-        Finding = Findings[Count < 4 ? Count : FMath::RandRange(0, 3)];
-        Show("Xray", Frames["Blank"]);
-        Change("Travel");
-    }
-}
-int FWorkshop::TargetLocker() const
-{
-    for (int i = 0; i < 10; ++i)
-    {
-        FVector L = Lockers[i];
-        bool Side = L.Z != 0;
-        double Component = Side ? Forward.Y : -Forward.X;
-        if (Component < .35)
-            continue;
-        double Distance = (Side ? L.Y - 42 - Eye.Y : Eye.X - L.X - 42) / Component;
-        if (Distance <= 0 || Distance >= 165)
-            continue;
-        FVector Point = Eye + Forward * Distance;
-        if (FMath::Abs(Side ? Point.X - L.X : Point.Y - L.Y) < 44 && Point.Z > 0 && Point.Z < 220)
-            return i;
-    }
-    return -1;
-}
-void FWorkshop::Begin(int Index)
-{
-    if (!bHidden)
-    {
-        Locker = Index;
-        ReturnLocation = Pawn->GetActorLocation();
-        ReturnView = Player->GetControlRotation();
-        Seat = FVector(Lockers[Index].X, Lockers[Index].Y, 166 - Eye.Z + ReturnLocation.Z);
-        Player->SetIgnoreMoveInput(true);
-        Movement->StopMovementImmediately();
-        Movement->DisableMovement();
-        Pawn->SetActorEnableCollision(false);
-    }
-    Player->SetIgnoreLookInput(true);
-    StartView = Player->GetControlRotation();
-    Transition = 0;
-}
-void FWorkshop::Leave()
-{
-    Pawn->SetActorLocation(ReturnLocation, false, nullptr, ETeleportType::TeleportPhysics);
-    Player->SetControlRotation(ReturnView);
-    Pawn->SetActorEnableCollision(true);
-    Movement->SetMovementMode(MOVE_Walking);
-    Player->SetIgnoreMoveInput(false);
-    bHidden = false;
-}
-void FWorkshop::Animate(double Dt)
-{
-    Transition = FMath::Min(1., Transition + Dt / 1.26);
-    double Path = bHidden ? 1 - Transition : Transition;
-    double Opening = Smooth(Path, .08, .36) - Smooth(Path, .72, 1);
-    FVector L = Lockers[Locker];
-    Part(Indexed(TEXT("Door"), Locker))->SetActorRotation(FRotator(0, L.Z + 96 * Opening, 0));
-    FVector Approach = FVector(L.X, L.Y, ReturnLocation.Z) + FRotator(0, L.Z, 0).Vector() * 126;
-    FVector Pos =
-        FMath::Lerp(ReturnLocation, Approach, Smooth(Path, 0, .32)) + (Seat - Approach) * Smooth(Path, .32, .79);
-    double Dip = sin(UE_DOUBLE_PI * Smooth(Path, .25, .85));
-    Pos.Z -= 10 * Dip;
-    Pawn->SetActorLocation(Pos, false, nullptr, ETeleportType::TeleportPhysics);
-    FRotator End = bHidden ? ReturnView : FRotator(0, L.Z, 0);
-    double Turn = bHidden ? Smooth(Transition, .31, .94) : Smooth(Transition, .42, .87);
-    double Delta = Wrap(End.Yaw - StartView.Yaw + 180, 360) - 180;
-    if (FMath::Abs(Delta) > 90)
-        Delta -= copysign(360., Delta);
-    double Pitch = StartView.Pitch + (Wrap(End.Pitch - StartView.Pitch + 180, 360) - 180) * Turn;
-    Player->SetControlRotation({Pitch - 6 * Dip, StartView.Yaw + Delta * Turn, 0});
-    if (Transition >= 1)
-    {
-        Transition = -1;
-        Player->SetIgnoreLookInput(false);
-        if (bHidden)
-            Leave();
-        else
-            bHidden = true;
-    }
+    Field.Reset(true);
+    for (auto Key : Scored)
+        Show(Key, Asset<UMaterialInterface>(TEXT("/Game/Factory/M_Stop")));
+    Scored.Reset();
 }
 void FWorkshop::Action(FName Command)
 {
+    if (Worker.Action(Command)) return;
+    if (bHasRobot && (Command == "desk" || Command == "locker" || Command == "hall" ||
+                      Command.ToString().StartsWith(TEXT("Start"))))
+        Robot.CancelSearch();
+    if (Command == "bait")
+    {
+        if (!Hiding.bHidden && !Field.Busy())
+        {
+            for (int i = 0; i < Field.Throwables.Num(); ++i)
+                if (!Part(Field.Throwables[i].Name)->IsHidden())
+                {
+                    Field.PickUp(i);
+                    bOpen = false;
+                    break;
+                }
+        }
+        return;
+    }
+    if (Command == "refill")
+    {
+        ResetRange();
+        return;
+    }
+    if (Command == "quick")
+    {
+        DrillTime = 0;
+        Drill = {};
+        bOpen = false;
+        return;
+    }
+    if (Command.ToString().StartsWith(TEXT("Start")) && Bindings().Contains(Command))
+    {
+        if (Hiding.bHidden) Hiding.Leave();
+        ResetRange();
+        auto *Start = Part(Command);
+        Place(Start->GetActorLocation(), Start->GetActorRotation().Yaw);
+        if (Command == "StartMedical") Health = 12;
+        if (Command == "StartRange" || Command == "StartMedical")
+            Player->SetControlRotation({-31, Start->GetActorRotation().Yaw, 0});
+        bOpen = false;
+        return;
+    }
     if (Command == "restart")
     {
+        Field.Reset();
         bRestart = true;
         return;
     }
     if (Command != "desk" && Command != "hall" && Command != "locker")
         return;
-    if (bHidden)
-        Leave();
+    Field.Reset();
+    if (Hiding.bHidden)
+        Hiding.Leave();
     if (Command == "desk")
         Place({-47, 12, 100}, 3);
     else if (Command == "hall")
@@ -214,47 +172,94 @@ bool FWorkshop::Workshop(double Dt)
         Player->SetIgnoreLookInput(false);
         Hide("Menu", true);
         Death = -1;
+        RestoreVitals();
+        Worker.RefillSprint();
+        ResetRange();
         bRestart = true;
     }
     if (bRestart)
     {
-        if (bHidden)
-            Leave();
-        Place({-47, 12, 100}, -99);
-        Player->SetControlRotation({-6, -99, 0});
+        if (Hiding.bHidden)
+            Hiding.Leave();
+        Place(SpawnLocation, SpawnView.Yaw);
+        Player->SetControlRotation(SpawnView);
         bOpen = false;
         Pressed.Reset();
     }
-    Locomotion(Dt, bHidden || Transition >= 0);
-    Robot.Update(Dt, bRestart || Hit(EKeys::F2), bHidden || Transition >= 0);
+    const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0;
+    if (Worker.Enabled() && Movement->IsFalling()) Pressed.Remove(EKeys::C);
+    Locomotion(Dt, Concealed || Worker.Rig.Traverse.Active());
+    Worker.Update(Dt, Concealed, DrillTime >= 0);
+    if (bHasRobot)
+        Robot.Update(Dt, bRestart || Hit(EKeys::F2), Hiding.bHidden || Hiding.Transition >= 0);
     bRestart = false;
-    if (Transition >= 0)
+    // A thrown item keeps flying while the player slips into a locker.
+    const bool InFlightOrRecovering = Field.Busy() && !Field.bHeld;
+    if (InFlightOrRecovering) Field.Update(Dt);
+    if (Hiding.Transition >= 0)
     {
-        Animate(Dt);
-        return true;
+        const bool Dragging = Hiding.bDragged;
+        Hiding.Animate(Dt);
+        if (!Dragging || Hiding.Transition >= 0) return true;
+        Robot.bCaught = true;
+        Pressed.Remove(EKeys::E);
     }
-    int Target = TargetLocker();
-    if (Hit(EKeys::E) && (bHidden || Target >= 0))
+    int Target = Field.bHeld ? -1 : Hiding.TargetLocker();
+    if (Hit(EKeys::E) && (Hiding.bHidden || Target >= 0) && !Movement->IsFalling() && !Hit(EKeys::SpaceBar) &&
+        !Worker.Rig.Traverse.Active())
     {
         bOpen = false;
-        Begin(Target);
+        if (!Hiding.bHidden && bHasRobot) Robot.WitnessEntry(Target);
+        Hiding.Begin(Target);
     }
-    if (Robot.bCaught && bLethal && !bOpen && !bHidden && Transition < 0)
+    if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
         Death = 0;
+        Worker.Rig.Traverse.Stop(*this,true);
         Player->SetIgnoreMoveInput(true);
         Player->SetIgnoreLookInput(true);
         Movement->StopMovementImmediately();
-        Hide("Hint", true);
+        Prompt({});
         Sound("Fault", .78f);
         DeathScreen(Dt);
         return true;
     }
-    bool Hint = Transition < 0 && !bOpen && (bHidden || Target >= 0);
-    Show("Hint", Hint ? Frames[bHidden ? "Exit" : "Hide"] : nullptr);
-    return bOpen || bHidden || Transition >= 0;
+    if (Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
+    bool Blocked = bOpen || Hiding.bHidden || Hiding.Transition >= 0;
+    FString Hint;
+    if (!bOpen && Hiding.Transition < 0)
+    {
+        if (Hiding.bHidden || Target >= 0) Hint = TEXT("E");
+        else if (!InFlightOrRecovering) Hint = Field.Update(Dt);
+    }
+    if (!bOpen && DrillTime >= 0)
+    {
+        DrillTime += Dt;
+        if (Drill.Update(DrillTime, .65, 2.62, Hit(EKeys::SpaceBar)))
+        {
+            Sound("Relay");
+            DrillTime = -1;
+        }
+        else if (DrillTime >= 2.62)
+        {
+            Sound("Fault", .35f);
+            DrillTime = -1;
+        }
+    }
+    Prompt(Hint, bOpen ? -1 : Drill.Remaining);
+    return Blocked;
 }
 void FWorkshop::Play(double Dt)
 {
-    Station(Dt, !bLineOnly && Workshop(Dt));
+    // The test camera must not move the player's hearing, line of sight or throw origin.
+    if (Worker.Rig.Third)
+    {
+        Eye = Camera->GetComponentLocation();
+        View = Player->GetControlRotation();
+        Forward = View.Vector();
+    }
+    bool Blocked = !bLineOnly && Workshop(Dt);
+    Worker.Animate(Dt, Hiding.bHidden || Hiding.Transition >= 0 || HasDied());
+    Hide("Aim", Blocked || Worker.Rig.Third);
+    if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
 }

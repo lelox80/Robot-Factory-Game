@@ -1,5 +1,6 @@
 #include "Arrival.h"
 #include "Workshop.h"
+#include "UnrealClient.h"
 
 #if !UE_BUILD_SHIPPING
 // Run inside the selected map at 45 Hz with -FactorySmokeTest -usefixedtimestep -fps=45.
@@ -22,6 +23,36 @@ void FFactoryGame::FinishTest()
 }
 void FArrival::TestFrame(int Step)
 {
+    if (Step == 11 && FApp::CanEverRender())
+        Expect(MenuWidget.IsValid() && Player->bShowMouseCursor && Player->IsLookInputIgnored(),
+               TEXT("menu owns pointer"));
+    if (Step == 12 && FApp::CanEverRender())
+    {
+        TestMenuClick(5, true);
+        Expect(Rows[Selected].Action == "fast" && !bFast, TEXT("click category without triggering action"));
+    }
+    if (Step == 13 && FApp::CanEverRender()) TestMenuClick(5);
+    if (Step == 14 && FApp::CanEverRender())
+    {
+        Expect(bFast && bOpen, TEXT("mouse toggle"));
+        TestMenuClick(5);
+    }
+    if (Step == 16 && FApp::CanEverRender())
+        Expect(!bFast && !bOpen && !Player->bShowMouseCursor && !Player->IsLookInputIgnored(),
+               TEXT("menu restores camera"));
+    if (Step == 80 && FApp::CanEverRender())
+        Pressed.Add(EKeys::F1);
+    if (Step == 90 && FApp::CanEverRender())
+    {
+        if (FParse::Param(FCommandLine::Get(), TEXT("FactoryShots")))
+            FScreenshotRequest::RequestScreenshot(TEXT("DebugMouse"), true, false);
+    }
+    if (Step == 95 && FApp::CanEverRender()) TestMenuClick(INDEX_NONE);
+    if (Step == 96 && FApp::CanEverRender())
+        Expect(!bOpen && !bMenuInput && !Player->IsMoveInputIgnored(), TEXT("click close"));
+    if (FParse::Param(FCommandLine::Get(), TEXT("FactoryShots")) &&
+        (Step == 550 || Step == 1500 || Step == 1760 || Step == 1865 || Step == 1970 || Step == 2040))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Vitals%d"), Step), true, false);
     if (Step == 10 || Step == 60 || Step == 300 || Step == 480)
         Pressed.Add(EKeys::F1);
     if (Step == 15)
@@ -56,7 +87,7 @@ void FArrival::TestFrame(int Step)
     }
     if (Step == 530)
     {
-        Expect(bHeld, TEXT("stone picked up"));
+        Expect(Field.bHeld, TEXT("stone picked up"));
         Place({1390, -1200, 100}, -1.4);
         Player->SetControlRotation({21.7, -1.4, 0});
     }
@@ -64,7 +95,15 @@ void FArrival::TestFrame(int Step)
         Held.Add(EKeys::RightMouseButton);
     if (Step == 555)
     {
-        Expect(Visible > 0, TEXT("trajectory preview"));
+        Expect(Field.Visible > 1, TEXT("trajectory preview"));
+        for (int i = 1; i < Field.Visible; ++i)
+        {
+            auto *A = Part(Factory::Indexed(TEXT("Arc"), i - 1));
+            auto *B = Part(Factory::Indexed(TEXT("Arc"), i));
+            if (!A->GetActorTransform().TransformPosition({50, 0, 0}).Equals(
+                B->GetActorTransform().TransformPosition({-50, 0, 0}), .2))
+                Expect(false, TEXT("trajectory joint"));
+        }
         Pressed.Add(EKeys::LeftMouseButton);
     }
     if (Step == 660)
@@ -81,30 +120,114 @@ void FArrival::TestFrame(int Step)
         Expect(bFailed, TEXT("missed rescue"));
     if (Step == 1410)
         Expect(bLocked && !bFailed && Clock < 7, TEXT("belt retry"));
-    if (Step > 1410 && Window >= 0)
+    if (Step > 1410 && Rescue.Remaining >= 0)
         Pressed.Add(EKeys::SpaceBar);
     if (Step == 1510)
         Expect(bActive, TEXT("belt active"));
     if (Step == 1750)
     {
         Expect(bEscaped && !bLocked && Pawn->GetActorEnableCollision(), TEXT("roll off belt"));
+        Expect(Health == 12 && Wound > .5 && NextBeat > Time - .1, TEXT("injury survives retry"));
+        Place({4090, -2380, -482}, -90);
+        Player->SetControlRotation({-25, -90, 0});
+    }
+    if (Step == 1765)
+        Pressed.Add(EKeys::E);
+    if (Step == 1800)
+    {
+        Expect(Health == 100 && Part("FirstAid")->IsHidden() && Wound == 0, TEXT("first aid"));
         Action("reset");
         Expect(!bActive && !bReleased && !bPower && !Player->IsMoveInputIgnored(), TEXT("arrival reset"));
+        Expect(!Part("FirstAid")->IsHidden(), TEXT("kit reset"));
+        Action("throw");
+        Place({1510, -821, 100}, 0);
+        Player->SetControlRotation({-30, 0, 0});
+    }
+    if (Step == 1820)
+        Pressed.Add(EKeys::E);
+    if (Step == 1830)
+    {
+        Expect(Field.bHeld && Field.Item >= 0 && Field.Throwables[Field.Item].Name == "Prop0", TEXT("enamel cup pickup"));
+        Player->SetControlRotation({12, -20, 0});
+    }
+    if (Step >= 1835 && Step <= 1870)
+        Held.Add(EKeys::RightMouseButton);
+    if (Step == 1870)
+        Pressed.Add(EKeys::LeftMouseButton);
+    if (Step == 1871)
+        Expect(!Field.Flight.IsEmpty() && Field.Visible == 0 && !Field.bHeld, TEXT("cup thrown"));
+    if (Step == 1930)
+    {
+        Action("reset");
+        Expect(Meter.IsValid() && Recovering.IsValid() && WantsSprint.IsValid(), TEXT("sprint bindings"));
+        Expect(Fatigue == 0, TEXT("no blur before exhaustion"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step == 1931)
+    {
+        if (FApp::CanEverRender())
+        {
+            TestMenuClick(Rows.Num() - 3, true);
+        }
+        else Pressed.Add(EKeys::K);
+    }
+    if (Step == 1933 && FApp::CanEverRender()) TestMenuClick(Rows.Num() - 1);
+    if (Step == 1980)
+    {
+        Expect(bExhausted && Fatigue > .9 && NextBreath > Time, TEXT("exhaustion feedback"));
+        Action("reset");
+        if (Meter.IsValid())
+            Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn), .09);
+    }
+    if (Step >= 1981 && Step < 2050)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector(1, 0, 0), 1);
+    }
+    if (Step == 1982)
+        Expect(!bExhausted && Fatigue == 0, TEXT("partial stamina stays clear"));
+    if (Step == 2045)
+        Expect(bExhausted && Movement->MaxWalkSpeed <= 250 && Fatigue > 0, TEXT("sprint depletion"));
+    if (Step == 2490)
+    {
+        Expect(!bExhausted && Fatigue == 0, TEXT("sprint recovery"));
         FinishTest();
     }
 }
 void FWorkshop::TestFrame(int Step)
 {
+    if (!bLineOnly && Scenario != "Workshop")
+    {
+        if (Step == 20)
+        {
+            Expect(!Field.Throwables.IsEmpty() && !Field.Kits.IsEmpty(), TEXT("portable pickup bindings"));
+            if (bTestFailed) { FinishTest(); return; }
+            Health = 12;
+            Player->SetControlRotation((Part(Field.Kits[0])->GetActorLocation() - Eye).Rotation());
+        }
+        if (Step == 23 || Step == 29) Pressed.Add(EKeys::E);
+        if (Step == 26)
+        {
+            Expect(Health == 100, TEXT("portable first aid"));
+            Player->SetControlRotation((Part(Field.Throwables[0].Name)->GetActorLocation() - Eye).Rotation());
+        }
+        if (Step == 32)
+        {
+            Expect(Field.bHeld, TEXT("portable throwable"));
+            FinishTest();
+        }
+        return;
+    }
     if (Step == 170)
     {
-        Expect(Phase == "Wait", TEXT("conveyor scan"));
+        Expect(Station.Phase == "Wait", TEXT("conveyor scan"));
         Player->SetControlRotation((FVector(91, 28, 144) - Eye).Rotation());
     }
     if (Step == 185)
         Pressed.Add(EKeys::LeftMouseButton);
     if (Step == 190)
     {
-        Expect(Phase == "Good", TEXT("inspection accepted"));
+        Expect(Station.Phase == "Good", TEXT("inspection accepted"));
         if (bLineOnly)
         {
             FinishTest();
@@ -128,13 +251,13 @@ void FWorkshop::TestFrame(int Step)
     if (Step == 240)
         Pressed.Add(EKeys::F2);
     if (Step == 300)
-        Expect(bHidden && Player->IsMoveInputIgnored(), TEXT("locker entry"));
+        Expect(Hiding.bHidden && Player->IsMoveInputIgnored(), TEXT("locker entry"));
     if (Step == 700)
         Expect(Robot.Frame == 216 && !Robot.Last.IsSet() && !Robot.bCaught && !Robot.bVisible,
                TEXT("breach and concealed patrol"));
     if (Step == 790)
     {
-        Expect(!bHidden && !Player->IsMoveInputIgnored(), TEXT("locker exit"));
+        Expect(!Hiding.bHidden && !Player->IsMoveInputIgnored(), TEXT("locker exit"));
         Action("restart");
     }
     if (Step == 810 || Step == 845 || Step == 890)
@@ -164,7 +287,401 @@ void FWorkshop::TestFrame(int Step)
     if (Step == 1460)
     {
         Expect(!HasDied() && Robot.Frame < 20 && !Player->IsMoveInputIgnored(), TEXT("retry"));
+        Expect(Robot.CanNavigate({-470,0,2},{-500,2470,2}), TEXT("navigation from workshop to test hall"));
+        bNoise = bVision = false;
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step == 1462) Pressed.Add(EKeys::P);
+    if (Step == 1465) Pressed.Add(EKeys::F3);
+    if (Step == 1480)
+        Expect(bPeaceful && !bOpen && Pawn->GetActorLocation().Y > 2100, TEXT("peaceful and arena shortcut"));
+    if (Step == 1490) Action("StartMedical");
+    if (Step == 1505) Pressed.Add(EKeys::E);
+    if (Step == 1510)
+    {
+        Expect(Health == 100 && Part("Aid0")->IsHidden() && !Part("Aid1")->IsHidden(), TEXT("independent health kits"));
+        Action("StartRange");
+    }
+    if (Step == 1525) Pressed.Add(EKeys::E);
+    if (Step == 1530)
+    {
+        Expect(Field.bHeld, TEXT("range pickup"));
+        Player->SetControlRotation({32,89.4,0});
+    }
+    if (Step >= 1535 && Step <= 1565) Held.Add(EKeys::RightMouseButton);
+    if (Step == 1565) Pressed.Add(EKeys::LeftMouseButton);
+    if (Step == 1605) Player->SetControlRotation({-4,90,0});
+    if (Step == 1640)
+    {
+        Expect(Scored.Num() == 1, TEXT("range target"));
+        Action("StartClimb");
+    }
+    if (Step == 1670)
+    {
+        Action("StartCrawl");
+        Place({-1080,2590,98},90);
+    }
+    if (Step > 1672 && Step < 1720) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 1720)
+    {
+        Expect(Pawn->GetActorLocation().Y < 2720, TEXT("standing blocked"));
+        Pressed.Add(EKeys::C);
+    }
+    if (Step >= 1720 && Step < 1750) Held.Add(EKeys::C);
+    if (Step >= 1750 && Step <= 2540) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 2049)
+        Expect(Pawn->GetActorLocation().Y > 2920, TEXT("crawl under duct"));
+    if (Step == 2052) Action("quick");
+    if (Step == 2100)
+    {
+        Expect(Drill.Remaining > 0, TEXT("practice quicktime window"));
+        Pressed.Add(EKeys::SpaceBar);
+    }
+    if (Step == 2110)
+    {
+        Expect(DrillTime < 0 && Drill.Remaining < 0, TEXT("practice quicktime success"));
+        Expect(Movement->IsMovingOnGround(),TEXT("drill consumes Space"));
+        Action("refill");
+        Expect(!Part("Aid0")->IsHidden() && Scored.IsEmpty(), TEXT("station reset"));
+        Expect(!Robot.Last && !Robot.bCaught && !Robot.bVisible && !Robot.bHeard, TEXT("peaceful ignores player"));
+    }
+    if (Step == 2542)
+    {
+        Expect(Pawn->GetActorLocation().Y > 3480, TEXT("crawl through lower duct"));
+        Place({-500,1780,98},90);
+    }
+    if (Step > 2545 && Step < 2640) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 2642)
+    {
+        Expect(Pawn->GetActorLocation().Y > 2140, TEXT("walk through hall entrance"));
+        Robot.Position = FVector2D(-500,2025);
+        Robot.Floor = 0;
+        Robot.Heading = UE_DOUBLE_PI / 2;
+        Place({-500,2230,98},-90);
+    }
+    if (Step == 2646)
+    {
+        Expect(!Robot.Last && !Robot.bVisible && !Robot.bCaught, TEXT("peaceful encounter"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step == 2648) Pressed.Add(EKeys::P);
+    if (Step == 2652)
+    {
+        Expect(!bPeaceful && Robot.Last.IsSet() && Robot.bVisible, TEXT("resume pursuit"));
+        Pressed.Add(EKeys::P);
+    }
+    if (Step == 2657)
+    {
+        Expect(bPeaceful && !Robot.Last && !Robot.bHeard && !Robot.bVisible && !Robot.bCaught,
+               TEXT("peaceful interrupts pursuit"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step == 2660) Action("quick");
+    if (Step == 2790)
+    {
+        Expect(DrillTime < 0 && Drill.Remaining < 0, TEXT("practice quicktime timeout"));
+        Action("StartArena");
+        RestoreVitals();
+        Worker.RefillSprint();
+    }
+    if (Step == 2800 || Step == 2810) Pressed.Add(EKeys::SpaceBar);
+    if (Step == 2819)
+        Expect(Movement->IsFalling() && FMath::IsNearlyEqual(Pawn->GetActorLocation().Z,178.,4.), TEXT("80 cm single jump"));
+    if (Step == 2840)
+        Expect(Movement->IsMovingOnGround() && NoiseRadius >= 900, TEXT("audible landing"));
+    if (Step == 2835 || Step == 2839) Pressed.Add(EKeys::L);
+    if (Step == 2837) Expect(Worker.Value("torch") == TEXT("Aus"),TEXT("flashlight off"));
+    if (Step == 2841) Expect(Worker.Value("torch") == TEXT("An"),TEXT("flashlight on"));
+    if (Step == 2842) Pressed.Add(EKeys::C);
+    if (Step == 2846) Pressed.Add(EKeys::SpaceBar);
+    if (Step == 2858)
+    {
+        Expect(Movement->IsMovingOnGround(),TEXT("no crouched jump"));
+        Expect(Worker.Rig.Ready(),TEXT("worker skeleton ready"));
+        Action("StartArena");
+        Place({-400,2850,98},90);
+        Action("orbit");
+    }
+    if (Step == 2890) Pressed.Add(EKeys::C);
+    if (Step > 2900 && Step < 2970) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 2960) Pressed.Add(EKeys::C);
+    if (Step >= 2960 && Step <= 2985) Held.Add(EKeys::C);
+    if (Step >= 3000 && Step < 3200) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 3065) Pressed.Add(EKeys::V);
+    if (Step == 3100) Player->SetControlRotation({-25,90,0});
+    if (Step == 3200) Pressed.Add(EKeys::C);
+    if (Step == 3230) Player->SetControlRotation({-78,90,0});
+    if (Step == 3260)
+    {
+        Expect(!Worker.Rig.Third && Movement->MaxWalkSpeed == 250,TEXT("return to first person standing"));
+        Player->SetControlRotation({0,90,0});
+        Action("orbit");
+    }
+    if (Step == 3280) Pressed.Add(EKeys::SpaceBar);
+    if (Step == 3340)
+    {
+        Action("preview");
+        Action("capsule");
+        Action("slow");
+        Action("pace");
+    }
+    if (Step == 3350)
+    {
+        Expect(Worker.Value("preview")==TEXT("Schleichen") && FMath::IsNearlyEqual(Movement->MaxWalkSpeed,162.5f),
+            TEXT("preview and movement speed"));
+        Action("preview");
+        Action("slow");
+    }
+    if (Step == 3360)
+    {
+        Expect(Worker.Value("preview")==TEXT("Kriechen"),TEXT("crawl preview"));
+        Action("orbit");
+        Action("capsule");
+        Action("pace");
+        Action("pace");
+        Action("jumpHeight");
+        Place({-380,3730,98},90);
+        RestoreVitals();
+        Worker.RefillSprint();
+    }
+    if (Step >= 3365 && Step < 3404) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step == 3376) Pressed.Add(EKeys::SpaceBar);
+    if (Step == 3377 && Meter.IsValid())
+    {
+        double Fraction = Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))/SprintCapacity;
+        // A fixed-tick recharge may have run between the launch and this sample.
+        Expect(Fraction >= .879 && Fraction < .91, TEXT("jump uses 12 percent of sprint capacity"));
+    }
+    if (Step == 3410)
+    {
+        Expect(Pawn->GetActorLocation().Z>151 && Movement->IsMovingOnGround(), TEXT("70 cm preset reaches low pallet"));
+        Action("jumpHeight");
+        Action("jumpHeight");
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step == 3412) Pressed.Add(EKeys::K);
+    if (Step == 3415)
+    {
+        Expect(bExhausted && !bOpen, TEXT("exhaustion enabled through menu"));
+        Pressed.Add(EKeys::SpaceBar);
+    }
+    if (Step == 3419)
+    {
+        Expect(Movement->IsMovingOnGround(),TEXT("no exhausted jump"));
+        RestoreVitals();
+        Worker.RefillSprint();
+        Action("orbit");
+        Place({-1070,3810,98},90);
+    }
+    const auto &Move = Worker.Rig.Traverse;
+    if (Step==3425 || Step==3475 || Step==3558 || Step==3632 || Step==3690 || Step==3774)
+        Pressed.Add(EKeys::SpaceBar);
+    for (int GripStart : {3495,3710,3792})
+        if (Step>=GripStart && Step<=GripStart+15 && (Step-GripStart)%5==0)
+            Pressed.Add(EKeys::SpaceBar);
+    if (Step==3435) Expect(Move.Kind==ETraverse::StepUp,TEXT("waist step-up"));
+    if (Step==3470)
+    {
+        Expect(!Move.Active() && Movement->IsMovingOnGround() && Pawn->GetActorLocation().Z>199,
+               TEXT("standing on 105 cm pallet"));
+        Place({-732,3080,98},90);
+    }
+    if (Step==3494)
+        Expect(Move.Kind==ETraverse::PullUp && Move.Phase>.2 && Move.Phase<.34 && Player->IsMoveInputIgnored(),
+               TEXT("210 cm jump to hang"));
+    if (Step==3553)
+    {
+        Expect(Movement->IsMovingOnGround() && !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored() &&
+               FMath::IsNearlyEqual(Pawn->GetActorLocation().Z,308.,3.),TEXT("standing on 210 cm stack"));
+        Place({-1340,2300,98},90);
+    }
+    if (Step==3575)
+        Expect(!Move.Active() && Movement->IsFalling() && Pawn->GetActorLocation().Z<182,TEXT("reject 225 cm"));
+    if (Step==3600) Action("StartVault");
+    if (Step>=3602 && Step<=3640)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector(0,-1,0),1.);
+    }
+    if (Step==3642) Expect(Move.Kind==ETraverse::Vault,TEXT("running rail vault"));
+    if (Step==3675)
+    {
+        Expect(!Move.Active() && Movement->IsMovingOnGround() && Pawn->GetActorLocation().Y<2610 &&
+               !Player->IsMoveInputIgnored(),TEXT("rail landing and control"));
+        Action("orbit");
+        Place({-732,3080,98},90);
+    }
+    if (Step==3770)
+    {
+        Expect(Pawn->GetActorLocation().Z>304 && !Move.Active(),TEXT("first person pull-up"));
+        Place({-840,3810,98},90);
+    }
+    if (Step==3845)
+    {
+        Expect(Pawn->GetActorLocation().Z>249 && !Move.Active(),TEXT("155 cm pull-up"));
+        Place({505,2290,98},90);
+    }
+    if (Step==3850) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3859)
+        Expect(Movement->IsFalling() && !Move.Active(),TEXT("no rail vault from rest"));
+    if (Step==3895) Place({-732,3080,98},90);
+    if (Step==3900) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3912)
+    {
+        Expect(Move.Active(),TEXT("pull-up ready for interruption test"));
+        Worker.Rig.Traverse.Stop(*this,true);
+        Expect(!Move.Active() && Movement->IsMovingOnGround() && !Player->IsMoveInputIgnored() &&
+                !Player->IsLookInputIgnored() && Pawn->GetActorLocation().Y<3090, TEXT("interrupted climb restores control"));
+        Place({505,2590,98},-90);
+        RestoreVitals();
+        Worker.RefillSprint();
+    }
+    if (Step>=3916 && Step<=3952)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector(0,-1,0),1.);
+    }
+    if (Step==3932) Pressed.Add(EKeys::SpaceBar);
+    if (Step==3943) Expect(Move.Kind==ETraverse::Vault,TEXT("first person vault at 94 cm"));
+    if (Step==3972)
+    {
+        Expect(!Move.Active() && Movement->IsMovingOnGround() && Pawn->GetActorLocation().Y<2300,
+               TEXT("94 cm rail landing"));
+        Place({-732,3080,98},90);
+        Worker.RefillSprint();
+    }
+    if (Step==3980 || Step==4065 || Step==4076 || Step==4160) Pressed.Add(EKeys::SpaceBar);
+    if (Step>=3980 && Step<4064) Held.Add(EKeys::SpaceBar);
+    if (Step==4064) Expect(Move.Hanging() && Move.Phase<.28,TEXT("holding jump stays on ledge"));
+    if (Step==4086) Expect(Move.Hanging() && Move.Phase>.38,TEXT("two taps raise grip partway"));
+    if (Step==4148)
+    {
+        Expect(Move.Hanging() && Move.Phase<.28,TEXT("idle grip settles without falling"));
+        Pressed.Add(EKeys::C);
+    }
+    if (Step==4159)
+    {
+        Expect(!Move.Active() && !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored() &&
+               Pawn->GetActorLocation().Z<105,TEXT("release ledge with C"));
+        Action("pullPresses");
+        Action("pullPresses");
+        Expect(Move.RequiredPresses==2,TEXT("adjust grip presses"));
+    }
+    if (Step==4180 || Step==4186) Pressed.Add(EKeys::SpaceBar);
+    if (Step==4245)
+    {
+        Expect(!Move.Active() && Pawn->GetActorLocation().Z>304,TEXT("two tap climb after release"));
+        RestoreVitals();
+        Place({-1070,3810,98},90);
+        Expect(FMath::IsNearlyEqual(SprintCapacity,3.75) && Meter.IsValid() &&
+               Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))>3.74,
+               TEXT("worker sprint reserve"));
+        Expect(Breaths.Num()==4 && !Breaths.ContainsByPredicate([this](FName Name) {
+            return !Sounds.FindRef(Name) || Sounds.FindRef(Name)->GetDuration()<2.;
+        }),TEXT("worker breathing takes loaded"));
+    }
+    if (Step==4250 || Step==4305) Pressed.Add(EKeys::SpaceBar);
+    if (Step==4261) Expect(Move.Kind==ETraverse::StepUp && !Worker.Rig.Third,TEXT("first person support on low crate"));
+    if (Step==4299)
+    {
+        Expect(!Move.Active() && Pawn->GetActorLocation().Z>199,TEXT("first person step complete"));
+        Place({-732,3080,98},90);
+        RestoreVitals();
+    }
+    if (Step==4450 && Meter.IsValid())
+    {
+        double Energy=Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn));
+        Expect(Move.Hanging() && !bExhausted && Energy>1.3 && Energy<1.6,TEXT("grip drains without recharge"));
+    }
+    if (Step==4545) Expect(Move.Hanging() && !bExhausted,TEXT("full reserve hangs for five seconds"));
+    if (Step==4560)
+    {
+        Expect(Move.Slip>0 && bExhausted && NextBreath>Time,TEXT("depletion starts slip and breath"));
+        Pressed.Add(EKeys::SpaceBar);
+    }
+    if (Step==4566) Expect(!Move.Active() && Movement->IsFalling() && Movement->Velocity.Z<0,TEXT("gravity after slipping"));
+    if (Step==4587)
+    {
+        Expect(bExhausted && Movement->IsMovingOnGround() && Pawn->GetActorLocation().Z<105 &&
+               !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored(),TEXT("slip lands with control"));
+        Place({-732,3080,98},90);
+        RestoreVitals();
+    }
+    if (Step==4593 && Meter.IsValid())
+    {
+        Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn),SprintCapacity*.27);
+        Pressed.Add(EKeys::SpaceBar);
+    }
+    if (Step==4620) Expect(Move.Hanging(),TEXT("tired worker grabs ledge"));
+    if (Step==4678) Expect(!Move.Active() && bExhausted && Movement->IsMovingOnGround(),TEXT("partial stamina slips sooner"));
+    if (Step == 4710)
+    {
+        Action("locker");
+        bPeaceful = bLethal = false;
+        Robot.Position = FVector2D(-500, 300);
+        Robot.Floor = 0;
+        Robot.Heading = UE_DOUBLE_PI / 2;
+        Action("bait");
+        Player->SetControlRotation({-45, 180, 0});
+    }
+    if (Step == 4713)
+    {
+        Expect(Field.bHeld, TEXT("debug throwable in hand"));
+        Held.Add(EKeys::RightMouseButton);
+        Pressed.Add(EKeys::LeftMouseButton);
+    }
+    if (Step == 4735)
+    {
+        Expect(Robot.bInvestigating && Robot.Vigilance > 0, TEXT("impact heard behind robot"));
+    }
+    if (Step == 4736)
+    {
+        Player->SetControlRotation({0,180,0});
+        Robot.Heading = -UE_DOUBLE_PI / 2;
+        Robot.Position = FVector2D(-478, 225);
+    }
+    if (Step == 4739)
+    {
+        Expect(Robot.bVisible && !Robot.bInvestigating, TEXT("sight overrides impact"));
+        Pressed.Add(EKeys::E);
+    }
+    if (Step == 4803)
+        Expect(Hiding.bHidden && Robot.SearchLocker == Hiding.Locker, TEXT("witness remembers exact locker"));
+    if (Step == 4940)
+    {
+        Expect(!Hiding.bHidden && Hiding.Transition < 0 && !Player->IsMoveInputIgnored() &&
+               !Player->IsLookInputIgnored() && Pawn->GetActorEnableCollision(), TEXT("forced locker exit"));
+        bPeaceful = bLethal = true;
+    }
+    if (Step==5090)
+    {
+        Expect(!bExhausted && Fatigue==0,TEXT("grip exhaustion recovers"));
+        Action("StartArena");
+        RestoreVitals();
+    }
+    if (Step>=5094 && Step<5290)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector(0,Step<5210 ? 1 : -1,0),1.);
+    }
+    if (Step==5245)
+        Expect(!bExhausted && Pawn->GetVelocity().Size2D()>350,TEXT("still sprinting after 3.35 seconds"));
+    if (Step==5290)
+    {
+        Expect(bExhausted && NextBreath>Time,TEXT("extended sprint exhausts and plays breath"));
         FinishTest();
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("FactoryShots")) &&
+        (Step == 3437 || Step == 3441 || Step == 3493 || Step == 3517 || Step == 3527 || Step == 3645 || Step == 3648 ||
+         Step == 4256 || Step == 4259 || Step == 4262 || Step == 4265 || Step == 4268 || Step == 4271 ||
+         Step == 4264 || Step == 4266 || Step == 4273 || Step == 4275 || Step == 4280 ||
+         Step == 4545 || Step == 4560 || Step == 4567 ||
+         Step == 3939 || Step == 3941 || Step == 3943 || Step == 3946 || Step == 3950 ||
+         Step == 3696 || Step == 3703 || Step == 3708 || Step == 3714 || Step == 3720 || Step == 3725 ||
+         Step == 3731 || Step == 3736 || Step == 3743 || Step == 3748 || Step == 3755 || Step == 3792 || Step == 3801 ||
+         Step == 2885 || Step == 2935 || Step == 3020 || Step == 3090 || Step == 3140 || Step == 3250 || Step == 3295 ||
+         Step == 1485 || Step == 1501 || Step == 1521 || Step == 1555 || Step == 1630 ||
+         Step == 1658 || Step == 1690 || Step == 1865 || Step == 2040 || Step == 2320 || Step == 2550))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Sandbox%d"), Step), true, false);
 }
 #endif

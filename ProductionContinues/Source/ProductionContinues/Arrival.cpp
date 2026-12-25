@@ -7,9 +7,9 @@ bool FArrival::Setup()
 {
     if (!Require({"Watch", "Cover",     "Power",   "Ring",       "Breaker",     "Door",        "DoorBlock",
                   "Gate",  "GateBlock", "Linen",   "LinenBlock", "Crates",      "CratesBlock", "Camera",
-                  "Stone", "Guard",     "Release", "Ladder",     "LadderBlock", "Latch",       "BridgeFloor",
+                  "Guard",     "Release", "Ladder",     "LadderBlock", "Latch",       "BridgeFloor",
                   "DeckA", "DeckB",     "Ram",     "Flakes"}) ||
-        !RequireSeries(TEXT("Arc"), 32) || !RequireSeries(TEXT("Tread"), 30) || !RequireSeries(TEXT("Blank"), 4) ||
+        !RequireSeries(TEXT("Tread"), 30) || !RequireSeries(TEXT("Blank"), 4) ||
         !RequireSeries(TEXT("Drawn"), 4) || !RequireSeries(TEXT("Drops"), 4) || !RequireSeries(TEXT("Spatter"), 5))
         return false;
     Rows = {
@@ -24,7 +24,7 @@ bool FArrival::Setup()
         {TEXT("Personal"), EKeys::F2, TEXT("Rollwagen wegräumen / zurück"), "carts"},
 
         {TEXT("Fassadenweg"), EKeys::F3, TEXT("Zur gesperrten Prüfung"), "inspection"},
-        {TEXT("Fassadenweg"), EKeys::F4, TEXT("Steinwurf vorbereiten"), "throw"},
+        {TEXT("Fassadenweg"), EKeys::F4, TEXT("Wurf vorbereiten"), "throw"},
         {TEXT("Fassadenweg"), EKeys::F5, TEXT("Leiter herunterlassen"), "lower"},
         {TEXT("Fassadenweg"), EKeys::F6, TEXT("Zum Wartungssteg"), "bridge"},
         {TEXT("Pressenhalle"), EKeys::P, TEXT("Steg kippen"), "collapse"},
@@ -34,13 +34,12 @@ bool FArrival::Setup()
     };
     LoadSounds(TEXT("Arrival"), {"Drizzle", "Slide", "Call", "Relay", "Shift0", "Shift1"});
     LoadSounds(TEXT("Arrival/Works"), {"Plant", "Wheels"});
-    LoadSounds(TEXT("Kits/ServiceAccess"), {"Cast", "Impact", "Rattle", "Rung", "Crack", "Landing"});
+    LoadSounds(TEXT("Kits/ServiceAccess"), {"Rattle", "Rung", "Crack", "Landing"});
     LoadSounds(TEXT("Kits/Stamping"),
                {"Shear", "Skid", "Pipe", "Hydraulics", "Stamp", "Chain", "Tumble", "Release"});
     Rain = UGameplayStatics::SpawnSound2D(World, Sounds["Drizzle"], .59f);
     Plant = UGameplayStatics::SpawnSound2D(World, Sounds["Plant"], .24f);
-    StoneSpawn = Part("Stone")->GetActorLocation();
-    StoneScale = Part("Stone")->GetActorScale3D();
+    Field.OnImpact = [this](FVector Point, AActor *) { return Strike(Point); };
     Reset();
     Player->SetControlRotation({11, -5, 0});
     return true;
@@ -319,7 +318,7 @@ void FArrival::Play(double Dt)
     Hide("Aim", bOpen || bLocked);
     if (bOpen || bLocked)
         Caption.Reset();
-    else if (Caption.IsEmpty() && Interact(Hit(EKeys::E)))
+    else if (Caption.IsEmpty() && !Field.Busy() && Interact(Hit(EKeys::E)))
         Caption = TEXT("E");
-    Prompt(Caption, bOpen ? -1 : Window);
+    Prompt(Caption, bOpen ? -1 : Rescue.Remaining);
 }

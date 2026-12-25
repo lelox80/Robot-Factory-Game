@@ -59,6 +59,7 @@ void FArrival::Machine(double T)
 void FArrival::StartFall(FVector Start, FRotator Rotation, bool Belt)
 {
     Lock();
+    Field.Reset();
     Announcement = -1;
     Place(Pawn->GetActorLocation(), Rotation.Yaw);
     Origin = Start;
@@ -73,8 +74,9 @@ void FArrival::StartFall(FVector Start, FRotator Rotation, bool Belt)
 void FArrival::Retry()
 {
     Clock = Touchdown;
+    Health = 12;
     bFailed = false;
-    Evade = Window = -1;
+    Evade = Rescue.Remaining = -1;
     Ramp(40);
     Machine(Clock);
     Ride();
@@ -167,6 +169,7 @@ void FArrival::UpdateLine(double Dt)
     }
     if (Previous < Touchdown)
     {
+        Health = 12;
         Sound("Landing", .62f);
         Player->PlayerCameraManager->StartCameraFade(.83f, 0, .43f, FLinearColor::Black, false, false);
     }
@@ -185,15 +188,11 @@ void FArrival::UpdateLine(double Dt)
             Retry();
         return;
     }
-    // Accept the key while the previous rendered frame still showed the prompt.
-    if (Window >= 0 && Hit(EKeys::SpaceBar))
+    if (Evade < 0 && Rescue.Update(Clock, WindowStart, WindowEnd, Hit(EKeys::SpaceBar)))
     {
         Evade = Clock;
         Sound("Tumble", .72f);
     }
-    Window = Evade < 0 && Clock >= WindowStart && Clock < WindowEnd
-                 ? (WindowEnd - Clock) / (WindowEnd - WindowStart)
-                 : -1;
     if (Evade >= 0)
         RollOff();
     else if (Clock >= SecondStop + .42)

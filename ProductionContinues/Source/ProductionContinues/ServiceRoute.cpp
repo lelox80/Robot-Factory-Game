@@ -29,9 +29,10 @@ void FArrival::ResetRoute()
 {
     Unlock();
     Player->PlayerCameraManager->StopCameraFade();
-    ResetStone();
+    Field.Reset(true);
+    RestoreVitals();
     bReleased = bDown = bActive = bEscaped = bFailed = false;
-    Drop = Window = Evade = -1;
+    Drop = Rescue.Remaining = Evade = -1;
     Clock = 0;
     Ramp(0);
     Part("BridgeFloor")->SetActorEnableCollision(true);
@@ -107,9 +108,7 @@ FString FArrival::Route(double Dt, FVector Pos)
         if (Pos.X > 3070 && FMath::Abs(Pos.Y) < 156 && Pos.Z < 225)
             Release();
     }
-    else if (!bDown)
-        return ThrowStone(Dt);
-    else if (Pos.X > 1550 && Pos.X < 1805 && FMath::Abs(Pos.Y + 1200) < 105 && Pos.Z < 185 && Forward.X > .38)
+    else if (bDown && Pos.X > 1550 && Pos.X < 1805 && FMath::Abs(Pos.Y + 1200) < 105 && Pos.Z < 185 && Forward.X > .38 && !Field.Busy())
     {
         if (Hit(EKeys::E))
         {
@@ -121,7 +120,9 @@ FString FArrival::Route(double Dt, FVector Pos)
         }
         return TEXT("E");
     }
-    return {};
+    if (bLocked)
+        return {};
+    return Field.Update(Dt);
 }
 void FArrival::DebugRoute(FName Command)
 {
@@ -148,7 +149,6 @@ void FArrival::DebugRoute(FName Command)
         Player->SetControlRotation({-39, -85, 0});
         return;
     }
-    Hide("Stone", true);
     if (Command == "lower")
     {
         Place({1620, -1200, 101}, 0);
@@ -160,112 +160,4 @@ void FArrival::DebugRoute(FName Command)
     Place({2320, -1940, 844}, 0);
     if (Command != "bridge")
         StartFall({3160, -1940, 911}, FRotator::ZeroRotator, Command == "belt");
-}
-void FArrival::Preview(const TArray<FVector> &Points)
-{
-    int Count = FMath::Clamp(Points.Num() - 1, 0, 32);
-    for (int i = 0; i < Count; ++i)
-    {
-        FName Name = Indexed(TEXT("Arc"), i);
-        int Index = FMath::RoundHalfToEven(double(i + 1) * (Points.Num() - 1) / Count);
-        Move(Name, Points[Index]);
-        Part(Name)->SetActorScale3D(FVector(i == Count - 1 ? .064 : .024));
-        Hide(Name, false);
-    }
-    for (int i = Count; i < Visible; ++i)
-        Hide(Indexed(TEXT("Arc"), i), true);
-    Visible = Count;
-}
-void FArrival::ResetStone()
-{
-    Flight.Reset();
-    Preview(Flight);
-    bHeld = false;
-    Recover = -1;
-    Hide("Stone", false);
-    Part("Stone")->SetActorScale3D(StoneScale);
-    Part("Stone")->SetActorLocationAndRotation(StoneSpawn, FRotator::ZeroRotator);
-}
-FString FArrival::ThrowStone(double Dt)
-{
-    auto *Stone = Part("Stone");
-    constexpr double Step = 1. / 35;
-    if (!Flight.IsEmpty())
-    {
-        Progress = FMath::Min(Progress + Dt / Step, double(Flight.Num() - 1));
-        int Index = FMath::Min(int(Progress), Flight.Num() - 2);
-        FVector Point = FMath::Lerp(Flight[Index], Flight[Index + 1], Progress - Index);
-        double Spin = Progress * 17;
-        Stone->SetActorLocationAndRotation(Point, FRotator(Spin, Spin * .43, 0));
-        if (Progress >= Flight.Num() - 1)
-        {
-            Flight.Reset();
-            Sound("Impact");
-            if (Strike(Point))
-                Hide("Stone", true);
-            else
-                Recover = Time + .75;
-        }
-        return {};
-    }
-    if (Recover >= 0)
-    {
-        if (Time >= Recover)
-            ResetStone();
-        return {};
-    }
-    if (!bHeld)
-    {
-        FVector Offset = StoneSpawn - Eye;
-        if (Offset.Size() > 221 || (Offset | Forward) < .953 * Offset.Size())
-            return {};
-        if (Hit(EKeys::E))
-        {
-            bHeld = true;
-            Sound("Impact", .22f);
-            Stone->SetActorScale3D(StoneScale * .56);
-        }
-        return TEXT("E");
-    }
-    bool Aiming = Held.Contains(EKeys::RightMouseButton);
-    FVector Hand = Eye + View.RotateVector(Aiming ? FVector(43, 10, -12) : FVector(43, 19, -14));
-    Stone->SetActorLocationAndRotation(Hand, View);
-    if (!Aiming)
-    {
-        Preview({});
-        return TEXT("RMT");
-    }
-
-    // The flight uses the exact sweep samples displayed while aiming.
-    FCollisionQueryParams Params(NAME_None, false, Pawn);
-    Params.AddIgnoredActor(Stone);
-    TArray<FVector> Path;
-    Path.Reserve(96);
-    for (int i = 0; i < 96; ++i)
-    {
-        double T = Step * i;
-        FVector Point = Hand + Forward * (1100 * T) - FVector(0, 0, 490 * T * T);
-        FHitResult Contact;
-        if (World->SweepSingleByChannel(Contact, i ? Path.Last() : Eye, Point, FQuat::Identity, ECC_Visibility,
-                                        FCollisionShape::MakeSphere(6), Params))
-        {
-            if (i == 0)
-                Path.Add(Eye);
-            Path.Add(Contact.Location);
-            break;
-        }
-        Path.Add(Point);
-    }
-    if (Hit(EKeys::LeftMouseButton))
-    {
-        Flight = MoveTemp(Path);
-        Progress = 0;
-        bHeld = false;
-        Stone->SetActorScale3D(StoneScale * .82);
-        Sound("Cast");
-        Preview({});
-        return {};
-    }
-    Preview(Path);
-    return TEXT("LMT");
 }

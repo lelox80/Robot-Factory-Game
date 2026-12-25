@@ -1,206 +1,231 @@
 #include "Robot.h"
+#include "Stations.h"
+#include "NavigationSystem.h"
+#include "NavigationPath.h"
+#include "Engine/World.h"
 
 using namespace Factory;
-const TArray<FBox2D> FRobot::Cover = {
-    {{-700, -385}, {-604, 385}}, {{-395, 300}, {-117, 400}},   {{-413, -400}, {-187, -351}},
-    {{-15, -400}, {91, -351}},   {{-186, -400}, {-168, -254}}, {{91, -10}, {157, 150}},
-    {{132, -127}, {154, -65}},   {{-700, 400}, {-600, 420}},   {{-400, 400}, {500, 420}},
-    {{-620, 400}, {-600, 1200}}, {{-400, 400}, {-380, 1200}},  {{-800, 1180}, {-600, 1200}},
-    {{-400, 1180}, {100, 1200}}, {{-820, 1200}, {-800, 2000}}, {{100, 1200}, {120, 2000}},
-    {{-800, 2000}, {100, 2020}}, {{-340, 1480}, {-100, 1720}}};
-// Values beyond 1 mean that the whole segment is clear.
-double FRobot::FirstBlock(FVector2D Start, FVector2D End, const TArray<FBox2D> &Boxes)
+
+double FRobot::SightFraction(FVector End) const
 {
-    double Nearest = 2;
-    for (const auto &Box : Boxes)
-    {
-        double Low = 0, High = 1;
-        for (int Axis = 0; Axis < 2; ++Axis)
-        {
-            double Delta = End[Axis] - Start[Axis];
-            if (FMath::Abs(Delta) < 1e-6)
-            {
-                if (Start[Axis] < Box.Min[Axis] || Start[Axis] > Box.Max[Axis])
-                    Low = 2;
-            }
-            else
-            {
-                double A = (Box.Min[Axis] - Start[Axis]) / Delta, B = (Box.Max[Axis] - Start[Axis]) / Delta;
-                Low = FMath::Max(Low, FMath::Min(A, B));
-                High = FMath::Min(High, FMath::Max(A, B));
-            }
-            if (Low > High)
-                break;
-        }
-        if (Low <= High)
-            Nearest = FMath::Min(Nearest, Low);
-    }
-    return Nearest;
+    FHitResult Hit;
+    FCollisionQueryParams Params(NAME_None, false, Game->Pawn);
+    Game->World->LineTraceSingleByChannel(Hit, FVector(Position, Floor + 162), End, ECC_Visibility, Params);
+    return Hit.bBlockingHit ? Hit.Time : 1.;
 }
+
 namespace
 {
-const TArray<FVector2D> Patrol = {{-110, -170}, {-335, -160}, {-495, -70}, {-495, 180}, {-500, 520},
-                                  {-500, 1290}, {-630, 1820}, {-8, 1850},  {-8, 1320},  {-500, 1290},
-                                  {-500, 520},  {-495, 180},  {-265, 210}, {-73, 136},  {-205, 15}};
-struct FWorkshopGraph
+UNavigationPath *RouteTo(UWorld *World, FVector Start, FVector End)
 {
-    TArray<FBox2D> Blocks;
-    TArray<FVector2D> Nodes = {{28, -67},   {28, 207},    {-227, -213}, {-127, -213}, {-434, 260},
-                               {-77, 260},  {-455, -305}, {-554, 1250}, {-444, 1250}, {-444, 244},
-                               {-554, 244}, {-390, 1430}, {-50, 1430},  {-390, 1770}, {-50, 1770}};
-    TArray<TArray<int>> Edges;
-    bool Clear(FVector2D A, FVector2D B) const
+    auto *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+    FNavLocation A, B;
+    const FVector Extent(95,95,160);
+    if (!Nav || !Nav->ProjectPointToNavigation(Start, A, Extent) || !Nav->ProjectPointToNavigation(End, B, Extent))
+        return nullptr;
+    return UNavigationSystemV1::FindPathToLocationSynchronously(World, A.Location, B.Location);
+}
+}
+bool FRobot::CanNavigate(FVector From, FVector To) const
+{
+    auto *Result = RouteTo(Game->World, From, To);
+    return Result && Result->IsValid() && !Result->IsPartial();
+}
+
+FVector FRobot::Waypoint(FVector Destination, double Dt)
+{
+    // Do not request a new path every frame when following a moving player.
+    FVector Start(Position, Floor);
+    Repath -= Dt;
+    if (Repath <= 0 || FVector::DistSquared(Goal, Destination) > 90*90)
     {
-        return FRobot::FirstBlock(A, B, Blocks) > 1;
+        Repath = .38;
+        Goal = Destination;
+        Path.Reset();
+        if (auto *Result = RouteTo(Game->World, Start, Goal); Result && Result->IsValid())
+            Path = Result->PathPoints;
     }
-    FWorkshopGraph()
-    {
-        for (auto Box : FRobot::Cover)
-            Blocks.Add(Box.ExpandBy(36));
-        Blocks.Emplace(FVector2D(32, -63), FVector2D(180, 203));
-        Blocks.Emplace(FVector2D(105, -400), FVector2D(500, 400));
-        for (auto Point : Patrol)
-            Nodes.AddUnique(Point);
-        Edges.SetNum(Nodes.Num());
-        for (int i = 0; i < Nodes.Num(); ++i)
-            for (int j = 0; j < i; ++j)
-                if (Clear(Nodes[i], Nodes[j]))
-                {
-                    Edges[i].Add(j);
-                    Edges[j].Add(i);
-                }
-    }
-    // Dijkstra on the small static visibility graph. Retain the first corner of each path.
-    FVector2D Waypoint(FVector2D Start, FVector2D Goal) const
-    {
-        struct FPath
-        {
-            double Cost = MAX_dbl;
-            int First = -1;
-            bool Done = false;
-        };
-        TArray<FPath, TInlineAllocator<32>> Paths;
-        Paths.SetNum(Nodes.Num());
-        for (int i = 0; i < Nodes.Num(); ++i)
-        {
-            double Distance = (Nodes[i] - Start).Size();
-            if (Distance > 1 && Clear(Start, Nodes[i]))
-                Paths[i] = {Distance, i, false};
-        }
-        double Best = MAX_dbl;
-        FVector2D Result = Goal;
-        while (true)
-        {
-            int Index = -1;
-            double Cost = Best;
-            for (int i = 0; i < Nodes.Num(); ++i)
-                if (!Paths[i].Done && Paths[i].Cost < Cost)
-                {
-                    Index = i;
-                    Cost = Paths[i].Cost;
-                }
-            if (Index < 0)
-                return Result;
-            Paths[Index].Done = true;
-            double Total = Cost + (Nodes[Index] - Goal).Size();
-            if (Total < Best && Clear(Nodes[Index], Goal))
-            {
-                Best = Total;
-                Result = Nodes[Paths[Index].First];
-            }
-            for (int Next : Edges[Index])
-            {
-                double NewCost = Cost + (Nodes[Index] - Nodes[Next]).Size();
-                if (NewCost < Paths[Next].Cost)
-                    Paths[Next] = {NewCost, Paths[Index].First, false};
-            }
-        }
-    }
-};
-} // namespace
+    while (Path.Num() && FVector::Dist2D(Path[0], Start) < 6)
+        Path.RemoveAt(0);
+    return Path.IsEmpty() ? Start : Path[0];
+}
+
+void FRobot::CancelSearch()
+{
+    Hiding->Inspect(INDEX_NONE, 0);
+    SearchLocker = INDEX_NONE;
+    bInvestigating = bWitnessed = false;
+    Pause = SearchTime = Repath = 0;
+    Last.Reset();
+}
+
+void FRobot::HearImpact(FVector Point)
+{
+    if (Frame < 216 || Game->bPeaceful || bVisible || bWitnessed || Hiding->Checking >= 0)
+        return;
+    const FVector Start(Position, Floor);
+    if (FVector::Dist(Start + FVector(0,0,162), Point) > (Vigilance > 0 ? 2400 : 1800))
+        return;
+    auto *Route = RouteTo(Game->World, Start, Point);
+    if (!Route || !Route->IsValid() || Route->PathPoints.IsEmpty() ||
+        FVector::Dist(Route->PathPoints.Last(), Point) > 210) return;
+    CancelSearch();
+    const FVector End = Route->PathPoints.Last();
+    Last = FVector2D(End);
+    LastFloor = End.Z;
+    RouteIndex = -1;
+    bInvestigating = true;
+    SearchTime = 28;
+    Vigilance = 35;
+}
+
+void FRobot::ApproachLocker(int Index)
+{
+    SearchLocker = Index;
+    const FVector Stand = Hiding->Lockers[Index].Center.TransformPosition({172,0,0});
+    Last = FVector2D(Stand);
+    LastFloor = Stand.Z;
+    RouteIndex = -1;
+    SearchTime = 35;
+    Pause = Repath = 0;
+}
+
+void FRobot::WitnessEntry(int Index)
+{
+    if (!bVisible || Game->bPeaceful) return;
+    CancelSearch();
+    ApproachLocker(Index);
+    bWitnessed = true;
+    Vigilance = 35;
+}
+
 void FRobot::Advance(double Dt, bool Concealed)
 {
-    static const FWorkshopGraph Graph;
-    FVector2D Target(Game->Eye.X, Game->Eye.Y);
+    FVector2D Target(Game->Eye);
     auto Error = [&](FVector2D Point) {
         return Wrap(atan2(Point.Y - Position.Y, Point.X - Position.X) - Heading + UE_DOUBLE_PI, 2 * UE_DOUBLE_PI) -
                UE_DOUBLE_PI;
     };
     double Distance = (Position - Target).Size();
-    bVisible = !Concealed && FMath::Abs(Error(Target)) < HalfFOV && FirstBlock(Position, Target, Cover) > 1;
-    bHeard = !Concealed && Game->NoiseRadius > 0 && Distance <= Game->NoiseRadius;
-    bCaught = bVisible && Distance <= 106;
-    if (bVisible || bHeard)
+    const bool Alert = !Concealed && !Game->bPeaceful;
+    if (Game->bPeaceful && (Last || Vigilance > 0))
     {
+        CancelSearch();
+        Vigilance = 0;
+    }
+    Vigilance = FMath::Max(0., Vigilance - Dt);
+    bVisible = Alert && FMath::Abs(Error(Target)) < HalfFOV + (Vigilance > 0 ? .18 : 0.) && SightFraction(Game->Eye) >= 1.;
+    const double Height = Game->Pawn->GetActorLocation().Z - Floor;
+    bHeard = Alert && Game->NoiseRadius > 0 && FMath::Sqrt(Distance * Distance + Height * Height) <= Game->NoiseRadius * (Vigilance > 0 ? 1.45 : 1.);
+    bCaught = bVisible && Distance <= 106 && FMath::Abs(Height) < 185;
+    if (bVisible || (bHeard && !bWitnessed && Hiding->Checking < 0))
+    {
+        if (bInvestigating || SearchLocker >= 0) CancelSearch();
         RouteIndex = -1;
         Last = Target;
+        LastFloor = Game->Pawn->GetActorLocation().Z - Game->Pawn->GetSimpleCollisionHalfHeight();
         Memory = bHeard && !bVisible ? 10 : 1.3;
     }
-    else if (Concealed || (Memory -= Dt) <= 0)
+    else if (bInvestigating || SearchLocker >= 0)
+    {
+        if ((SearchTime -= Dt) <= 0) CancelSearch();
+    }
+    else if (!Alert || (Memory -= Dt) <= 0)
         Last.Reset();
 
-    bool Changed = bWalking != (!Last.IsSet());
-    bWalking = !Last.IsSet();
+    const bool WalkNow = !Last || bInvestigating || (SearchLocker >= 0 && !bWitnessed);
+    bool Changed = bWalking != WalkNow;
+    bWalking = WalkNow;
     if (Changed)
+    {
         Phase = 0;
+        Repath = 0;
+    }
     const auto &Motion = bWalking ? Walk : Run;
     int Count = Motion.Cycles[0].Num();
     double Moved = 0, OldHeading = Heading;
-    auto Approach = [&](FVector2D Point, double Travel, double Rate, double Threshold) {
-        double Angle = Error(Point);
-        Heading += FMath::Clamp(Angle, -Rate * Dt, Rate * Dt);
-        if (FMath::Abs(Angle) >= Threshold || Travel <= 0)
-            return;
-        FVector2D End = Position + (Point - Position).GetSafeNormal() * Travel;
-        if (Graph.Clear(Position, End))
-        {
-            Position = End;
-            Moved = Travel;
-        }
-        else
-            RouteIndex = -1;
-    };
-    if (Last)
+    if (!Last && RouteIndex < 0 && Patrol.Num())
     {
-        FVector2D Dest = Last.GetValue();
-        double Gap = (Position - Dest).Size();
-        double Margin = bVisible ? 100 : 8;
-        double Remaining = Gap - Margin;
-        if (Remaining > 0 && !Graph.Clear(Position, Dest))
+        double Best = MAX_dbl;
+        for (int i = 0; i < Patrol.Num(); ++i)
         {
-            Dest = Graph.Waypoint(Position, Dest);
-            Margin = 0;
+            double Gap = FVector::DistSquared(FVector(Position,Floor), Patrol[i]);
+            if (Gap < Best) { Best = Gap; RouteIndex = i; }
         }
-        Approach(Dest, FMath::Min3(Dt * 24 * Motion.Stride / Count, (Position - Dest).Size() - Margin, Remaining),
-                 5, .75);
-        if (!bVisible && Gap <= 8)
-            Last.Reset();
     }
-    else
+    if (Last || RouteIndex >= 0)
     {
-        if (RouteIndex < 0)
+        const FVector Destination = Last ? FVector(Last.GetValue(), LastFloor) : Patrol[RouteIndex];
+        double Gap = FVector::Dist(FVector(Position, Floor), Destination);
+        if (!Last && Gap < 24)
         {
-            double Best = MAX_dbl;
-            for (int i = 0; i < Patrol.Num(); ++i)
+            RouteIndex = (RouteIndex + 1) % Patrol.Num();
+            Repath = 0;
+        }
+        else if (SearchLocker >= 0 && Gap < 48)
+        {
+            const auto &Slot = Hiding->Lockers[SearchLocker];
+            const double Turn = Error(FVector2D(Slot.Center.GetLocation()));
+            Heading += FMath::Clamp(Turn, -3 * Dt, 3 * Dt);
+            if (FMath::Abs(Turn) < .14 && Hiding->Transition < 0)
             {
-                double Gap = (Position - Patrol[i]).Size();
-                if (Gap < Best && Graph.Clear(Position, Patrol[i]))
+                const double Previous = Pause;
+                Pause += Dt;
+                if (Previous < .64 && Pause >= .64)
+                    UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds["Latch"],
+                        Slot.Center.GetLocation() + FVector(0,0,120), .85f, .73f);
+                Hiding->Inspect(SearchLocker, Smooth(Pause, .64, .98) - Smooth(Pause, 2., 2.65));
+                if (Pause >= .98 && Hiding->bHidden && Hiding->Locker == SearchLocker)
                 {
-                    Best = Gap;
-                    RouteIndex = i;
+                    Hiding->PullOut(FVector(Position, Floor + 162));
+                    CancelSearch();
                 }
+                else if (Pause >= 2.65) CancelSearch();
             }
         }
-        if (RouteIndex < 0)
-            Heading += Dt * .68;
+        else if (bInvestigating && Gap < 62)
+        {
+            Pause += Dt;
+            Heading += 1.35 * cos(Pause * 2.1) * Dt;
+            if (Pause >= 2.2)
+            {
+                int Candidate = INDEX_NONE;
+                double Best = 480;
+                for (int i = 0; i < Hiding->Lockers.Num(); ++i)
+                {
+                    const auto &Center = Hiding->Lockers[i].Center;
+                    const FVector Stand = Center.TransformPosition({172,0,0});
+                    const double Range = FVector::Dist(Center.GetLocation(), Destination);
+                    if (Range < Best && CanNavigate(FVector(Position, Floor), Stand))
+                    {
+                        Best = Range;
+                        Candidate = i;
+                    }
+                }
+                CancelSearch();
+                if (Candidate >= 0 && FMath::FRand() < .6f) ApproachLocker(Candidate);
+            }
+        }
+        else if (Last && !bVisible && Gap < 16)
+            Last.Reset();
         else
         {
-            FVector2D Dest = Patrol[RouteIndex];
-            double Gap = (Position - Dest).Size();
-            if (Gap < 5)
-                RouteIndex = (RouteIndex + 1) % Patrol.Num();
-            else
-                Approach(Dest, FMath::Min(74 * Dt, Gap), 1.6, .32);
+            FVector Next = Waypoint(Destination, Dt);
+            FVector2D Delta = FVector2D(Next) - Position;
+            double Angle = Error(Delta.Size() < 1 ? FVector2D(Destination) : FVector2D(Next));
+            double Rate = bWalking ? 1.6 : 5.;
+            Heading += FMath::Clamp(Angle, -Rate * Dt, Rate * Dt);
+            if (FMath::Abs(Angle) < (bWalking ? .32 : .75) && Delta.Size() > .1)
+            {
+                double Speed = bWalking ? 74 : 24 * Motion.Stride / Count;
+                Moved = FMath::Min3(Speed * Dt, Delta.Size(), FMath::Max(0., Gap - (bVisible ? 100. : 0.)));
+                Position += Delta.GetSafeNormal() * Moved;
+                FHitResult Ground;
+                FVector At(Position,Floor);
+                if (Game->World->LineTraceSingleByChannel(Ground, At + FVector(0,0,45), At - FVector(0,0,70),
+                    ECC_Visibility, FCollisionQueryParams(NAME_None,false,Game->Pawn)))
+                    Floor = Ground.ImpactPoint.Z;
+            }
         }
     }
     int Before = int(Phase), OldLevel = FMath::RoundHalfToEven(Blend * 5);
@@ -211,7 +236,7 @@ void FRobot::Advance(double Dt, bool Concealed)
         if (i % Count != (bWalking ? 7 : 5) && i % Count != (bWalking ? 21 : 15))
             continue;
         FName Name = Indexed(bWalking ? TEXT("Metall_Gehen_") : TEXT("Metall_Rennen_"), StepIndex++ % 4 + 1);
-        UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], FVector(Position, 12),
+        UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], FVector(Position, Floor + 12),
                                               bWalking ? .45f : .72f);
     }
     int Level = FMath::RoundHalfToEven(Blend * 5);
@@ -219,5 +244,5 @@ void FRobot::Advance(double Dt, bool Concealed)
         return;
     int Index = Level ? int(Phase) % Count : 0;
     Pose(Motion.Cycles[Level][Index],
-         FTransform(FQuat(FVector::UpVector, Heading - UE_DOUBLE_PI / 2), FVector(Position, 1)));
+         FTransform(FQuat(FVector::UpVector, Heading - UE_DOUBLE_PI / 2), FVector(Position, Floor + 1)));
 }

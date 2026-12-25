@@ -24,9 +24,11 @@ To package a standalone Windows Development build, run the following command aft
 
 At gate 03, aim at the intercom and press E. Follow its yellow cable to the electrical box, press E to open it, then E to reset the breaker. Call again and walk through. At the pedestrian crossing, aim at each loaded trolley in turn and press E to push it aside. Once both stop, use E at the staff door. Approach the locked quality control door beyond the break room to release the guard on the outside ladder.
 
-Return to the courtyard tables, look at the loose stone in the broken concrete and press E. Hold the right mouse button to see the trajectory and click the left button to throw at the ladder. A missed throw replenishes the stone. Press E at the lowered ladder and take the stairs to the service walkway.
+Look at a loose stone, enamel cup, tin or flask and press E. Hold the right mouse button for a translucent trajectory and click the left button to throw. A missed throw returns the item to its original position. Once the guard has opened, hit the sliding ladder section, press E at the lowered ladder and take the stairs to the service walkway.
 
-After the fall, press Space once while LEERTASTE is visible to roll off the conveyor. The window lasts about two seconds. A miss restarts the ride on the belt. The prototype ends with free movement in the press hall.
+After the fall, press Space once while LEERTASTE is visible to roll off the conveyor. The window lasts about two seconds. A miss restarts the ride on the belt. The landing leaves 12 health. A red edge effect and heartbeat indicate injury. Use E on the green first-aid case on the tool cabinet to heal. Sprinting to exhaustion causes panting, desaturation and slight blur until recovery.
+
+The F1 group Körper provides H for critical injury, J for healing and K for exhaustion. The new props are in `AssetKits/Field.blend` and `Content/Kits/Field`. The character Blueprint owns the sprint meter. `Vitals.cpp` uses its recovery state for feedback and sprint gating.
 
 In the F1 test menu use 9 to go to the trolleys, F2 to clear or restore them, F3 to approach quality control, F4 to try throwing, F5 to lower the ladder, F6 to start on the bridge, P to trigger the collapse, B to start on the belt and 1 to reset the arrival.
 
@@ -41,7 +43,7 @@ The entrance is grouped under `Entrance` in the Outliner. Load the region around
 - Type A hears walking within 5 metres and sprinting within 15 metres, including behind it. Sneaking and crawling are quiet enough to evade hearing. The robot can still see you.
 - Aim at the terminal buttons and left-click to classify a head.
 - Look at a nearby locker and press E to hide. Press E again to exit.
-- Press F1 to toggle the debug menu.
+- Press F1 to open the debug menu. Click a section on the left and an action on the right. Scroll either list with the mouse wheel. Click Schließen or press F1 again to return to the game. Arrow keys, Enter and the shortcuts shown next to each action also work.
 
 ## Debug controls
 
@@ -61,7 +63,7 @@ Press F1 then 4 to leave the locker, face door 03 from spawn and restart the ent
 
 ## Pursuit
 
-After crossing the threshold, Type A runs toward visible players with the Mixamo Zombie Running cycle. A visible player within 1.06 m triggers a brief close-up with a mechanical sound, then the death screen. Press R to retry from the hatch encounter. F1 then 5 toggles both the scare and death for the session. With this disabled the chase still runs. The 100-degree field of view and cover rectangles are defined in Source/ProductionContinues/Pursuit.cpp for the Workshop layout. Update those rectangles when moving the cabinets, bench, conveyor or hatch.
+After crossing the threshold, Type A runs toward visible players. F1 → Roboter → Friedlich keeps patrols running and disables tracking and capture. The separate Jumpscare und Tod switch keeps pursuit active when death is disabled. A capture within 1.06 m leads to the death screen. Press R to retry.
 
 Press E at a locker. Entering clears the last known target. The robot cannot track the player during the transition or while hidden. While the player hides, Type A walks a patrol through the workshop, hallway and pump room at 0.74 m/s using Standard Walk. After exiting, the robot needs fresh line of sight. F2 and F1 then 4 reset the chase along with the hatch.
 
@@ -70,7 +72,23 @@ Press E at a locker. Entering clears the last known target. The robot cannot tra
 
 Look for the green light between the two locker banks or press F1 then 6 (ZUM FLUR) to face the passage. This shortcut preserves the encounter state. Use F1 then 4 to start the encounter, then F1 then 6 to stage a pursuit. For repeated tests use F1 then 5 to turn off death.
 
-The 8 m hallway leads to a 9 m by 8 m pump room. Circle the twin pumps to break sight, then double back through the same hallway. The pumps block both player movement and robot vision.
+The 8 m hallway leads to a 9 m by 8 m pump room. Circle the twin pumps to break sight. Walk through the green-lit opening beyond them to enter the 24 m by 24 m test hall in the same level.
+
+## Workshop sandbox
+
+The Worker movement trial is enabled in Workshop only. Press Space to jump while standing or sprinting. A jump costs 12% of the sprint meter. The quick time drill owns Space while active. Tap C to sneak, hold C to crawl and tap C again to request standing. L toggles the character flashlight. V switches to the observation camera. Hold left Alt and move the mouse to orbit the character. Switch back to first person before aiming at props.
+
+The default jump reaches 80 cm. With empty hands, face a ledge and tap Space within about a metre. Low crates use a two-hand step-up. Above 126 cm and up to 210 cm the worker catches the edge and hangs. Tap Space four more times in quick succession to pull up. Pausing lets you sink back into the hang. C releases the edge. F1 → Bewegung → Hochziehen changes the tap count between four, six and two.
+
+The Workshop sprint reserve is 25% larger. Hanging draws from the same reserve. A fresh jump leaves about 5.3 seconds to finish tapping. At zero stamina the hands slip and gravity takes over. The worker breathes heavily during recovery. Use F1 → Körper → Ausdauer leeren to hear the breathing without climbing.
+
+For a narrow waist-high rail, sprint straight at it and press Space during the last 1.6 m to swing the legs sideways over it. F1 → Testhalle offers the existing pallets (F6), a 210 cm stack (B), a sprint rail (G) and a 225 cm negative control (T).
+
+F1 → Bewegung offers the flashlight, jump height, observation camera, extra camera motion, slow motion, capsule display, movement speed and a preview of the two low stances. Cycle the preview at rest on open floor. Movement cancels it. Additional [Worker rig details](Tools/Gameplay.md) cover the model and pose driver.
+
+Open F1 → Testhalle and click a station. F3 takes you to the entrance. F4 leads to the throwing bench. Pick up a prop with E, hold the right mouse button and throw with the left. A hit changes the light above that target from red to green. F5 leads to ducts with 102 cm and 88 cm clearance. Hold C to crawl. F6 shows obstacles at 60, 105 and 155 cm for the jump, step-up and pull-up. F7 starts an injured player near a first-aid case. F8 replenishes the three kits and resets the loose items and targets. F9 starts a timed Space press using the same input window as the belt escape.
+
+Use the [mechanics guide](Tools/Gameplay.md) for shared systems, test coverage and the next architecture review.
 
 F1 then 7 cycles the lens between inverse (default), off and original. F1 then 0 toggles the accent spotlights and volumetric fog together. Both lighting modes use native resolution by default.
 
@@ -80,8 +98,8 @@ Run each level in its own Development process. The test drives inputs after samp
 
 ```powershell
 foreach ($map in 'THALOS', 'Workshop', 'Line03') {
-    $log = Join-Path (Split-Path $project) "Saved\Logs\Factory-$map.log"
-    & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project "/Game/$map" -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=70 -FactorySmokeTest "-abslog=$log"
+    $log = Join-Path (Split-Path $project) "Saved\Logs\Factory-$(Split-Path $map -Leaf).log"
+    & "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project "/Game/$map" -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=119 -FactorySmokeTest "-abslog=$log"
     if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -LiteralPath $log -SimpleMatch 'Factory test PASSED')) {
         throw "Gameplay check failed on $map. See $log"
     }

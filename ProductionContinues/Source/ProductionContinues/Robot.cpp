@@ -1,4 +1,6 @@
 #include "Robot.h"
+#include "Stations.h"
+#include "EngineUtils.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Engine/StaticMesh.h"
@@ -66,9 +68,28 @@ bool FRobot::LoadMotion(const FString &Name, FMotion *Motion)
         Steps.Add(int(Value->AsNumber()));
     return Hits.Num() == 4 && ReadFrames(Root->GetArrayField(TEXT("frames")), Frames) && Frames.Num() > 216;
 }
-bool FRobot::Setup(FFactoryGame &Owner)
+bool FRobot::Setup(FFactoryGame &Owner, FHideouts &Hideouts)
 {
+    Hiding = &Hideouts;
     Game = &Owner;
+    if (!Game->Require({"Bulkhead0"})) return false;
+    Hinge = Game->Part("Bulkhead0")->GetActorTransform();
+    StartPose = FTransform(Hinge.GetRotation(), Hinge.TransformPosition({68,-92,1}));
+    for (int i = 0; ; ++i)
+    {
+        auto *Marker = Owner.Bindings().FindRef(Indexed(TEXT("Patrol"), i));
+        if (!Marker) break;
+        Patrol.Add(Marker->GetActorLocation());
+    }
+    // Static plan for the debug radar only. Gameplay uses live world traces.
+    for (TActorIterator<AStaticMeshActor> It(Game->World); It; ++It)
+    {
+        auto *Mesh = It->GetStaticMeshComponent();
+        if (!Mesh->IsCollisionEnabled() || Mesh->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Block) continue;
+        FBox Box = Mesh->Bounds.GetBox();
+        if (Box.Max.Z > Hinge.GetLocation().Z + 80 && Box.Min.Z < Hinge.GetLocation().Z + 180)
+            Cover.Emplace(FVector2D(Box.Min), FVector2D(Box.Max));
+    }
     if (!LoadMotion(TEXT("actuator.json"), nullptr) || !LoadMotion(TEXT("patrol.json"), &Walk) ||
         !LoadMotion(TEXT("zombie_run.json"), &Run))
     {
@@ -92,17 +113,23 @@ bool FRobot::Setup(FFactoryGame &Owner)
 }
 void FRobot::Reset()
 {
+    CancelSearch();
+    Vigilance = 0;
     bRunning = bVisible = bHeard = bCaught = bWalking = false;
     Phase = Blend = Memory = Clock = 0;
     StepIndex = Stage = 0;
     Frame = RouteIndex = -1;
     Last.Reset();
-    Position = {-110, -297.76};
-    Heading = UE_DOUBLE_PI / 2;
+    FVector Entry = Hinge.TransformPosition({68, 94.24, 0});
+    Position = FVector2D(Entry);
+    Floor = Entry.Z;
+    Heading = FMath::DegreesToRadians(Hinge.Rotator().Yaw + 90);
+    Path.Reset();
+    Repath = 0;
     auto *Door = Game->Part("Bulkhead0");
     Door->GetStaticMeshComponent()->SetStaticMesh(Stages[0]);
-    Door->SetActorLocationAndRotation({-178, -392, 0}, FRotator::ZeroRotator);
-    Pose(Frames[0], FTransform(FVector(-110, -484, 1)));
+    Door->SetActorTransform(Hinge);
+    Pose(Frames[0], StartPose);
 }
 void FRobot::Pose(const FPose &Transforms, const FTransform &Root)
 {
@@ -115,7 +142,7 @@ void FRobot::Pose(const FPose &Transforms, const FTransform &Root)
 }
 void FRobot::Sound(FName Name, double Volume, double Pitch)
 {
-    UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], {-110, -380, 150}, Volume, Pitch);
+    UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], Hinge.TransformPosition({68,12,150}), Volume, Pitch);
 }
 void FRobot::Update(double Dt, bool Replay, bool Concealed)
 {
@@ -132,7 +159,7 @@ void FRobot::Update(double Dt, bool Replay, bool Concealed)
     }
     if (!bRunning)
     {
-        FVector Delta = FVector(-110, -392, 145) - Game->Eye;
+        FVector Delta = Hinge.TransformPosition({68,0,145}) - Game->Eye;
         if (Old < 5 && Age >= 5)
             Sound("Hammer_4", .48f, .85f);
         if (Age < 2 || Delta.Size() < 145 || (Game->Forward | Delta.GetSafeNormal()) < .84)
@@ -148,7 +175,7 @@ void FRobot::Update(double Dt, bool Replay, bool Concealed)
     int Next = FMath::Min(int(Clock), 216);
     if (Next == Frame)
         return;
-    Pose(Frames[Next], FTransform(FVector(-110, -484, 1)));
+    Pose(Frames[Next], StartPose);
     auto Crossed = [&](int At) { return Frame < At && Next >= At; };
     auto *Door = Game->Part("Bulkhead0");
     for (int i = 0; i < Hits.Num(); ++i)
@@ -169,7 +196,7 @@ void FRobot::Update(double Dt, bool Replay, bool Concealed)
     double Yaw = 89 * Smooth(Next, 111, 125);
     if (Next > 125)
         Yaw += 3 * sin((Next - 125) * .48) * exp(-(Next - 125) * .11);
-    Door->SetActorLocationAndRotation({-178, -392 + Kick, 0}, FRotator(0, Yaw, 0));
+    Door->SetActorLocationAndRotation(Hinge.TransformPosition({0,Kick,0}), Hinge.GetRotation() * FRotator(0,Yaw,0).Quaternion());
     if (bTest)
         for (int At : {12, 24, 93, 109, 136, 145, 160, 177, 192, 208})
             if (Crossed(At))
