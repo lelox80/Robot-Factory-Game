@@ -31,11 +31,11 @@ Starte **Factory Builder.cmd**. Beim ersten Start erscheint der Grundriss von **
 
 **Plans → Save named plan** legt eine lokale JSON-Datei unter `ProductionContinues/Saved/FactoryBuilder/Plans` ab. Beim Überschreiben bleibt eine vorherige Fassung als **Restore prior copy** erhalten. Die Arbeitsfassung liegt separat in `_Recovery.json`. Diese Dateien liegen außerhalb von Git. Wichtige Pläne zusätzlich sichern, auch vor der Bereinigung von Saved. Rückgängig-Schritte gelten für die laufende Sitzung.
 
-Das 3D-Ergebnis ist ein erzeugter Actor. Er wird beim nächsten Aufbau in der Arbeitskarte ersetzt. **File → Save Current Level As** speichert eine eigene Unreal-Karte. Zusätzliche Detailarbeit separat sichern. Der Editor liest manuelle Änderungen der 3D-Geometrie nicht zurück in den Grundriss. Zur Vorschau aus einer anderen Karte zunächst speichern und die unveränderte Vorlage FactoryBlockout öffnen.
+Die Linienansicht **3D** bearbeitet den Grundriss direkt. **Build 3D** erzeugt daraus einen Actor in der Unreal-Arbeitskarte und ersetzt ihn beim nächsten Aufbau. **File → Save Current Level As** speichert eine eigene Unreal-Karte. Zusätzliche Detailarbeit separat sichern. Der Editor liest manuelle Änderungen im Unreal-Viewport nicht zurück in den Grundriss. Zur Vorschau aus einer anderen Karte zunächst speichern und die unveränderte Vorlage FactoryBlockout öffnen.
 
 ## Automatischer Test
 
-Bei geschlossenem Editor den Editor wie im README bauen. Für eine eigene Testsitzung `UnrealEditor.exe` mit der Projektdatei und `/Game/FactoryBlockout -MillChecks -dx11 -nosplash -unattended -NoSound` starten. Dieser Modus legt Aufnahmen in Saved ab, testet einen temporären Plan, die Zeichenfläche, die Gebäudekollision und den Rundgang und beendet die Testsitzung. Exitcode und alle drei Logmeldungen prüfen. Erwartet werden `Mill canvas gestures PASSED`, `MillChecks PASSED` und `Factory Studio integration PASSED`.
+Bei geschlossenem Editor den Editor wie im README bauen. Für eine eigene Testsitzung `UnrealEditor.exe` mit der Projektdatei und `/Game/FactoryBlockout -MillChecks -dx11 -nosplash -unattended -NoSound` starten. Dieser Modus legt Aufnahmen in Saved ab, testet einen temporären Plan, die Zeichenfläche, die Gebäudekollision und den Rundgang und beendet die Testsitzung. Exitcode und alle vier Logmeldungen prüfen. Erwartet werden `Mill canvas gestures PASSED`, `Mill orbit gestures PASSED`, `MillChecks PASSED` und `Factory Studio integration PASSED`.
 
 ## Bisherige Palette 0.1
 
