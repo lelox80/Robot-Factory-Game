@@ -67,14 +67,15 @@ void FArrival::Visit(FName Anchor)
 
 #if !UE_BUILD_SHIPPING
 
+static const TCHAR *const YardPlates[] = { TEXT("T_Chalk"), TEXT("T_YardLime"), TEXT("T_YardUmber"), TEXT("T_YardSoot") };
+
 // Compare the outdoor colour plates on demand. Share one instance per Storm finish.
 // Interior materials, trim UVs, RMC and normals keep their authored values.
 bool FArrival::SetYardFinish(int32 Index)
 {
-    static const TCHAR *Plates[] = { TEXT(""), TEXT("Lime"), TEXT("Umber"), TEXT("Soot") };
-    if (Index < 0 || Index >= static_cast<int32>(UE_ARRAY_COUNT(Plates))) return false;
-    auto *Plate = Index ? Asset<UTexture2D>(FString(TEXT("/Game/Kits/Weathered/T_Yard")) + Plates[Index]) : nullptr;
-    if (Index && !Plate) return false;
+    if (Index < 0 || Index >= static_cast<int32>(UE_ARRAY_COUNT(YardPlates))) return false;
+    auto *Plate = Asset<UTexture2D>(FString(TEXT("/Game/Kits/Weathered/")) + YardPlates[Index]);
+    if (!Plate) return false;
 
     TMap<UMaterialInterface*,UMaterialInterface*> Choices;
     for (const TCHAR *Suffix : {TEXT("Paint"), TEXT("Yard"), TEXT("Paving"), TEXT("Water")})
@@ -82,7 +83,7 @@ bool FArrival::SetYardFinish(int32 Index)
         auto *Parent = Asset<UMaterialInterface>(FString(TEXT("/Game/Kits/Storm/MI_Storm_")) + Suffix);
         if (!Parent) return false;
         UMaterialInterface *Target = Parent;
-        if (Plate)
+        if (Index != DefaultYardFinish)
         {
             auto *Preview = UMaterialInstanceDynamic::Create(Parent, World);
             Preview->SetTextureParameterValue(TEXT("Yard albedo"), Plate);
@@ -145,8 +146,9 @@ void FArrival::FinishReviewStep()
             FinishTest();
             return;
         }
-        static const TCHAR *Names[] = {TEXT("Original"), TEXT("Q42"), TEXT("Q14")};
-        const FString Id = Names[Pass];
+        int32 Quality = Pass == 1 ? 97 : 92;
+        if (Pass) FParse::Value(FCommandLine::Get(), Pass == 1 ? TEXT("GateQualityA=") : TEXT("GateQualityB="), Quality);
+        const FString Id = Pass ? FString::Printf(TEXT("Q%d"), Quality) : TEXT("Original");
         auto *GateMesh = Part("Gate")->GetStaticMeshComponent();
         if (TickInPass == 0)
         {
@@ -181,7 +183,11 @@ void FArrival::FinishReviewStep()
         if (Frame == 0)
         {
             if (Slot != 0) Action("yardFinish");
-            Expect(YardFinish == Slot, TEXT("yard finish selected"));
+            Expect(YardFinish == (DefaultYardFinish+Slot)%4, TEXT("yard finish selected"));
+            const auto *Surface = Part("Gate")->GetStaticMeshComponent()->GetMaterial(0);
+            UTexture *Albedo = nullptr;
+            Expect(Surface && Surface->GetTextureParameterValue(FName(TEXT("Yard albedo")), Albedo) &&
+                   Albedo && Albedo->GetName() == YardPlates[YardFinish], TEXT("gate uses selected colour plate"));
             if (Slot > 0) Action("reset");
         }
         if (Frame == 77) Shot(TEXT("Gate"));
@@ -201,10 +207,12 @@ void FArrival::FinishReviewStep()
         Pressed.Add(EKeys::Home);
         Navigate();
         Pressed.Reset();
-        Expect(YardFinish == 0 && Rows[Selected].Action=="yardFinish", TEXT("Home restores original exterior"));
+        Expect(YardFinish == DefaultYardFinish && Rows[Selected].Action=="yardFinish", TEXT("Home restores Umber exterior"));
+        Expect(!Cast<UMaterialInstanceDynamic>(Part("Gate")->GetStaticMeshComponent()->GetMaterial(0)),
+               TEXT("gate restored to authored material"));
         Action("reset");
     }
-    if (Frame == 5 || Frame == 85)
+    if (Frame == 5 || Frame == 85 || Frame == 151 || Frame == 167)
     {
         bool Found = false;
         for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
@@ -212,8 +220,10 @@ void FArrival::FinishReviewStep()
             UStaticMesh *Mesh = It->GetStaticMeshComponent()->GetStaticMesh();
             if (!Mesh || Mesh->GetPathName() != TEXT("/Game/Arrival/Works/Car.Car")) continue;
             const auto Pose = It->GetActorTransform();
-            const auto Center = Pose.TransformPosition(FVector(0,0,85));
-            const auto At = Pose.TransformPosition(FVector(Frame == 5 ? -425 : 402, 320, 100));
+            const bool Detail = Frame >= 151;
+            const double Side = Frame == 167 ? -1. : 1.;
+            const auto Center = Pose.TransformPosition(Detail ? FVector(214,60*Side,66) : FVector(0,0,85));
+            const auto At = Pose.TransformPosition(Detail ? FVector(314,109*Side,100) : FVector(Frame == 5 ? -425 : 402, 320, 100));
             const auto Aim = (Center - (At + FVector(0,0,66))).Rotation();
             Place(At,Aim.Yaw);
             Player->SetControlRotation(Aim);
@@ -224,7 +234,9 @@ void FArrival::FinishReviewStep()
     }
     if (Frame == 72) Shot(TEXT("Rear"));
     if (Frame == 149) Shot(TEXT("Front"));
-    if (Frame == 170)
+    if (Frame == 165) Shot(TEXT("LampR"));
+    if (Frame == 180) Shot(TEXT("LampL"));
+    if (Frame == 181)
     {
         UE_LOG(LogTemp, Display, TEXT("Finish review finished"));
         FinishTest();

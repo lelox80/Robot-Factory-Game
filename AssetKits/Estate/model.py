@@ -325,7 +325,13 @@ def nose_panel(y0,y1,z0,z1,tile,d):
     rect(lambda y,z:nose(y,z,d),y0,y1,z0,z1,tile,X)
 
 
-nose_panel(-84,84,49,77,RED,-2.5)
+# The outer lenses sweep back farther than the nose. Stop the painted apron
+# at the actual lamp openings. Keep the original continuous paint coordinates.
+def apron(points):
+    face(points,RED,X,[((y+84)/168,(z-49)/28) for x,y,z in points])
+
+
+apron([nose(y,z,-2.5) for y,z in [(-37,49),(37,49),(37,77),(-37,77)]])
 nose_panel(-37,37,52,81,BLACK,.1)
 nose_panel(-36.5,36.5,53,80.6,SILVER,.45)
 nose_panel(-34,34,55.3,78.6,GAP,.76)
@@ -340,14 +346,22 @@ for s in (-1,1):
     # Lens wraps into the fender from a separate narrow amber corner light.
     def lamp(y,z,d):
         return (215.5-(z-57)*.14-.037*(y-38)+d,y*s,z)
-    for a,b,c,d,offset,tile in [(37,84,56,77,.05,BLACK),(38,78.2,57,76,.36,STEEL),
+    inner,outer = lamp(37,56,.05),lamp(85,56,.05)
+    apron([nose(37*s,49,-2.5),nose(84*s,49,-2.5),outer,inner])
+    face([nose(37*s,49,-2.5),inner,lamp(37,77,.05),nose(37*s,77,-2.5)],BLACK,s*Y)
+    for a,b,c,d,offset,tile in [(37,85,56,77,.05,BLACK),(38,78.2,57,76,.36,STEEL),
                                  (39,77,58.5,75.5,.65,HEAD),(78.3,85,58,75.7,.69,TURN)]:
         rect(lambda y,z:lamp(y,z,offset),a,b,c,d,tile,X)
     face([lamp(85,58,.69),lamp(85,75.7,.69),(209,88.6*s,75.7),(209,89*s,58)],TURN,s*Y)
     face([(209,89*s,58),(209,88.6*s,75.7),(201,88.5*s,75.7),(201,89*s,58)],TURN,s*Y)
-    face([lamp(38,77,0),lamp(85,77,0),(210,81*s,shoulder(210)),(210,38*s,81)],TOP,Z)
-    face([(210,81*s,shoulder(210)),(210,87.6*s,76),lamp(85,75.7,.69)],TOP,Z)
-    face([(210,88*s,49),nose(84*s,49,-2.5),lamp(85,58,.69),(210,88*s,58)],RED,s*Y)
+    # Keep the hood return above the lamp surround, with a continuous rubber
+    # lip around the top of the wraparound indicator.
+    corner=lamp(85,77,.05)
+    face([lamp(37,77,.05),corner,(210,81*s,shoulder(210)),(210,38*s,81)],TOP,Z)
+    face([(210,81*s,shoulder(210)),(210,87.6*s,76),corner],TOP,Z)
+    face([corner,(210,87.6*s,76),(209,88.6*s,75.7),lamp(85,75.7,.69)],BLACK,s*Y)
+    face([(210,88*s,49),nose(84*s,49,-2.5),outer,(210,88*s,56)],RED,s*Y)
+    face([(210,88*s,56),outer,lamp(85,58,.69),(210,88*s,58)],RED,s*Y)
     face([(210,87*s,48),(210,88*s,49),nose(84*s,49,-2.5),(212,84*s,48)],SKIRT,Z)
     face([(210,87*s,46),nose(84*s,46,-2.5),nose(84*s,49,-2.5),(210,88*s,49)],SKIRT,s*Y)
     face([nose(84*s,46,-2.5),nose(84*s,49,-2.5),nose(0,49,-2.5),nose(0,46,-2.5)],SKIRT,X)
