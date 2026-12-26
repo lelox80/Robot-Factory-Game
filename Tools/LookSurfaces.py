@@ -98,7 +98,7 @@ palette = (
 ).split()
 assert len(palette)==64
 
-def tile(i,variant=0):
+def tile(i,variant=0,finish=None):
     global rng
     rng = np.random.default_rng(53521+i+113*variant)
     p = np.broadcast_to(rgb(palette[i]),(n,n,3)).copy()
@@ -239,7 +239,10 @@ def tile(i,variant=0):
     normal = np.stack([dx,dy,np.ones_like(dx)],axis=-1)
     normal /= np.linalg.norm(normal,axis=-1,keepdims=True)
     pack = np.stack([clip(level), metallic, cue],axis=-1)
-    return image(p*(1+grit)[...,None]),image(pack*255),image((normal+1)*127.5)
+    paint = p*(1+grit)[...,None]
+    if finish:
+        paint = finish(paint, i, variant, trim=False)
+    return image(paint),image(pack*255),image((normal+1)*127.5)
 
 def drainage(width,stream):
     """Gravity-oriented wet grime below a flange, with compact runoff fans."""
@@ -259,7 +262,7 @@ def drainage(width,stream):
             a=np.maximum(a,clip(1-dx/radius)*weight**.6*stream.uniform(.56,1.16))
     return clip(a+np.exp(-row/6.4)*.68)
 
-def strip(i):
+def strip(i,finish=None):
     """Eight panel-widths of continuous trim for cladding, steel and chalk."""
     global rng
     rng=np.random.default_rng(1160+i)
@@ -292,20 +295,26 @@ def strip(i):
     normal=np.stack([dx,dy,np.ones_like(dx)],axis=-1)
     normal/=np.linalg.norm(normal,axis=-1,keepdims=True)
     pack=np.stack([rough,np.full_like(dx,.32 if i==1 else .06),np.zeros_like(dx)],axis=-1)
+    if finish:
+        base = finish(base, i, 0, trim=True)
     return image(base),image(pack*255),image((normal+1)*127.5)
 
-def kit():
+def bake(finish=None):
     sheet = [Image.new("RGB",(16*n,8*n)) for _ in range(3)]
     for i in range(64):
-        for atlas,part in zip(sheet,tile(i)):
+        for atlas,part in zip(sheet,tile(i,finish=finish)):
             atlas.paste(part,((i%8)*n,(i//8)*n))
     for row,i in enumerate((0,1,9,48)):
-        for atlas,part in zip(sheet,strip(i)):
+        for atlas,part in zip(sheet,strip(i,finish)):
             atlas.paste(part,(8*n,row*n))
     for col,i in enumerate((0,1,2,3,4,9,48,62)):
         for row in range(4):
-            for atlas,part in zip(sheet,tile(i,row+1)):
+            for atlas,part in zip(sheet,tile(i,row+1,finish)):
                 atlas.paste(part,((8+col)*n,(row+4)*n))
+    return sheet
+
+def kit():
+    sheet = bake()
     for label, atlas in zip(("T_Chalk","T_Chalk_RMC","T_Chalk_N"),sheet):
         atlas.save(out/(label+".png"))
         atlas.crop((1024,0,2048,512)).save(out/(label.replace('T_Chalk','T_EdgeTrim')+'.png'))

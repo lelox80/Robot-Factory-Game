@@ -28,6 +28,8 @@ TSharedRef<STextBlock> Label(const FString &Text, int Size, FLinearColor Color, 
 FString Value(const FFactoryGame &Game, FName Action)
 {
     if (Action == "fast") return Game.bFast ? TEXT("2×") : TEXT("1×");
+    if (Action == "retro") return Game.RetroFilterName();
+    if (Action == "retroOff") return TEXT("›");
     if (Action == "fisheye") return Game.Lens == 0 ? TEXT("Off") : Game.Lens == 1 ? TEXT("Original") : TEXT("Inverted");
     if (Action == "noise") return Game.bNoise ? TEXT("On") : TEXT("Off");
     if (Action == "vision") return Game.bVision ? TEXT("On") : TEXT("Off");

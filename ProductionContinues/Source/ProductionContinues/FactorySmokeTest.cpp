@@ -1,5 +1,6 @@
 #include "Arrival.h"
 #include "Workshop.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
 
 #if !UE_BUILD_SHIPPING
@@ -21,8 +22,83 @@ void FFactoryGame::FinishTest()
     UE_LOG(LogTemp, Display, TEXT("Factory test %s"), bTestFailed ? TEXT("FAILED") : TEXT("PASSED"));
     FPlatformMisc::RequestExitWithStatus(false, bTestFailed ? 1 : 0);
 }
+// Exercise the real F1 actions while each scenario already has the menu open.
+void FFactoryGame::TestRetroControls(int Step)
+{
+    const bool Attached = RetroFX.IsValid() && Camera->PostProcessSettings.WeightedBlendables.Array.ContainsByPredicate(
+        [this](const FWeightedBlendable &Entry) { return Entry.Object == RetroFX.Get() && Entry.Weight == 1; });
+    switch (Step)
+    {
+    case 0:
+        Expect(bOpen && !RetroFX.IsValid() && RetroFilter == 0, TEXT("retro filters off at startup"));
+        Pressed.Add(EKeys::F);
+        break;
+    case 1:
+        Expect(Attached && RetroFilter == 1 && Rows[Selected].Action == "retro", TEXT("F selects dither"));
+        Pressed.Add(EKeys::Enter);
+        break;
+    case 2:
+        Expect(Attached && RetroFilter == 2, TEXT("Enter selects 288p"));
+        Pressed.Add(EKeys::SpaceBar);
+        break;
+    case 3:
+        Expect(Attached && RetroFilter == 3, TEXT("Space selects CRT"));
+        Pressed.Add(EKeys::End);
+        break;
+    case 4:
+        Expect(!Attached && RetroFilter == 0 && Lens == 2 && bOpen, TEXT("End removes only retro filter"));
+        break;
+    }
+}
+
+// Standalone -RetroShots, with rendering enabled. Wait for the first exposure to settle.
+void FFactoryGame::RetroShots(int Step)
+{
+    auto Shot = [](const TCHAR *Name, bool WithUI = false) {
+        FScreenshotRequest::RequestScreenshot(FString(TEXT("Retro-")) + Name, WithUI, false);
+    };
+    switch (Step)
+    {
+    case 1:
+        Expect(FApp::CanEverRender() && RetroFilter == 0, TEXT("retro capture starts unfiltered"));
+        if (bTestFailed) FinishTest();
+        break;
+    case 105: Shot(TEXT("0")); break;
+    case 110: case 121: case 135: case 139: case 153: case 157: case 171: case 177:
+        Pressed.Add(EKeys::F1);
+        break;
+    case 112: Pressed.Add(EKeys::F); break;
+    case 118: Shot(TEXT("Menu"), true); break;
+    case 130:
+        Expect(RetroFilter == 1 && !bOpen, TEXT("dither after closing menu"));
+        Shot(TEXT("1"));
+        break;
+    case 137: Pressed.Add(EKeys::Enter); break;
+    case 148:
+        Expect(RetroFilter == 2 && !bOpen, TEXT("288p after closing menu"));
+        Shot(TEXT("2"));
+        break;
+    case 155: Pressed.Add(EKeys::SpaceBar); break;
+    case 166:
+        Expect(RetroFilter == 3 && !bOpen, TEXT("CRT after closing menu"));
+        Shot(TEXT("3"));
+        break;
+    case 173: Pressed.Add(EKeys::Down); break;
+    case 175:
+        Expect(Rows[Selected].Action == "retroOff", TEXT("arrow selects reset"));
+        Pressed.Add(EKeys::Enter);
+        break;
+    case 186:
+        Expect(RetroFilter == 0 && !bOpen && Lens == 2 && !Player->IsLookInputIgnored(),
+               TEXT("reset restores original view and input"));
+        Shot(TEXT("Reset"));
+        break;
+    case 195: FinishTest(); break;
+    }
+}
 void FArrival::TestFrame(int Step)
 {
+    if (Step >= 61 && Step <= 65) TestRetroControls(Step - 61);
     if (Step == 2 || Step == 5) Pressed.Add(EKeys::L);
     if (Step == 4) Expect(MenuValue("torch") == TEXT("On"), TEXT("arrival light on"));
     if (Step == 7) Expect(MenuValue("torch") == TEXT("Off"), TEXT("arrival light off"));
@@ -454,6 +530,7 @@ void FWorkshop::TestFrame(int Step)
         }
         Pressed.Add(EKeys::F1);
     }
+    if (Step >= 191 && Step <= 195) TestRetroControls(Step - 191);
     if (Step == 195)
         Pressed.Add(EKeys::Eight);
     if (Step == 200)

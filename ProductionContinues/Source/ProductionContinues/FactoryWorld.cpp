@@ -6,8 +6,14 @@
 #include "Components/LightComponent.h"
 #include "Engine/SpotLight.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 using namespace Factory;
+
+static constexpr const TCHAR *RetroNames[] = {
+    TEXT("Off"), TEXT("15-bit dither"), TEXT("288p + dither"), TEXT("Composite CRT")
+};
+static constexpr int RetroCount = UE_ARRAY_COUNT(RetroNames);
 
 bool UFactoryWorld::DoesSupportWorldType(EWorldType::Type Type) const
 {
@@ -140,6 +146,17 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
         Lenses[1] = Asset<UMaterialInterface>(TEXT("/Game/Lens/M_Fisheye"));
         Lenses[2] = Asset<UMaterialInterface>(TEXT("/Game/Lens/M_ReverseLens"));
         SetLens(2);
+        const int Graphics = Rows.IndexOfByPredicate([](const FMenuRow &Row) { return Row.Action == "lighting"; });
+        if (Graphics != INDEX_NONE)
+        {
+            Rows.Insert(FMenuRow{TEXT("Graphics"), EKeys::F, TEXT("Retro filter"), "retro"}, Graphics + 1);
+            Rows.Insert(FMenuRow{TEXT("Graphics"), EKeys::End, TEXT("Reset retro filter"), "retroOff"}, Graphics + 2);
+        }
+#if !UE_BUILD_SHIPPING
+        int Mode = 0;
+        if (FParse::Value(FCommandLine::Get(), TEXT("RetroFilter="), Mode))
+            SetRetroFilter(Mode);
+#endif
     }
     return !bLoadFailed;
 }
@@ -177,6 +194,35 @@ void FFactoryGame::SetLens(int Mode)
     if (Lenses[Lens])
         Camera->AddOrUpdateBlendable(Lenses[Lens], 1);
 }
+const TCHAR *FFactoryGame::RetroFilterName() const
+{
+    return RetroNames[RetroFilter];
+}
+void FFactoryGame::SetRetroFilter(int Mode)
+{
+    if (Mode < 0 || Mode >= RetroCount || Mode == RetroFilter)
+        return;
+    if (Mode == 0)
+        Camera->RemoveBlendable(RetroFX.Get());
+    else
+    {
+        // The default path loads nothing and adds no pass. Keep the existing lens and vitals intact.
+        if (!RetroFX.IsValid())
+        {
+            auto *Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lens/M_RetroFilters"));
+            if (!Base)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("Retro filter material unavailable"));
+                return;
+            }
+            RetroFX.Reset(UMaterialInstanceDynamic::Create(Base, Camera));
+        }
+        RetroFX->SetScalarParameterValue("RetroPreset", float(Mode));
+        Camera->AddOrUpdateBlendable(RetroFX.Get(), 1);
+    }
+    RetroFilter = Mode;
+    UE_LOG(LogTemp, Display, TEXT("Retro filter: %s"), RetroFilterName());
+}
 void FFactoryGame::Place(FVector Location, double Yaw)
 {
     Movement->StopMovementImmediately();
@@ -208,7 +254,10 @@ void FFactoryGame::Update(double Dt)
     PreviousKeys = Held;
 #if !UE_BUILD_SHIPPING
     static const bool RunTests = FParse::Param(FCommandLine::Get(), TEXT("FactorySmokeTest"));
-    if (RunTests)
+    static const bool CaptureRetro = FParse::Param(FCommandLine::Get(), TEXT("RetroShots"));
+    if (CaptureRetro && !bLineOnly)
+        RetroShots(++TestStep);
+    else if (RunTests)
     {
         Dt = 1.0 / 45;
         TestFrame(++TestStep);
@@ -299,6 +348,10 @@ void FFactoryGame::Navigate()
     }
     else if (Command == "fisheye")
         SetLens((Lens + 1) % 3);
+    else if (Command == "retro")
+        SetRetroFilter((RetroFilter + 1) % RetroCount);
+    else if (Command == "retroOff")
+        SetRetroFilter(0);
     else if (Command == "lighting")
     {
         bLighting = !bLighting;
