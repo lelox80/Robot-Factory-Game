@@ -36,6 +36,7 @@ bool FArrival::Setup()
         {TEXT("Night study"), EKeys::L, TEXT("Flashlight"), "torch"},
 #if !UE_BUILD_SHIPPING
         {TEXT("Night study"), EKeys::Home, TEXT("Yard finish"), "yardFinish"},
+        {TEXT("Night study"), EKeys::PageUp, TEXT("Umber JPEG"), "umberJPEG"},
 #endif
         {TEXT("Night study"), EKeys::F7, TEXT("Staff corridor"), "ViewStaff"},
         {TEXT("Night study"), EKeys::F8, TEXT("Press floor"), "ViewPress"},
@@ -308,7 +309,13 @@ void FArrival::Action(FName Command)
 #if !UE_BUILD_SHIPPING
     if (Command == "yardFinish")
     {
-        SetYardFinish((YardFinish+1)%4);
+        const int32 Current = YardFinish == UmberSource ? DefaultYardFinish : YardFinish;
+        SetYardFinish((Current+1)%4);
+        return;
+    }
+    if (Command == "umberJPEG")
+    {
+        SetYardFinish(YardFinish == DefaultYardFinish ? UmberSource : DefaultYardFinish);
         return;
     }
 #endif

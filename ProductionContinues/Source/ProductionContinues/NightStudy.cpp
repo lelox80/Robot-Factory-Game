@@ -41,8 +41,13 @@ FString FArrival::MenuValue(FName Command) const
 #if !UE_BUILD_SHIPPING
     if (Command == "yardFinish")
     {
-        static const TCHAR *Names[] = { TEXT("Original"), TEXT("A Lime"), TEXT("B Umber"), TEXT("C Soot") };
+        static const TCHAR *Names[] = { TEXT("Original"), TEXT("A Lime"), TEXT("B Umber"), TEXT("C Soot"), TEXT("B Umber") };
         return Names[YardFinish];
+    }
+    if (Command == "umberJPEG")
+    {
+        if (YardFinish == DefaultYardFinish) return TEXT("Q84");
+        return YardFinish == UmberSource ? TEXT("Off") : TEXT("Select B");
     }
 #endif
     if (Command == "torch") return Torch.IsValid() && Torch->IsVisible() ? TEXT("On") : TEXT("Off");
@@ -67,7 +72,8 @@ void FArrival::Visit(FName Anchor)
 
 #if !UE_BUILD_SHIPPING
 
-static const TCHAR *const YardPlates[] = { TEXT("T_Chalk"), TEXT("T_YardLime"), TEXT("T_YardUmber"), TEXT("T_YardSoot") };
+static const TCHAR *const YardPlates[] = { TEXT("T_Chalk"), TEXT("T_YardLime"), TEXT("T_YardUmberQ84"),
+                                           TEXT("T_YardSoot"), TEXT("T_YardUmber") };
 
 // Compare the outdoor colour plates on demand. Share one instance per Storm finish.
 // Interior materials, trim UVs, RMC and normals keep their authored values.
@@ -178,20 +184,41 @@ void FArrival::FinishReviewStep()
     auto Shot = [this](const TCHAR *Name) {
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Finish-%d-%s"), YardFinish, Name), false, false);
     };
-    if (Slot < 4)
+    static constexpr int32 Sequence[] = {DefaultYardFinish, UmberSource, 3, 0, 1};
+    auto Shortcut = [this](const FKey &Key) {
+        Pressed.Add(Key);
+        Navigate();
+        Pressed.Reset();
+    };
+    if (Slot < static_cast<int32>(UE_ARRAY_COUNT(Sequence)))
     {
         if (Frame == 0)
         {
-            if (Slot != 0) Action("yardFinish");
-            Expect(YardFinish == (DefaultYardFinish+Slot)%4, TEXT("yard finish selected"));
+            if (Slot == 1) Shortcut(EKeys::PageUp);
+            else if (Slot != 0) Shortcut(EKeys::Home);
+            if (Slot > 0) Action("reset");
+            Expect(YardFinish == Sequence[Slot], TEXT("yard finish selected"));
             const auto *Surface = Part("Gate")->GetStaticMeshComponent()->GetMaterial(0);
             UTexture *Albedo = nullptr;
             Expect(Surface && Surface->GetTextureParameterValue(FName(TEXT("Yard albedo")), Albedo) &&
                    Albedo && Albedo->GetName() == YardPlates[YardFinish], TEXT("gate uses selected colour plate"));
-            if (Slot > 0) Action("reset");
+            if (Slot < 2)
+                Expect(MenuValue("umberJPEG") == (Slot ? TEXT("Off") : TEXT("Q84")), TEXT("Umber JPEG menu state"));
         }
+        if (Slot == 0 && Frame == 3)
+        {
+            bOpen = true;
+            Shortcut(EKeys::PageUp);
+            Expect(YardFinish == UmberSource && Rows[Selected].Action=="umberJPEG", TEXT("Page Up shows source Umber"));
+            Shortcut(EKeys::Enter);
+            Expect(YardFinish == DefaultYardFinish, TEXT("Enter restores Q84"));
+        }
+        if (Slot == 0 && Frame == 14) FScreenshotRequest::RequestScreenshot(TEXT("Umber-Menu"),true,false);
+        if (Slot == 0 && Frame == 17) bOpen = false;
         if (Frame == 77) Shot(TEXT("Gate"));
-        if (Frame == 84)
+        if (Slot < 2 && Frame == 84) Place(Part("Gate")->GetActorLocation()+FVector(-116,-33,100),0);
+        if (Slot < 2 && Frame == 103) Shot(TEXT("Detail"));
+        if (Frame == 107)
         {
             const FVector Center = Part("Gate")->GetActorLocation();
             Place(Center+FVector(-486,-70,100),6);
@@ -204,9 +231,7 @@ void FArrival::FinishReviewStep()
     }
     if (Frame == 0)
     {
-        Pressed.Add(EKeys::Home);
-        Navigate();
-        Pressed.Reset();
+        Shortcut(EKeys::Home);
         Expect(YardFinish == DefaultYardFinish && Rows[Selected].Action=="yardFinish", TEXT("Home restores Umber exterior"));
         Expect(!Cast<UMaterialInstanceDynamic>(Part("Gate")->GetStaticMeshComponent()->GetMaterial(0)),
                TEXT("gate restored to authored material"));

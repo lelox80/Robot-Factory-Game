@@ -40,7 +40,8 @@ class FArrival final : public FFactoryGame
     int32 ReviewFrame = 0;
     bool bReview = false;
     void ReviewStep();
-    static constexpr int32 DefaultYardFinish = 2; // Authored Storm instances use Umber.
+    static constexpr int32 DefaultYardFinish = 2; // Authored Storm instances use Umber Q84.
+    static constexpr int32 UmberSource = 4;
     int32 YardFinish = DefaultYardFinish;
     bool bFinishReview = false;
     bool SetYardFinish(int32 Index);

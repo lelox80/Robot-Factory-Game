@@ -1,4 +1,4 @@
-"""UE 5.9 Python commandlet. Expose one swappable albedo, leaving all base values intact."""
+"""UE 5.9 Python commandlet. Use -YardQ84Only to refresh only the JPEG study."""
 from pathlib import Path
 import shutil
 import unreal as u
@@ -19,7 +19,9 @@ def props(ob, **attrs):
 
 stage = root / 'ProductionContinues' / 'Saved' / 'Yard'
 stage.mkdir(exist_ok=True, parents=True)
-for name in ('T_YardLime', 'T_YardUmber', 'T_YardSoot'):
+q84_only = '-yardq84only' in u.SystemLibrary.get_command_line().lower()
+names = ('T_YardUmberQ84',) if q84_only else ('T_YardLime', 'T_YardUmber', 'T_YardSoot', 'T_YardUmberQ84')
+for name in names:
     src = stage / (name + '.png')
     shutil.copyfile(root / 'AssetKits' / 'Weathered' / src.name, src)
     job = props(u.AssetImportTask(), filename=str(src), destination_path=folder,
@@ -27,13 +29,15 @@ for name in ('T_YardLime', 'T_YardUmber', 'T_YardSoot'):
                 replace_existing=True, replace_existing_settings=True)
     job.factory = u.TextureFactory()
     tools.import_asset_tasks([job])
+    assert any(str(path).split('.')[0] == folder + '/' + name for path in job.imported_object_paths), name
     tex = assets.load_asset(folder + '/' + name)
     assert tex and tex.blueprint_get_size_x() == 2048 and tex.blueprint_get_size_y() == 1024
     props(tex, compression_settings=u.TextureCompressionSettings.TC_DEFAULT,
           srgb=True, filter=u.TextureFilter.TF_NEAREST)
     assert assets.save_loaded_asset(tex, False)
+    u.log('YARD IMPORT ' + tex.get_name())
 
-for suffix in ('Yard', 'Paint', 'Paving', 'Water'):
+for suffix in (() if q84_only else ('Yard', 'Paint', 'Paving', 'Water')):
     mat = assets.load_asset('/Game/Arrival/Works/M_' + suffix)
     sample = lib.get_material_property_input_node(mat, u.MaterialProperty.MP_BASE_COLOR)
     assert isinstance(sample, u.MaterialExpressionTextureSample), suffix

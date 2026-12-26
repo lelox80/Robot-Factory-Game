@@ -116,7 +116,7 @@ class SFactoryMenu final : public SCompoundWidget
                 + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(Row.Label, 13, Pale)]
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Status]
                 + SHorizontalBox::Slot().AutoWidth().Padding(12, 0, 0, 0).VAlign(VAlign_Center)
-                [SNew(SBox).WidthOverride(36).HAlign(HAlign_Right)[Label(Row.Key.GetDisplayName().ToString(), 10, Quiet)]]);
+                [SNew(SBox).MinDesiredWidth(36).HAlign(HAlign_Right)[Label(Row.Key.GetDisplayName().ToString(), 10, Quiet)]]);
             Entries.Add(Entry);
             Values.Add(Status);
             Actions->AddSlot()[SNew(SBox).HeightOverride(46).Padding(0, 0, 4, 4)[Entry]];

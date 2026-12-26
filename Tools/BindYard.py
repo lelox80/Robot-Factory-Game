@@ -7,9 +7,15 @@ assert Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolv
 assets, lib = u.EditorAssetLibrary, u.MaterialEditingLibrary
 folder = '/Game/Kits/Storm'
 key = 'Yard albedo'
-umber = assets.load_asset('/Game/Kits/Weathered/T_YardUmber')
+umber = assets.load_asset('/Game/Kits/Weathered/T_YardUmberQ84')
 soot = assets.load_asset('/Game/Kits/Weathered/T_YardSoot')
 assert umber and soot
+original = assets.load_asset('/Game/Kits/Weathered/T_YardUmber')
+assert original and umber != original
+for tex in (original, umber):
+    assert (tex.blueprint_get_size_x(), tex.blueprint_get_size_y()) == (2048, 1024)
+    assert tex.get_editor_property('srgb') and tex.get_editor_property('filter') == u.TextureFilter.TF_NEAREST
+    assert tex.get_editor_property('compression_settings') == u.TextureCompressionSettings.TC_DEFAULT
 
 
 def bind(instance, texture):
