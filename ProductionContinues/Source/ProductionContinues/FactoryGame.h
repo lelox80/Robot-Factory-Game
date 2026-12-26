@@ -113,8 +113,9 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     void SetupVitals();
     void UpdateVitals(double Dt);
     void RestoreVitals();
-    void ChangeHealth(int Delta) { Health = FMath::Clamp(Health + Delta, 0, 100); }
+    void ChangeHealth(int Delta) { Health = bBuilderGodMode ? 100 : FMath::Clamp(Health + Delta, 0, 100); }
     int Health = 100;
+    bool bBuilderGodMode = false;
     bool bExhausted = false;
     double Fatigue = 0, Wound = 0, NextBeat = 0, NextBreath = 0;
     double SprintCapacity = 0;

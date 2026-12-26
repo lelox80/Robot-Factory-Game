@@ -56,8 +56,17 @@ void FFactoryGame::RestoreVitals()
 void FFactoryGame::UpdateVitals(double Dt)
 {
     if (WantsSprint.IsValid() && !bLineOnly)
-        WantsSprint->SetPropertyValue_InContainer(Pawn, Gait == Factory::EGait::Sprint &&
+        WantsSprint->SetPropertyValue_InContainer(Pawn, !bBuilderGodMode && Gait == Factory::EGait::Sprint &&
             !Player->IsMoveInputIgnored() && Pawn->GetVelocity().Size2D() > 5 && !bOpen);
+
+    // The pawn also owns a fixed-tick sprint timer. Keep its reserve full without changing its duration.
+    if (bBuilderGodMode)
+    {
+        if (Meter.IsValid())
+            Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn), SprintCapacity);
+        if (Recovering.IsValid())
+            Recovering->SetPropertyValue_InContainer(Pawn, false);
+    }
 
     // Latch only on depletion. A partially used meter never triggers blur.
     bExhausted = Recovering.IsValid() && Recovering->GetPropertyValue_InContainer(Pawn);

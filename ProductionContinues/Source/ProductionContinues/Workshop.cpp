@@ -1,6 +1,13 @@
 #include "Workshop.h"
 
 using namespace Factory;
+
+// Both the example map and untitled Walk previews carry the BuilderStart fixture.
+static bool IsBuilderWalk(const FWorkshop &Game)
+{
+    return Game.Scenario != "Workshop" && !Game.bLineOnly && Game.Bindings().Contains("BuilderStart");
+}
+
 bool FWorkshop::Setup()
 {
     const bool Original = Scenario == "Workshop";
@@ -46,12 +53,22 @@ bool FWorkshop::Setup()
         {TEXT("Test hall"), EKeys::G, TEXT("Sprint vault"), "StartVault"},
         {TEXT("Test hall"), EKeys::T, TEXT("Height limit · 225 cm"), "StartLimit"},
         {TEXT("Test hall"), EKeys::F7, TEXT("Test first aid"), "StartMedical"}};
-    for (const auto &Start : Starts)
-        if (Bindings().Contains(Start.Action)) Rows.Add(Start);
-    if (Bindings().Contains("StartArena"))
+    const bool Builder = IsBuilderWalk(*this);
+    if (Builder)
     {
-        Rows.Add({TEXT("Test hall"), EKeys::F8, TEXT("Reset test props"), "refill"});
-        Rows.Add({TEXT("Test hall"), EKeys::F9, TEXT("Reaction test"), "quick"});
+        bBuilderGodMode = true;
+        Rows.Insert(FMenuRow{TEXT("Builder"), EKeys::G, TEXT("God mode (infinite stamina)"), "builderGod"}, 0);
+        Rows.Insert(FMenuRow{TEXT("Builder"), EKeys::R, TEXT("Return to start"), "builderReset"}, 1);
+    }
+    else
+    {
+        for (const auto &Start : Starts)
+            if (Bindings().Contains(Start.Action)) Rows.Add(Start);
+        if (Bindings().Contains("StartArena"))
+        {
+            Rows.Add({TEXT("Test hall"), EKeys::F8, TEXT("Reset test props"), "refill"});
+            Rows.Add({TEXT("Test hall"), EKeys::F9, TEXT("Reaction test"), "quick"});
+        }
     }
     Field.OnImpact = [this](FVector Point, AActor *HitActor) {
         if (bHasRobot) Robot.HearImpact(Point);
@@ -71,9 +88,7 @@ bool FWorkshop::Setup()
     };
     LoadSounds(TEXT("Arrival"), {"Relay"});
     LoadSounds(TEXT("Hall"), {"Fault"});
-    if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
-    if (Bindings().Contains("BuilderStart"))
-        Rows.Add({TEXT("Blockout"), EKeys::R, TEXT("Return to start"), "builderReset"});
+    if (Original || Builder) Worker.Setup(*this);
     if (!bHasRobot) return true;
     for (FName Name : TArray<FName>{"FatalFace", "FatalEnd"})
         Frames.Add(Name, Asset<UMaterialInterface>(TEXT("/Game/Hall/M_") + Name.ToString()));
@@ -89,7 +104,13 @@ void FWorkshop::ResetRange()
 void FWorkshop::Action(FName Command)
 {
     if (Worker.Action(Command)) return;
-    if (Command=="builderReset" && Bindings().Contains("BuilderStart"))
+    if (Command == "builderGod" && IsBuilderWalk(*this))
+    {
+        bBuilderGodMode = !bBuilderGodMode;
+        if (bBuilderGodMode) RestoreVitals();
+        return;
+    }
+    if (Command == "builderReset" && IsBuilderWalk(*this))
     {
         if (Hiding.bHidden) Hiding.Leave();
         Field.Reset();
@@ -223,7 +244,7 @@ bool FWorkshop::Workshop(double Dt)
         if (!Hiding.bHidden && bHasRobot) Robot.WitnessEntry(Target);
         Hiding.Begin(Target);
     }
-    if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
+    if (Robot.bCaught && bLethal && !bBuilderGodMode && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
         Death = 0;
         Worker.Rig.Traverse.Stop(*this,true);

@@ -1,5 +1,7 @@
 #include "SMillStudio.h"
 #include "SMillCanvas.h"
+#include "SMillOrbit.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "SMillSection.h"
 #include "MillCatalog.h"
 #include "MillPresets.h"
@@ -100,11 +102,12 @@ void SMillStudio::Construct(const FArguments& Args)
         .OnTextChanged_Lambda([this](const FText& T){Filter=T.ToString();Library();}),4);
     Left->AddSlot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Tools,SVerticalBox)]];
     auto Strip=SNew(SHorizontalBox);
+    Cell(Strip,SAssignNew(Modes,SHorizontalBox),9);
     Cell(Strip,Button(TEXT("- Floor"),[this]{S->Storey(S->Plan.Floors[0]-400);},0,TEXT("Add a basement below the lowest floor")));
     Strip->AddSlot().FillWidth(1)[SNew(SScrollBox).Orientation(Orient_Horizontal)
         +SScrollBox::Slot()[SAssignNew(Levels,SHorizontalBox)]];
     Cell(Strip,Button(TEXT("+ Floor"),[this]{S->Storey(S->Plan.Floors.Last()+400);},0,TEXT("Add a floor 4 m above the highest level")));
-    Cell(Strip,Button(TEXT("Fit"),[this]{Canvas->Fit();FocusPlan();},0,TEXT("Frame the entire building    F")));
+    Cell(Strip,Button(TEXT("Fit"),[this]{FrameAll();FocusPlan();},0,TEXT("Frame the entire building    F")));
     auto Bar=SNew(SHorizontalBox);
     Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center)[SNew(STextBlock).ColorAndOpacity(Amber)
         .Text_Lambda([this]{return FText::FromString(S->Message);}).AutoWrapText(true)];
@@ -118,7 +121,10 @@ void SMillStudio::Construct(const FArguments& Args)
         +SHorizontalBox::Slot().FillWidth(1).Padding(2,0)
         [SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight()[Tint(Strip,PanelBG,FMargin(6,5))]
-        +SVerticalBox::Slot().FillHeight(1)[SAssignNew(Canvas,SMillCanvas).Session(S)]]
+        +SVerticalBox::Slot().FillHeight(1)
+        [SAssignNew(Views,SWidgetSwitcher)
+        +SWidgetSwitcher::Slot()[SAssignNew(Canvas,SMillCanvas).Session(S)]
+        +SWidgetSwitcher::Slot()[SAssignNew(Orbit,SMillOrbit).Session(S)]]]
         +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(245)
         [Tint(SAssignNew(Scroll,SScrollBox)+SScrollBox::Slot()[SAssignNew(Inspector,SVerticalBox)],PanelBG,FMargin(12,0,8,10))]]]
         +SVerticalBox::Slot().AutoHeight()[Tint(Bar,PanelBG,FMargin(16,9))],Ground)];
@@ -132,10 +138,32 @@ void SMillStudio::Update()
     TGuardValue<bool> Guard(bUpdating,true);
     Panel=EPanel::Item;
     Library();Floors();Inspect();Canvas->Invalidate(EInvalidateWidgetReason::Paint);
+    Orbit->Invalidate(EInvalidateWidgetReason::Paint);
 }
-void SMillStudio::FocusPlan(){FSlateApplication::Get().SetKeyboardFocus(Canvas);}
+void SMillStudio::FrameAll(){Canvas->Fit();Orbit->Fit();}
+void SMillStudio::FocusPlan()
+{
+    if(bSpatial)FSlateApplication::Get().SetKeyboardFocus(Orbit);
+    else FSlateApplication::Get().SetKeyboardFocus(Canvas);
+}
+void SMillStudio::SwitchView(bool Spatial)
+{
+    if(bSpatial==Spatial)return;
+    Orbit->Cancel();
+    bSpatial=Spatial;
+    Views->SetActiveWidgetIndex(Spatial?1:0);
+    S->Say(Spatial?TEXT("3D    /    Edit the active level. Pull H to change height. Right drag to orbit."):
+        TEXT("Plan    /    Top view. Tab switches to 3D."));
+    FocusPlan();
+}
 void SMillStudio::Floors()
 {
+    Modes->ClearChildren();
+    Cell(Modes,Button(TEXT("Plan"),[this]{SwitchView(false);},!bSpatial?1:0,TEXT("Top view    Tab")),1);
+    Cell(Modes,Button(TEXT("3D"),[this]{SwitchView(true);},bSpatial?1:0,TEXT("3D line editor    Tab")),1);
+    if(bSpatial)Cell(Modes,Button(bSolo?TEXT("Solo"):TEXT("All"),[this]{
+        bSolo=!bSolo;Orbit->Isolate(bSolo);Floors();FocusPlan();
+    },bSolo?2:0,TEXT("Toggle all levels or isolate the active one")));
     Levels->ClearChildren();
     for(int32 At:S->Plan.Floors)
     {
@@ -182,6 +210,10 @@ void SMillStudio::Inspect()
     if(Panel==EPanel::Checks){Checks();return;}
     if(Panel==EPanel::Help)
     {
+        Line(Inspector,Heading(TEXT("Plan and 3D")));
+        Line(Inspector,Label(TEXT("Tab switches views. In 3D, right drag orbits, middle drag pans and wheel zooms. Choose a floor, then click All to isolate it. Drag a door along its wall. Pull H to raise a room or shaft. The square at its base resizes it."),10,Ink,false,true));
+        Line(Inspector,Heading(TEXT("Explore")));
+        Line(Inspector,Label(TEXT("Walk starts with unlimited stamina. F1 opens the Builder menu. G toggles God mode. R returns to the start."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Build a floor")));
         Line(Inspector,Label(TEXT("Draw room: drag two corners. Rooms snap to the grid. Join matching edges and click Door on their shared line. Drag the amber opening to move it."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Build upwards")));
@@ -240,7 +272,7 @@ void SMillStudio::InspectItem()
             auto Edges=SNew(SHorizontalBox);
             const TCHAR* Dirs[]={TEXT("E"),TEXT("S"),TEXT("W"),TEXT("N")};
             Cell(Edges,Label(TEXT("Attach"),9,Muted),6);
-            for(int32 D:{3,0,1,2})Edges->AddSlot().FillWidth(1)[Button(Dirs[D],[this,D]{S->Extend(D);Canvas->Fit();},0,TEXT("Attach a matching room and shared door on this side"))];
+            for(int32 D:{3,0,1,2})Edges->AddSlot().FillWidth(1)[Button(Dirs[D],[this,D]{S->Extend(D);FrameAll();},0,TEXT("Attach a matching room and shared door on this side"))];
             Line(Inspector,Edges);
             Line(Inspector,Pair(Button(TEXT("Split X"),[this]{S->Split(false);}),Button(TEXT("Split Y"),[this]{S->Split(true);})));
             Line(Inspector,Pair(Button(TEXT("Merge"),[this]{S->Join();},0,TEXT("Joins the first matching full edge and removes interior openings. Undo to reverse.")),
@@ -308,18 +340,18 @@ void SMillStudio::Files()
     Line(Inspector,Button(TEXT("Save named plan"),[this]{SavePlan();},1));
     Line(Inspector,Label(TEXT("Edits are also saved to a separate recovery file. Named plans are local to this project."),10,Muted,false,true));
     Line(Inspector,Heading(TEXT("Start fresh")));
-    Line(Inspector,Button(TEXT("Blank plan"),[this]{FileName=TEXT("Untitled");S->Document.Empty();S->Blank();Canvas->Fit();}));
-    Line(Inspector,Button(TEXT("Foundry example"),[this]{FileName=TEXT("Foundry");S->Document.Empty();S->Example();Canvas->Fit();}));
+    Line(Inspector,Button(TEXT("Blank plan"),[this]{FileName=TEXT("Untitled");S->Document.Empty();S->Blank();FrameAll();}));
+    Line(Inspector,Button(TEXT("Foundry example"),[this]{FileName=TEXT("Foundry");S->Document.Empty();S->Example();FrameAll();}));
     Line(Inspector,Heading(TEXT("Open a plan")));
     for(const FString& Key:FMillSession::Documents())
     {
         Line(Inspector,Button(Key,[this,Key]{
-            if(S->Load(Key)){FileName=Key;Canvas->Fit();}
+            if(S->Load(Key)){FileName=Key;FrameAll();}
             else S->Say(TEXT("Could not read the selected plan. Layout unchanged."));
         }));
         if(IFileManager::Get().FileExists(*(FMillSession::Directory()/(Key+TEXT(".json.bak")))))
             Line(Inspector,Button(TEXT("Restore prior copy"),[this,Key]{
-                if(S->Load(Key,true)){FileName=Key;Canvas->Fit();}
+                if(S->Load(Key,true)){FileName=Key;FrameAll();}
                 else S->Say(TEXT("Could not read the backup. Layout unchanged."));
             },3));
     }
@@ -331,10 +363,19 @@ void SMillStudio::Checks()
     Line(Inspector,Label(TEXT("Checks layout and local clearances. Walk the route to verify access."),10,Muted,false,true),12);
     for(const auto& Issue:Issues)
         Line(Inspector,SNew(SButton).OnClicked_Lambda([this,Issue]{
-            if(auto* I=S->Plan.Find(Issue.Id)){S->Z=I->Z;S->Select(I->Id);Canvas->Fit();}
+            if(auto* I=S->Plan.Find(Issue.Id)){S->Z=I->Z;S->Select(I->Id);FrameAll();}
             else S->Use(TEXT("Start"));
             return FReply::Handled();
         })[Label(Issue.Text,10,Amber,false,true)]);
+}
+FReply SMillStudio::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
+{
+    if(E.GetKey()==EKeys::Tab&&(Canvas->HasKeyboardFocus()||Orbit->HasKeyboardFocus()))
+    {
+        if(!Canvas->HasMouseCapture()&&!Orbit->HasMouseCapture())SwitchView(!bSpatial);
+        return FReply::Handled();
+    }
+    return FReply::Unhandled();
 }
 FReply SMillStudio::OnKeyDown(const FGeometry&,const FKeyEvent& E)
 {

@@ -1,6 +1,7 @@
 #include "Modules/ModuleManager.h"
 #include "SMillStudio.h"
 #include "SMillCanvas.h"
+#include "SMillOrbit.h"
 #include "Editor.h"
 #include "Editor/EditorEngine.h"
 #include "Engine/World.h"
@@ -30,6 +31,7 @@ class FFactoryStudioModule final : public IModuleInterface
     TWeakObjectPtr<AMillBuilding> Previous;
     FTSTicker::FDelegateHandle Timer;
     int32 Phase=0;
+    uint64 ChangedView=0;
     bool Testing=false,Passed=true,Playing=false;
     double Deadline=0;
     int32 Waypoint=0;
@@ -216,10 +218,24 @@ class FFactoryStudioModule final : public IModuleInterface
                 if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
                     Snapshot(TEXT("FactoryStudio.png"),Pixels,Size.X,Size.Y);
                 Passed=UI->Canvas->TestGestures();
+                UI->SwitchView(true);
+                ChangedView=GFrameCounter;Phase=4;return true;
             }
+            Passed=false;Phase=3;return true;
+        case 4:
+            if(GFrameCounter<ChangedView+6)return true;
+            if(auto UI=Studio.Pin())
+            {
+                TArray<FColor> Pixels;FIntVector Size(0);
+                if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
+                    Snapshot(TEXT("FactoryOrbit.png"),Pixels,Size.X,Size.Y);
+                Passed&=UI->Orbit->TestGestures();
+                UI->SwitchView(false);
+            }
+            else Passed=false;
             Passed&=RunMillChecks(World());
             if(!Generate(true)){UE_LOG(LogTemp,Error,TEXT("Mill preview failed: %s"),*Session->Message);Phase=3;Passed=false;}
-            else ++Phase;
+            else Phase=2;
             return true;
         case 2:
             if(UWorld* PIE=GEditor->PlayWorld)

@@ -27,6 +27,9 @@ TSharedRef<STextBlock> Label(const FString &Text, int Size, FLinearColor Color, 
 }
 FString Value(const FFactoryGame &Game, FName Action)
 {
+    if (Action == "builderGod") return Game.bBuilderGodMode ? TEXT("On") : TEXT("Off");
+    if (Game.bBuilderGodMode && (Action == "hurt" || Action == "exhaust" || Action == "heal"))
+        return TEXT("Turn off God mode");
     if (Action == "fast") return Game.bFast ? TEXT("2×") : TEXT("1×");
     if (Action == "fisheye") return Game.Lens == 0 ? TEXT("Off") : Game.Lens == 1 ? TEXT("Original") : TEXT("Inverted");
     if (Action == "noise") return Game.bNoise ? TEXT("On") : TEXT("Off");

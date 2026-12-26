@@ -281,6 +281,7 @@ void FFactoryGame::Navigate()
     }
     if (Command == "exhaust" || Command == "heal" || Command == "hurt")
     {
+        if (bBuilderGodMode) return;
         bOpen = false;
         if (Command == "exhaust")
         {

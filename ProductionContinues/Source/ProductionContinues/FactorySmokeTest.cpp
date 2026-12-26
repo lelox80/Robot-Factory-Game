@@ -23,6 +23,9 @@ void FFactoryGame::FinishTest()
 }
 void FArrival::TestFrame(int Step)
 {
+    if (Step == 1)
+        Expect(!bBuilderGodMode && !Rows.ContainsByPredicate([](const auto &Row) { return Row.Action == "builderGod"; }),
+               TEXT("THALOS keeps normal stamina"));
     if (Step == 2 || Step == 5) Pressed.Add(EKeys::L);
     if (Step == 4) Expect(MenuValue("torch") == TEXT("On"), TEXT("arrival light on"));
     if (Step == 7) Expect(MenuValue("torch") == TEXT("Off"), TEXT("arrival light off"));
@@ -390,6 +393,12 @@ void FWorkshop::TestFrame(int Step)
         {
             Expect(Worker.Enabled() && Worker.Rig.Ready() && Movement->IsMovingOnGround(),TEXT("builder walking rig and solid floor"));
             Expect(!bHasRobot && !bHasStation,TEXT("blockout free from scripted encounters"));
+            Expect(bBuilderGodMode && Meter.IsValid() && Recovering.IsValid() && SprintCapacity>0 &&
+                !Rows.IsEmpty() && Rows[0].Action=="builderGod",TEXT("builder starts with God mode on"));
+            Expect(!Rows.ContainsByPredicate([](const auto &Row) {
+                return Row.Group==TEXT("Robot") || Row.Group==TEXT("Test hall") || Row.Action=="desk" ||
+                    Row.Action=="hall" || Row.Action=="locker" || Row.Action=="vision";
+            }),TEXT("builder omits unavailable Workshop actions"));
         }
         if (Step>=45 && Step<540 && ((Top-Pos)|Run)>0)
             Pawn->AddMovementInput(Run,1);
@@ -407,14 +416,58 @@ void FWorkshop::TestFrame(int Step)
             Pressed.Add(EKeys::R);
         }
         if (Step==600)
+            Expect(!bOpen && bBuilderGodMode && FVector::Dist2D(Pos,Start)<25,TEXT("return to blockout start"));
+        // Repeat the same route at sprint speed for longer than the normal reserve.
+        if (Step>=605 && Step<785)
         {
-            Expect(!bOpen && FVector::Dist2D(Pos,Start)<25,TEXT("return to blockout start"));
+            Held.Add(EKeys::LeftShift);
+            Pawn->AddMovementInput(Run,1);
+        }
+        if (Step==785)
+        {
+            Expect(CurrentGait()==Factory::EGait::Sprint && ((Pos-Door)|Run)>0 && !bExhausted &&
+                Meter.IsValid() && FMath::IsNearlyEqual(Meter->GetFloatingPointPropertyValue(
+                    Meter->ContainerPtrToValuePtr<void>(Pawn)),SprintCapacity),TEXT("builder sprint stays full after four seconds"));
+            ChangeHealth(-90);
+            Pressed.Add(EKeys::F1);
+        }
+        if (Step==787 || Step==791) Pressed.Add(EKeys::K);
+        if (Step==789)
+        {
+            Expect(bOpen && Health==100 && !bExhausted,TEXT("God mode protects health and blocks debug exhaustion"));
+            Pressed.Add(EKeys::G);
+        }
+        if (Step==793)
+        {
+            Expect(!bOpen && !bBuilderGodMode && bExhausted,TEXT("builder G enables normal exhaustion"));
+            Pressed.Add(EKeys::F1);
+        }
+        if (Step==795) Pressed.Add(EKeys::R);
+        if (Step==798)
+        {
+            Expect(!bBuilderGodMode && !bOpen && !bExhausted,TEXT("return to start keeps God mode off"));
+            ChangeHealth(-90);
+            Pressed.Add(EKeys::F1);
+        }
+        if (Step==800)
+        {
+            Expect(Health==10,TEXT("builder takes damage with God mode off"));
+            if (MenuWidget) TestMenuClick(0);
+            else Pressed.Add(EKeys::G);
+        }
+        if (Step==802)
+        {
+            Expect(bOpen && bBuilderGodMode && Health==100 && Wound==0 && !bExhausted,
+                TEXT("re-enabling God mode restores vitals"));
             FinishTest();
         }
-        if (FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")) && (Step==38 || Step==245 || Step==558))
+        if (FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")) && (Step==38 || Step==245 || Step==558 || Step==573))
             FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Builder%d"),Step),true,false);
         return;
     }
+    if (Step == 1)
+        Expect(!bBuilderGodMode && !Rows.ContainsByPredicate([](const auto &Row) { return Row.Action == "builderGod"; }),
+               TEXT("non-builder scenario keeps normal stamina"));
     if (!bLineOnly && Scenario != "Workshop")
     {
         if (Step == 20)

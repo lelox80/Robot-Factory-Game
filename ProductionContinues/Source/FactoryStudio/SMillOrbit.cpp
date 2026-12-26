@@ -1,0 +1,300 @@
+#include "SMillOrbit.h"
+#include "InputCoreTypes.h"
+
+namespace MillOrbit
+{
+using V=FVector2f;
+static V Local(const FGeometry& G,const FPointerEvent& E){return V(G.AbsoluteToLocal(E.GetScreenSpacePosition()));}
+static float Along(V P,V A,V B)
+{
+    const V AB=B-A;
+    return V::DotProduct(P-A,AB)/FMath::Max(.00001f,AB.SizeSquared());
+}
+static float Distance(V P,V A,V B){return (P-A-(B-A)*FMath::Clamp(Along(P,A,B),0.f,1.f)).Size();}
+static bool DoorTool(const FString& T){return T==TEXT("Door")||T==TEXT("Gate")||T==TEXT("Window");}
+static bool Liftable(const FMillItem& I){return I.IsRoom()||I.Kind==TEXT("Shaft");}
+static int32 SnapTo(double N,int32 Grid){return FMath::RoundToInt(N/Grid)*Grid;}
+}
+using namespace MillOrbit;
+
+void SMillOrbit::Construct(const FArguments& Args)
+{
+    Session=Args._Session;
+    SetClipping(EWidgetClipping::ClipToBounds);
+}
+void SMillOrbit::Cancel(){Mode=EMode::Idle;bInside=false;Invalidate(EInvalidateWidgetReason::Paint);}
+void SMillOrbit::Fit(){bFit=true;Invalidate(EInvalidateWidgetReason::Paint);}
+void SMillOrbit::Isolate(bool Value){bSolo=Value;Invalidate(EInvalidateWidgetReason::Paint);}
+void SMillOrbit::Tick(const FGeometry& G,double,float)
+{
+    Size=V(G.GetLocalSize());
+    if(bFit&&Size.X>64&&Size.Y>64)Frame();
+}
+V SMillOrbit::Project(FVector Point) const
+{
+    const FVector P=Point-Pivot;
+    float S,C;FMath::SinCos(&S,&C,Yaw);
+    return Size*.5f+Pan+V(P.X*C-P.Y*S,(P.X*S+P.Y*C)*FMath::Sin(Pitch)-P.Z*FMath::Cos(Pitch))*Zoom;
+}
+FVector SMillOrbit::Plane(V Point,double Elevation) const
+{
+    const V P=(Point-Size*.5f-Pan)/Zoom;
+    float S,C;FMath::SinCos(&S,&C,Yaw);
+    const double Depth=(P.Y+(Elevation-Pivot.Z)*FMath::Cos(Pitch))/FMath::Sin(Pitch);
+    return {Pivot.X+P.X*C+Depth*S,Pivot.Y-P.X*S+Depth*C,Elevation};
+}
+FIntPoint SMillOrbit::Snap(V Point) const
+{
+    const FVector At=Plane(Point,Session->Z);
+    return {SnapTo(At.X,Session->Grid),SnapTo(At.Y,Session->Grid)};
+}
+void SMillOrbit::Frame()
+{
+    FBox Box(ForceInit);
+    for(const auto& I:Session->Plan.Items)
+    {
+        Box+=FVector(I.X,I.Y,I.Z);Box+=FVector(I.Right(),I.Bottom(),I.Top());
+    }
+    if(!Box.IsValid){Box+=FVector(0,0,Session->Z);Box+=FVector(1800,1200,Session->Z+400);}
+    Pivot=Box.GetCenter();Pan=V::ZeroVector;Zoom=1;
+    V Range(300,200);
+    for(int Mask=0;Mask<8;++Mask)
+    {
+        const auto P=Project({Mask&1?Box.Min.X:Box.Max.X,Mask&2?Box.Min.Y:Box.Max.Y,Mask&4?Box.Min.Z:Box.Max.Z})-Size*.5f;
+        Range.X=FMath::Max(Range.X,FMath::Abs(P.X));Range.Y=FMath::Max(Range.Y,FMath::Abs(P.Y));
+    }
+    Zoom=FMath::Clamp(FMath::Min((Size.X-90)/(Range.X*2),(Size.Y-145)/(Range.Y*2)),.00025f,1.2f);
+    bFit=false;
+}
+V SMillOrbit::Grip(const FMillItem& I) const
+{
+    return Project({I.X+I.W*.5,I.Y+I.D*.5,double(I.Top())})-V(0,22);
+}
+int32 SMillOrbit::Pick(V P) const
+{
+    int32 Id=0;float Best=-1;
+    const int32 Z=Session->Z;
+    const FVector A=Plane(P,Z);
+    for(const auto& I:Session->Plan.Items)
+    {
+        if(I.Z!=Z)continue;
+        auto Hit=[&](float Score){if(Score>Best){Best=Score;Id=I.Id;}};
+        if(I.IsOpening())
+        {
+            const double MinZ=Z+(I.Kind==TEXT("Window")?100:0);
+            const auto L=Project(FVector(I.X,I.Y,MinZ)),R=Project(FVector(I.Right(),I.Bottom(),MinZ));
+            const float T=FMath::Clamp((P.X-L.X)/(FMath::Abs(R.X-L.X)>.01f?R.X-L.X:.01f),0.f,1.f);
+            const V B=L+(R-L)*T;
+            const float Dist=Distance(P,B,B-V(0,(I.Top()-MinZ)*Zoom*FMath::Cos(Pitch)));
+            if(Dist<8)Hit(100-Dist);
+            continue;
+        }
+        const V L=Project(FVector(I.X,I.Y,Z)),R=Project(FVector(I.Right(),I.Y,Z));
+        const V B=Project(FVector(I.Right(),I.Bottom(),Z)),D=Project(FVector(I.X,I.Bottom(),Z));
+        const bool Base=A.X>=I.X&&A.X<=I.Right()&&A.Y>=I.Y&&A.Y<=I.Bottom();
+        const float Height=I.H*Zoom*FMath::Cos(Pitch);
+        const V Up(0,Height);
+        if(I.IsRoom())
+        {
+            if(Base)Hit(10);
+            const float Edge=FMath::Min(FMath::Min(Distance(P,L,R),Distance(P,R,B)),FMath::Min(Distance(P,B,D),Distance(P,D,L)));
+            if(Edge<6)Hit(22-Edge);
+            if(Distance(P,L-Up,R-Up)<6||Distance(P,R-Up,B-Up)<6||Distance(P,B-Up,D-Up)<6||
+               Distance(P,D-Up,L-Up)<6||Distance(P,L,L-Up)<5||Distance(P,R,R-Up)<5||
+               Distance(P,B,B-Up)<5||Distance(P,D,D-Up)<5)Hit(24);
+            const auto Roof=Plane(P,I.Top());
+            if(Roof.X>=I.X&&Roof.X<=I.Right()&&Roof.Y>=I.Y&&Roof.Y<=I.Bottom())Hit(5);
+        }
+        // Orthographic ray versus the real box, including narrow shafts seen from the side.
+        const auto Delta=Plane(P,I.Top())-A;
+        double Near=0,Far=1;
+        auto Clip=[&](double X,double DX,double Min,double Max)
+        {
+            if(FMath::Abs(DX)<.00001)return X>=Min&&X<=Max;
+            double U=(Min-X)/DX,W=(Max-X)/DX;
+            Near=FMath::Max(Near,FMath::Min(U,W));Far=FMath::Min(Far,FMath::Max(U,W));return Near<=Far;
+        };
+        if(Clip(A.X,Delta.X,I.X,I.Right())&&Clip(A.Y,Delta.Y,I.Y,I.Bottom()))
+            Hit(I.IsRoom()?2+Far:(I.Kind==TEXT("Deck")?30:I.Kind==TEXT("Shaft")?60:40)+(Base?4:0)+Far);
+    }
+    return Id;
+}
+
+FMillItem SMillOrbit::Opening(V At) const
+{
+    // Intersect the cursor ray with wall planes on the active storey. Prefer the
+    // opening whose mid-height passes nearest the cursor, even for an end wall.
+    const int32 Z=Session->Z;
+    const auto Base=Plane(At,Z),Ray=Plane(At,Z+1)-Base;
+    FMillItem Best;
+    Best.Kind=Best.Name=Session->Tool;Best.Z=Z;
+    Best.H=Best.Kind==TEXT("Gate")?350:Best.Kind==TEXT("Window")?220:240;
+    const int32 Width=Best.Kind==TEXT("Gate")?320:160;
+    const double Aim=Best.Kind==TEXT("Window")?160:Best.H*.5;
+    float Score=MAX_flt;
+    for(const auto& I:Session->Plan.Items)if(I.IsRoom()&&I.Z<=Z&&I.Top()>Z)
+    {
+        auto Try=[&](bool Vertical,int32 Wall,int32 Lo,int32 Hi)
+        {
+            const double Perp=Vertical?Ray.X:Ray.Y;
+            if(Hi-Lo<Width+40||FMath::Abs(Perp)<.0001)return;
+            const double H=(Wall-(Vertical?Base.X:Base.Y))/Perp;
+            if(H<-12/Zoom||H>Best.H+12/Zoom)return;
+            const double U=Vertical?Base.Y+H*Ray.Y:Base.X+H*Ray.X;
+            if(U<Lo-10/Zoom||U>Hi+10/Zoom)return;
+            const int32 Mid=FMath::Clamp(SnapTo(U,Session->Grid),Lo+20+Width/2,Hi-20-Width/2);
+            const V Anchor=Project(Vertical?FVector(Wall,Mid,Z+Aim):FVector(Mid,Wall,Z+Aim));
+            const float Error=(At-Anchor).Size();
+            if(Error>=Score)return;
+            Score=Error;
+            Best.W=Vertical?0:Width;Best.D=Vertical?Width:0;
+            Best.X=Vertical?Wall:Mid-Width/2;Best.Y=Vertical?Mid-Width/2:Wall;
+        };
+        Try(true,I.X,I.Y,I.Bottom());Try(true,I.Right(),I.Y,I.Bottom());
+        Try(false,I.Y,I.X,I.Right());Try(false,I.Bottom(),I.X,I.Right());
+    }
+    if(Score==MAX_flt)
+    {
+        auto XY=Snap(At); Best.X=XY.X;Best.Y=XY.Y;
+    }
+    return Best;
+}
+
+TOptional<FMillItem> SMillOrbit::Draft() const
+{
+    if((!bInside&&Mode!=EMode::Height)||Mode==EMode::Orbit||Mode==EMode::Pan)return {};
+    if(Mode==EMode::Draw||Mode==EMode::Idle)
+    {
+        if(Session->Tool==TEXT("Select"))return {};
+        if(DoorTool(Session->Tool))return Opening(Pointer);
+        const auto At=Snap(Pointer);
+        return Session->NewItem(Mode==EMode::Draw&&(Pointer-Press).Size()>3?Snap(Press):At,At);
+    }
+    if(Session->Selected!=Source.Id||(Pointer-Press).Size()<3)return {};
+    auto I=Source;
+    if(Mode==EMode::Height)
+    {
+        const int Delta=SnapTo((Press.Y-Pointer.Y)/(Zoom*FMath::Cos(Pitch)),25);
+        I.H=FMath::Max(25,Source.H+Delta);
+        for(int Floor:Session->Plan.Floors)if(Floor>I.Z&&FMath::Abs(I.Top()-Floor)<=12)I.H=Floor-I.Z;
+    }
+    else if(Mode==EMode::Resize)
+    {
+        auto XY=Snap(Pointer);
+        I.W=FMath::Max(10,XY.X-I.X);I.D=FMath::Max(10,XY.Y-I.Y);
+    }
+    else if(I.IsOpening())
+    {
+        const V A=Project(FVector(I.X,I.Y,I.Z)),B=Project(FVector(I.Right(),I.Bottom(),I.Z));
+        const int32 Offset=SnapTo(Along(Pointer-Press,V::ZeroVector,B-A)*(I.W+I.D),Session->Grid);
+        if(I.W)I.X+=Offset;else I.Y+=Offset;
+    }
+    else
+    {
+        const FVector Delta=Plane(Pointer,I.Z)-Plane(Press,I.Z);
+        I.X+=SnapTo(Delta.X,Session->Grid);I.Y+=SnapTo(Delta.Y,Session->Grid);
+    }
+    if(I.W==Source.W&&I.D==Source.D&&I.X==Source.X&&I.Y==Source.Y&&I.H==Source.H)return {};
+    return I;
+}
+
+FReply SMillOrbit::OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
+{
+    if(Mode!=EMode::Idle)return FReply::Handled();
+    Pointer=Press=Local(G,E);bInside=true;Button=E.GetEffectingButton();
+    InitialPan=Pan;InitialYaw=Yaw;InitialPitch=Pitch;
+    if(Button==EKeys::MiddleMouseButton||(Button==EKeys::RightMouseButton&&E.IsShiftDown()))Mode=EMode::Pan;
+    else if(Button==EKeys::RightMouseButton)Mode=EMode::Orbit;
+    else if(Button==EKeys::LeftMouseButton)
+    {
+        if(Session->Tool!=TEXT("Select"))Mode=EMode::Draw;
+        else
+        {
+            if(const auto* Sel=Session->Current();Sel&&Liftable(*Sel))
+            {
+                const auto Diff=Pointer-Grip(*Sel);
+                if(FMath::Abs(Diff.X)<45&&FMath::Abs(Diff.Y)<13)Mode=EMode::Height;
+                else if((Pointer-Project(FVector(Sel->Right(),Sel->Bottom(),Sel->Z))).Size()<7)Mode=EMode::Resize;
+            }
+            if(Mode==EMode::Idle)
+            {
+                const int32 Id=Pick(Pointer);
+                Session->Select(Id);
+                Mode=Id?EMode::Move:EMode::Orbit;
+            }
+            if(const auto* Sel=Session->Current())Source=*Sel;
+        }
+    }
+    else return FReply::Unhandled();
+    if(Mode==EMode::Orbit)
+    {
+        // Keep the part being inspected in view after zooming or panning.
+        Pivot=Plane(Size*.5f,Session->Z);
+        Pan=V::ZeroVector;
+    }
+    Invalidate(EInvalidateWidgetReason::Paint);
+    return FReply::Handled().SetUserFocus(SharedThis(this),EFocusCause::Mouse).CaptureMouse(SharedThis(this));
+}
+FReply SMillOrbit::OnMouseMove(const FGeometry& G,const FPointerEvent& E)
+{
+    Pointer=Local(G,E);bInside=G.IsUnderLocation(E.GetScreenSpacePosition());
+    const V Delta=Pointer-Press;
+    if(Mode==EMode::Orbit)
+    {
+        Yaw=FMath::UnwindRadians(InitialYaw+Delta.X*.008f);
+        Pitch=FMath::Clamp(InitialPitch+Delta.Y*.007f,.12f,1.43f);
+    }
+    if(Mode==EMode::Pan)Pan=InitialPan+Delta;
+    Invalidate(EInvalidateWidgetReason::Paint);
+    return FReply::Handled();
+}
+FReply SMillOrbit::OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E)
+{
+    if(Mode==EMode::Idle||Button!=E.GetEffectingButton())return FReply::Unhandled();
+    OnMouseMove(G,E);
+    const auto Item=Draft();Mode=EMode::Idle;
+    if(Item)Session->Commit(*Item);
+    Invalidate(EInvalidateWidgetReason::Paint);
+    return FReply::Handled().ReleaseMouseCapture();
+}
+FReply SMillOrbit::OnMouseWheel(const FGeometry& G,const FPointerEvent& E)
+{
+    if(Mode!=EMode::Idle)return FReply::Handled();
+    Pointer=Local(G,E);
+    const FVector Anchor=Plane(Pointer,Session->Z);
+    Zoom=FMath::Clamp(Zoom*FMath::Pow(1.17f,E.GetWheelDelta()),.00025f,3.0f);
+    Pan+=Pointer-Project(Anchor);
+    Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();
+}
+void SMillOrbit::OnMouseLeave(const FPointerEvent& E){bInside=false;SLeafWidget::OnMouseLeave(E);Invalidate(EInvalidateWidgetReason::Paint);}
+void SMillOrbit::OnMouseCaptureLost(const FCaptureLostEvent& E){Cancel();SLeafWidget::OnMouseCaptureLost(E);}
+FCursorReply SMillOrbit::OnCursorQuery(const FGeometry& G,const FPointerEvent& E) const
+{
+    if(Mode==EMode::Orbit||Mode==EMode::Pan||Mode==EMode::Move)return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
+    if(Session->Tool!=TEXT("Select"))return FCursorReply::Cursor(EMouseCursor::Crosshairs);
+    const auto At=Local(G,E);
+    if(const auto* I=Session->Current();I&&Liftable(*I))
+    {
+        const auto D=At-Grip(*I);
+        if(Mode==EMode::Height||(FMath::Abs(D.X)<45&&FMath::Abs(D.Y)<13))return FCursorReply::Cursor(EMouseCursor::ResizeUpDown);
+    }
+    return FCursorReply::Cursor(Pick(At)?EMouseCursor::GrabHand:EMouseCursor::Default);
+}
+FReply SMillOrbit::OnKeyDown(const FGeometry&,const FKeyEvent& E)
+{
+    const auto K=E.GetKey();
+    if(K==EKeys::Escape)
+    {
+        if(Mode==EMode::Idle)Session->Use(TEXT("Select"));
+        Cancel();return FReply::Handled().ReleaseMouseCapture();
+    }
+    if(Mode!=EMode::Idle)return FReply::Handled();
+    if(K==EKeys::F)Fit();
+    else if(K==EKeys::Delete)Session->Remove();
+    else if(K==EKeys::R)Session->Rotate();
+    else if(E.IsControlDown()&&K==EKeys::D)Session->Duplicate();
+    else if(E.IsControlDown()&&K==EKeys::Z&&!E.IsShiftDown())Session->Undo();
+    else if(E.IsControlDown()&&(K==EKeys::Y||K==EKeys::Z))Session->Redo();
+    else return FReply::Unhandled();
+    return FReply::Handled();
+}

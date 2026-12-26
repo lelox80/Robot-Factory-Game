@@ -6,7 +6,15 @@ Starte **Factory Builder.cmd**. Beim ersten Start erscheint der Grundriss von **
 
 1. **Walk** erzeugt ein begehbares Gebäude in einer unbenannten Arbeitskarte. Die Vorlage FactoryBlockout und die Spielkarten bleiben erhalten.
 2. Durch das Tor geht es in die Werkstatt. Rechts liegt der Abgang zum Pumpenraum und zum Wartungsgang. Links geht es auf die erste Etage. Durch die Tür gelangst du auf die Galerie der Pressenhalle. Zurück im Kontrollraum führt die nächste Treppe hinauf zur Brücke.
-3. **F1**, dann **R** bringt dich zum Start. **Esc** beendet den Spieltest. Mit **Build 3D** wechselst du in den Unreal-Viewport. Hole den Grundriss mit **Tools → Factory Studio** oder über sein minimiertes Fenster zurück.
+3. Jeder **Walk** startet mit **God mode**. Du kannst unbegrenzt sprinten und bist vor Schaden geschützt. **F1 → Builder → G** schaltet die normalen Regeln ein oder den Schutz wieder an. **R** bringt dich zum Start und behält die Einstellung bei. **F1** schließt das Menü, **Esc** beendet den Spieltest.
+
+## Direkt in 3D bauen
+
+- **Plan** und **3D** über der Zeichenfläche zeigen denselben Entwurf. Nach einem Klick in die Zeichenfläche wechselt **Tab** zwischen den Ansichten. **Build 3D** erzeugt dagegen die Arbeitskarte im Unreal-Viewport. Über **Tools → Factory Studio** kommst du zurück.
+- In **3D** mit der rechten Maustaste ziehen, um das Gebäude zu drehen und zu kippen. Mit gedrücktem Mausrad oder Umschalt + rechter Maustaste verschieben. Am Zeiger zoomen mit dem Mausrad. **F** passt das Gebäude ins Bild ein.
+- Wähle oben dein Geschoss. Mit **All** siehst du die anderen Ebenen blasser. Ein Klick wechselt auf **Solo** und blendet sie aus. Bearbeitet wird das aktive Geschoss.
+- Unter **Select & move** einen Raum oder Schacht anklicken. Den orangefarbenen **H**-Griff hoch oder herunter ziehen, um die Höhe in 25-cm-Schritten zu ändern. Ziehe am unteren Quadrat für die Grundfläche. Mit **Shaft** zeichnest du einen neuen Schacht auf der aktiven Ebene.
+- Mit **Door** auf eine Wand klicken. Unter **Select & move** Türen, Tore und Fenster entlang ihrer Wand verschieben. **Strg+Z** macht die letzte Änderung auch nach einem Ansichtswechsel rückgängig.
 
 ## Eine eigene Fabrik zeichnen
 

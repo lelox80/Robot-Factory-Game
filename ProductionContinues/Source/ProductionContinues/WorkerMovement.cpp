@@ -93,7 +93,7 @@ void FWorkerMovement::Update(double Dt, bool Concealed, bool Drill)
     if (G->Hit(EKeys::L)) Action("torch");
     if (Rig.Traverse.Active())
     {
-        UpdateGripEnergy(Dt);
+        if (!G->bBuilderGodMode) UpdateGripEnergy(Dt);
         Rig.Traverse.Tick(*G, Dt);
         G->NoiseRadius = Rig.Traverse.Hanging() && !G->Hit(EKeys::SpaceBar) ? 0 : 550;
         if (!Rig.Traverse.Active() && !G->Movement->IsFalling()) Landing = .24;
@@ -117,7 +117,7 @@ void FWorkerMovement::Update(double Dt, bool Concealed, bool Drill)
     if (!Ground || G->bOpen || Drill || G->bExhausted || !G->Hit(EKeys::SpaceBar) ||
         G->Player->IsMoveInputIgnored() || G->Hit(EKeys::E) || G->Held.Contains(EKeys::C) ||
         (G->CurrentGait() != EGait::Walk && G->CurrentGait() != EGait::Sprint)) return;
-    if (G->Meter.IsValid())
+    if (!G->bBuilderGodMode && G->Meter.IsValid())
     {
         void *Data = G->Meter->ContainerPtrToValuePtr<void>(G->Pawn);
         double Energy = G->Meter->GetFloatingPointPropertyValue(Data);
