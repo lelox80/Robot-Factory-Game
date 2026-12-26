@@ -32,6 +32,10 @@ struct FMillSession
     void Redo();
     void Storey(int32 At);
     void Stack();
+    void Extend(int32 Direction);
+    void Widen();
+    void Mirror();
+    void RemoveLevel();
     void Split(bool bHorizontal);
     void Join();
     void Example();
@@ -40,7 +44,7 @@ struct FMillSession
     int32 Rise() const;
     TArray<FMillIssue> Issues() const;
     bool Save(const FString& Key,bool bBackup=true) const;
-    bool Load(const FString& Key);
+    bool Load(const FString& Key,bool Backup=false);
     void Recover();
     static FString Directory();
     static TArray<FString> Documents();

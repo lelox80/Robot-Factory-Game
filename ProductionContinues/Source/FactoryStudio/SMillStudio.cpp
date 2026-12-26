@@ -1,6 +1,8 @@
 #include "SMillStudio.h"
 #include "SMillCanvas.h"
+#include "SMillSection.h"
 #include "MillCatalog.h"
+#include "MillPresets.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -14,6 +16,7 @@
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Misc/MessageDialog.h"
+#include "HAL/FileManager.h"
 
 namespace MillUI
 {
@@ -76,7 +79,7 @@ using namespace MillUI;
 
 void SMillStudio::Construct(const FArguments& Args)
 {
-    S=Args._Session;BuildPlan=Args._Build;FileName=S->Document;
+    S=Args._Session;BuildPlan=Args._Build;FileName=S->Document.IsEmpty()?TEXT("Untitled"):S->Document;
     auto Header=SNew(SHorizontalBox);
     Cell(Header,Tint(Label(TEXT(" TH "),13,Ground,true),Mint,FMargin(4,5)),10);
     Cell(Header,SNew(SVerticalBox)
@@ -162,6 +165,7 @@ void SMillStudio::Library()
     Tool(TEXT("Access"),TEXT("Deck"),TEXT("Walkway"));
     Tool(TEXT("Access"),TEXT("Shaft"),TEXT("Shaft"));
     Tool(TEXT("Access"),TEXT("Start"),TEXT("Player start"),TEXT("Icons.Play"));
+    for(const auto& P:MillPresets())Tool(TEXT("Room presets"),P.Label,P.Label,TEXT("Icons.Plus"));
     for(const auto& P:MillCatalog())Tool(P.Group,P.Kind,P.Label);
 }
 
@@ -233,12 +237,25 @@ void SMillStudio::InspectItem()
         {
             Hint(FString::Printf(TEXT("%.1f m²    /    roof at %s m"),double(I.W)*I.D/10000.,*M(I.Top())));
             Line(Inspector,Button(TEXT("Stack above roof"),[this]{S->Stack();},1,TEXT("Create another room with this footprint on the roof")));
+            auto Edges=SNew(SHorizontalBox);
+            const TCHAR* Dirs[]={TEXT("E"),TEXT("S"),TEXT("W"),TEXT("N")};
+            Cell(Edges,Label(TEXT("Attach"),9,Muted),6);
+            for(int32 D:{3,0,1,2})Edges->AddSlot().FillWidth(1)[Button(Dirs[D],[this,D]{S->Extend(D);Canvas->Fit();},0,TEXT("Attach a matching room and shared door on this side"))];
+            Line(Inspector,Edges);
             Line(Inspector,Pair(Button(TEXT("Split X"),[this]{S->Split(false);}),Button(TEXT("Split Y"),[this]{S->Split(true);})));
-            Line(Inspector,Button(TEXT("Merge neighbour"),[this]{S->Join();},0,TEXT("Joins the first matching full edge and removes interior openings. Undo to reverse.")));
+            Line(Inspector,Pair(Button(TEXT("Merge"),[this]{S->Join();},0,TEXT("Joins the first matching full edge and removes interior openings. Undo to reverse.")),
+                Button(TEXT("Mirror"),[this]{S->Mirror();},0,TEXT("Mirror contents left to right. Keep wall openings."))));
         }
-        if(I.IsOpening()) Hint(TEXT("Drag along the wall. Both sides of a shared opening move together."));
-        if(I.Kind==TEXT("Stair"))Hint(TEXT("Arrow points uphill. Landing included in length. Floor opening is automatic."));
-        Line(Inspector,Pair(Button(TEXT("Turn 90°"),[this]{S->Rotate();}),Button(TEXT("Copy"),[this]{S->Duplicate();})));
+        if(I.IsOpening())
+        {
+            Hint(TEXT("Drag along the wall. Both sides of a shared opening move together."));
+            Line(Inspector,Button(TEXT("Open full span"),[this]{S->Widen();},3,TEXT("Open the shared span, leaving 20 cm corner posts.")));
+        }
+        else
+        {
+            if(I.Kind==TEXT("Stair"))Hint(TEXT("Arrow points uphill. Landing included in length. Floor opening is automatic."));
+            Line(Inspector,Pair(Button(TEXT("Turn 90°"),[this]{S->Rotate();}),Button(TEXT("Copy"),[this]{S->Duplicate();})));
+        }
         Line(Inspector,Button(TEXT("Remove"),[this]{S->Remove();}));
     }
     else
@@ -248,6 +265,8 @@ void SMillStudio::InspectItem()
         Hint(S->Message);
         if(S->Tool!=TEXT("Select"))Line(Inspector,Button(TEXT("Turn 90°    /    R"),[this]{S->Rotate();}));
     }
+    Line(Inspector,Heading(TEXT("Building section")));
+    Line(Inspector,SNew(SMillSection).Session(S));
     Line(Inspector,Heading(TEXT("Plan settings")));
     auto Steps=SNew(SHorizontalBox);
     for(int32 Step:{10,25,50,100})
@@ -259,6 +278,7 @@ void SMillStudio::InspectItem()
     Line(Inspector,Heading(TEXT("Elevations")));
     Number(TEXT("Go / add"),S->Z,[this](int32 V){S->Storey(V);});
     Hint(TEXT("Enter an elevation to add a custom level."));
+    if(S->Z!=0) Line(Inspector,Button(TEXT("Remove empty level"),[this]{S->RemoveLevel();}));
     for(int32 N=S->Plan.Floors.Num()-1;N>=0;--N)
     {
         int32 At=S->Plan.Floors[N],Count=0;
@@ -269,6 +289,7 @@ void SMillStudio::InspectItem()
 }
 void SMillStudio::SavePlan()
 {
+    if(Panel!=EPanel::Files && S->Document.IsEmpty()){Panel=EPanel::Files;Inspect();return;}
     if(!FMillSession::ValidKey(FileName)||FileName.StartsWith(TEXT("_")))
     {
         S->Message=TEXT("Use a name with letters, digits, spaces or hyphens.");
@@ -291,10 +312,17 @@ void SMillStudio::Files()
     Line(Inspector,Button(TEXT("Foundry example"),[this]{FileName=TEXT("Foundry");S->Document.Empty();S->Example();Canvas->Fit();}));
     Line(Inspector,Heading(TEXT("Open a plan")));
     for(const FString& Key:FMillSession::Documents())
+    {
         Line(Inspector,Button(Key,[this,Key]{
             if(S->Load(Key)){FileName=Key;Canvas->Fit();}
             else S->Say(TEXT("Could not read the selected plan. Layout unchanged."));
         }));
+        if(IFileManager::Get().FileExists(*(FMillSession::Directory()/(Key+TEXT(".json.bak")))))
+            Line(Inspector,Button(TEXT("Restore prior copy"),[this,Key]{
+                if(S->Load(Key,true)){FileName=Key;Canvas->Fit();}
+                else S->Say(TEXT("Could not read the backup. Layout unchanged."));
+            },3));
+    }
 }
 void SMillStudio::Checks()
 {

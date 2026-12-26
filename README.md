@@ -8,9 +8,9 @@ Use main as the starting point for new work. Open **THALOS starten.cmd** after b
 
 See [Weathered kit](AssetKits/Weathered/README.md) and [Storm sky](AssetKits/Storm/README.md) for editable art. The six staff storage meshes are in `Content/Kits/StaffStorage`. Their source and import tools are in `Kit`.
 
-## Factory Builder 0.1
+## Factory Builder 0.2
 
-Open **Factory Builder.cmd** to edit the separate FactoryBlockout example in UE 5.9. For a fresh checkout, build the editor module as below first. Open **Tools → Factory Builder → Open builder** to restore the palette. Save your own map copy before changing the layout. See the [German building guide](Docs/FactoryBuilder.md) for connected rooms, stairs, spline decks, asset requests and editing the Blender kit.
+Build the editor as below, then open **Factory Builder.cmd**. **Walk** tests the example across four floors. **Plans → Blank plan** starts an empty design. Use **Draw room**, pull the H grip and choose **Stack above roof**. **Tools → Factory Studio** brings the floor plan back after Build 3D. Save named plans separately from generated Unreal maps. See the [German building guide](Docs/FactoryBuilder.md) for controls, storage, the legacy 0.1 palette and the Blender kit.
 
 A first-person factory prototype in Unreal Engine 5.9. The main World Partition level is `THALOS`. The separate `Workshop` demo includes a conveyor, a head inspection station, and lockers you can hide in.
 

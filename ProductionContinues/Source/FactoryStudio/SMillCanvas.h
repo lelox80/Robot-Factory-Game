@@ -13,6 +13,7 @@ public:
 
     void Construct(const FArguments& Args);
     void Fit();
+    bool TestGestures();
     bool SupportsKeyboardFocus() const override { return true; }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D(420, 320); }
     void Tick(const FGeometry&, double, float) override;

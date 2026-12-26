@@ -215,8 +215,9 @@ class FFactoryStudioModule final : public IModuleInterface
                 TArray<FColor> Pixels;FIntVector Size(0);
                 if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
                     Snapshot(TEXT("FactoryStudio.png"),Pixels,Size.X,Size.Y);
+                Passed=UI->Canvas->TestGestures();
             }
-            Passed=RunMillChecks(World());
+            Passed&=RunMillChecks(World());
             if(!Generate(true)){UE_LOG(LogTemp,Error,TEXT("Mill preview failed: %s"),*Session->Message);Phase=3;Passed=false;}
             else ++Phase;
             return true;

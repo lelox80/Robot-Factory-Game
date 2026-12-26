@@ -651,3 +651,36 @@ int32 SMillCanvas::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
     }
     return Ink.Layer + 3;
 }
+
+// Drive the actual widget handlers with screen-space positions at the active DPI.
+bool SMillCanvas::TestGestures()
+{
+    if(!Session->bTesting)return false;
+    const auto G=GetCachedGeometry();
+    auto DragAt=[&](FVector2f A,FVector2f B)
+    {
+        const TSet<FKey> Buttons={EKeys::LeftMouseButton};
+        const FVector2D From=G.LocalToAbsolute(A),To=G.LocalToAbsolute(B);
+        FPointerEvent Down(0,From,From,Buttons,EKeys::LeftMouseButton,0,FModifierKeysState());
+        FPointerEvent Move(0,To,From,Buttons,EKeys::LeftMouseButton,0,FModifierKeysState());
+        OnMouseButtonDown(G,Down);OnMouseMove(G,Move);OnMouseButtonUp(G,Move);
+    };
+    Session->Blank();
+    DragAt(Screen(600,400),Screen(1800,1200));
+    bool Result=Session->Current() && Session->Current()->W==1200 && Session->Current()->D==800;
+    if(Result)
+    {
+        const auto GripPoint=HeightGrip(*Session->Current());
+        DragAt(GripPoint,GripPoint-FVector2f(0,40));
+        Result=Session->Current()&&Session->Current()->H==600;
+    }
+    Session->Use(TEXT("Room"));DragAt(Screen(1800,400),Screen(2600,1200));
+    Session->Use(TEXT("Door"));DragAt(Screen(1800,800),Screen(1800,800));
+    DragAt(Screen(1800,800),Screen(1800,950));
+    Result&=Session->Current()&&Session->Current()->IsOpening()&&Session->Current()->Y==870;
+    Session->Undo();
+    Result&=Session->Current()&&Session->Current()->Y==720;
+    Session->Example();
+    UE_LOG(LogTemp,Display,TEXT("Mill canvas gestures %s"),Result?TEXT("PASSED"):TEXT("FAILED"));
+    return Result;
+}

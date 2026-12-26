@@ -1,10 +1,43 @@
-# Factory Builder 0.1
+# Factory Builder 0.2
+
+## Ein Rundgang in zwei Minuten
+
+Starte **Factory Builder.cmd**. Beim ersten Start erscheint der Grundriss von **Foundry**. Später öffnet sich die letzte automatisch gesicherte Arbeitsfassung. **Plans → Foundry example** lädt das Beispiel erneut. Sichere deinen eigenen Plan vorher unter einem Namen.
+
+1. **Walk** erzeugt ein begehbares Gebäude in einer unbenannten Arbeitskarte. Die Vorlage FactoryBlockout und die Spielkarten bleiben erhalten.
+2. Durch das Tor geht es in die Werkstatt. Rechts liegt der Abgang zum Pumpenraum und zum Wartungsgang. Links geht es auf die erste Etage. Durch die Tür gelangst du auf die Galerie der Pressenhalle. Zurück im Kontrollraum führt die nächste Treppe hinauf zur Brücke.
+3. **F1**, dann **R** bringt dich zum Start. **Esc** beendet den Spieltest. Mit **Build 3D** wechselst du in den Unreal-Viewport. Hole den Grundriss mit **Tools → Factory Studio** oder über sein minimiertes Fenster zurück.
+
+## Eine eigene Fabrik zeichnen
+
+- **Plans → Blank plan** öffnet die freie Zeichenfläche. Rechts- oder Mittelklick und Ziehen verschiebt den Plan. Das Mausrad zoomt am Zeiger. **F** zeigt das gesamte Gebäude. Nach dem Wechsel aus einem Textfeld einmal in den Plan klicken.
+- **Draw room** wählen und zwei Ecken aufziehen. Ein Klick setzt die Standardgröße. Wände oder Eckgriffe ziehen. Alle Zahlen rechts sind Meter, das Raster ist in Zentimetern beschriftet. **H** über dem ausgewählten Raum nach oben ziehen. Die Höhe schließt die 20 cm starke Deckenplatte ein. Auf den Geschossen dazwischen bleibt die Halle frei.
+- **Stack above roof** setzt eine weitere Raumzelle genau auf das Dach. **+ Floor** und **- Floor** ergänzen Arbeitsebenen in 4-m-Schritten. **Go / add** legt eine beliebige Höhenlage in Metern an, auch unter null. **Ghost** zeigt benachbarte Etagen als Orientierung. Der Schnitt rechts verläuft durch die Mitte der Auswahl. **Roofs off** lässt die obersten Decken beim nächsten Aufbau weg.
+- **Attach** schließt einen Raum mit Durchgang an der gewählten Seite an. N liegt im Plan oben, E rechts. Alternativ bündig anzeichnen und **Door**, **Industrial gate** oder **Window** auf die gemeinsame Linie setzen. Eine Öffnung mit der Maus verschieben. Bei einem Konflikt mit einer Ecke, einer Decke oder dem Nachbarraum bleibt der letzte gültige Stand bestehen. Gebundene Räume bei Bedarf zuerst durch Entfernen der Öffnung lösen. **Open full span** öffnet den gemeinsamen Wandabschnitt bis auf die Eckpfosten. Mit mehreren Rechtecken entstehen verwinkelte Räume.
+- **Split X/Y** teilt mittig am Raster. **Merge** verbindet den ersten passenden Nachbarn mit voller gemeinsamer Kante und gleicher Höhe. **Mirror** spiegelt die Einrichtung horizontal. **Copy** kopiert Raum und Einrichtung nach rechts, ohne Türverbindungen und Startpunkt. Verschieben trägt die enthaltene Einrichtung auf der Grundebene mit. Größenänderungen lassen die Objekte stehen. **Remove** entfernt nur die Auswahl.
+- **Stairs** vom Fuß bis zum Ende des oberen Podests ziehen. Ein Klick berechnet eine Standardlänge. Der Pfeil zeigt bergauf. Für 4 m Höhe mindestens 7,10 m Länge einschließlich 1,50 m Podest einplanen. Den oberen Raum oder **Walkway** auf der Zielhöhe anlegen. **Shaft** spart obere Böden aus. Geländer an offenen Kanten, Kopffreiheit und Absturzgefahr selbst prüfen.
+- Über die Suche findest du acht Raumvorlagen und 48 skalierbare Objekttypen. Für eine Vorlage den Startpunkt anklicken. Einrichtungsgegenstände bleiben einzeln editierbar. Probiere **Press hall**, **Quality control**, **Vent**, **Tunnel**, **Belt** und **Rack**. Mit **R** drehen, **Ctrl+D** kopieren, **Delete** löschen, **Esc** abbrechen und **Ctrl+Z/Y** rückgängig machen oder wiederholen. Die Anlagen sind statisch. Der Entwurf simuliert keine Produktionsabläufe.
+- **Player start** auf freie Bodenfläche setzen. **Validate** sucht unter anderem nach fehlenden Routen über Türen und Treppen. Die Liste ist anklickbar. Sie ersetzt keine Kollisions- oder Navigationsprüfung im Spiel. Eine Tür in der Höhe benötigt auf beiden Seiten begehbaren Boden. **Walk** testet den aktuellen Entwurf.
+
+## Speichern
+
+**Plans → Save named plan** legt eine lokale JSON-Datei unter `ProductionContinues/Saved/FactoryBuilder/Plans` ab. Beim Überschreiben bleibt eine vorherige Fassung als **Restore prior copy** erhalten. Die Arbeitsfassung liegt separat in `_Recovery.json`. Diese Dateien liegen außerhalb von Git. Wichtige Pläne zusätzlich sichern, auch vor der Bereinigung von Saved. Rückgängig-Schritte gelten für die laufende Sitzung.
+
+Das 3D-Ergebnis ist ein erzeugter Actor. Er wird beim nächsten Aufbau in der Arbeitskarte ersetzt. **File → Save Current Level As** speichert eine eigene Unreal-Karte. Zusätzliche Detailarbeit separat sichern. Der Editor liest manuelle Änderungen der 3D-Geometrie nicht zurück in den Grundriss. Zur Vorschau aus einer anderen Karte zunächst speichern und die unveränderte Vorlage FactoryBlockout öffnen.
+
+## Automatischer Test
+
+Bei geschlossenem Editor den Editor wie im README bauen. Für eine eigene Testsitzung `UnrealEditor.exe` mit der Projektdatei und `/Game/FactoryBlockout -MillChecks -dx11 -nosplash -unattended -NoSound` starten. Dieser Modus legt Aufnahmen in Saved ab, testet einen temporären Plan, die Zeichenfläche, die Gebäudekollision und den Rundgang und beendet die Testsitzung. Exitcode und alle drei Logmeldungen prüfen. Erwartet werden `Mill canvas gestures PASSED`, `MillChecks PASSED` und `Factory Studio integration PASSED`.
+
+## Bisherige Palette 0.1
+
+Für ältere Karten bleibt **Tools → Factory Builder → Open builder** erhalten. Die beiden Werkzeuge haben getrennte Datenmodelle. Bestehende 0.1-Karten werden nicht automatisch konvertiert. Die folgenden Abschnitte betreffen nur die alte Palette.
 
 Du baust den Grundriss in Unreal Engine 5.9. Alle Maße in Details sind Zentimeter. Die Vorlage ist unabhängig von THALOS und Workshop.
 
 ## Dein erster Durchgang
 
-1. Starte **Factory Builder.cmd** im Projektordner. Die Palette ist auch unter **Tools → Factory Builder → Open builder** erreichbar. Zieh ihren Tab bei Bedarf neben den Outliner.
+1. Öffne FactoryBlockout in Unreal und wähle **Tools → Factory Builder → Open builder**. Zieh den Tab bei Bedarf neben den Outliner.
 2. Drücke **Play**. Im ersten Raum gehst du gerade durch die Tür und die Treppe hoch. Vom Steg aus siehst du die Halle. Durch das große Tor auf der rechten Seite gelangst du ins Lager. Mit **F1** und dann **R** kommst du zum Spielstart zurück, mit **Esc** zum Bauen.
 3. Speichere vor größeren Umbauten eine eigene Kopie über **File → Save Current Level As**. Öffne sie beim nächsten Mal über **File → Recent Levels**. Der Starter öffnet immer die Vorlage. Die Karte enthält unter **System** die Beleuchtung, den PlayerStart und die Spielhilfen. Behalte diesen Ordner. **Example** enthält die frei veränderbaren Beispiele.
 4. Wähle im Outliner **Example → Rooms → 01  Entry**. Mit **South −X** baust du hinter dem Startpunkt einen Nachbarraum. Die beiden Öffnungen passen zusammen. **Ctrl+Z** nimmt den Schritt zurück.

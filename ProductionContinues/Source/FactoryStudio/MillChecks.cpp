@@ -1,4 +1,6 @@
 #include "MillSession.h"
+#include "MillPresets.h"
+#include "HAL/FileManager.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "JsonObjectConverter.h"
@@ -37,11 +39,58 @@ bool RunMillChecks(UWorld* World)
            !FMillSession::ValidKey(TEXT("../Other")) && !FMillSession::ValidKey(TEXT("A\\B")) &&
            !FMillSession::ValidKey(TEXT("")),TEXT("Document name boundaries"));
 
+    for(const auto& K:MillPresets())for(int32 T=0;T<4;++T)
+    {
+        S.Blank();S.Use(K.Label);S.Turn=T;
+        S.Commit(S.NewItem({-300,900},{-300,900}));
+        const auto* R=S.Current();
+        bool OK=R&&R->IsRoom()&&S.Plan.Items.Num()==K.Props.Num()+1;
+        for(const auto& P:S.Plan.Items)
+            if(OK&&!P.IsRoom())OK=P.X>=R->X&&P.Y>=R->Y&&P.Right()<=R->Right()&&P.Bottom()<=R->Bottom()&&P.Top()<=R->Top()-20;
+        Expect(OK,TEXT("Furnished preset rotation and containment"));
+    }
+    S.Example();
+    const FString Key=TEXT("_QA-")+FGuid::NewGuid().ToString();
+    const bool Written=S.Save(Key,false);
+    S.Blank();
+    Expect(Written&&S.Load(Key)&&FMillPlan::StaticStruct()->CompareScriptStruct(&Sample,&S.Plan,0),TEXT("Saved plan reloads from disk"));
+    if(Written)
+    {
+        S.Blank();
+        Expect(S.Save(Key)&&S.Load(Key,true)&&S.Plan.Items.Num()==Sample.Items.Num(),TEXT("Named backup restores the previous document"));
+        IFileManager::Get().Delete(*(FMillSession::Directory()/(Key+TEXT(".json"))));
+        IFileManager::Get().Delete(*(FMillSession::Directory()/(Key+TEXT(".json.bak"))));
+    }
+    S.Example();
     auto Draw=[&](const TCHAR* Kind,FIntPoint A,FIntPoint B)
     {
         S.Use(Kind);
         S.Commit(S.NewItem(A,B));
     };
+    S.Blank();
+    Draw(TEXT("Room"),{0,0},{1200,1200});
+    S.Extend(0);
+    const int32 RightID=S.Selected;
+    Expect(S.Plan.Items.Num()==3&&S.Current()&&S.Current()->X==1200,TEXT("Attach creates a neighbour and one opening"));
+    if(S.Current()){auto Shrink=*S.Current();Shrink.D=800;S.Commit(Shrink);}
+    Expect(S.Plan.Find(RightID)&&S.Plan.Find(RightID)->D==800,TEXT("Shorten one side of linked rooms"));
+    S.Select(3);
+    if(S.Current())
+    {
+        auto O=*S.Current();O.Y=620;S.Commit(O);
+        Expect(S.Current()->Y==620,TEXT("12/8 m wall: final 20 cm of corner clearance allowed"));
+        O.Y=670;S.Commit(O);
+        Expect(S.Current()->Y==620,TEXT("12/8 m wall: reject overhanging door"));
+        S.Widen();
+        Expect(S.Current()->D==760&&S.Current()->Y==20,TEXT("Full span limited to the shorter room"));
+    }
+    Draw(TEXT("Start"),{400,300},{400,300});
+    Draw(TEXT("Room"),{3000,0},{4000,800});
+    S.Extend(0);
+    Expect(S.Issues().ContainsByPredicate([](const FMillIssue& I){return I.Text.Contains(TEXT("route from start"));}),TEXT("Detached pair of linked rooms needs a path from start"));
+    S.Storey(-600);S.RemoveLevel();
+    Expect(!S.Plan.Floors.Contains(-600)&&S.Z==0,TEXT("Remove only an empty storey"));
+    S.Example();
     S.Storey(400);
     Draw(TEXT("Room"),{100,100},{800,800});
     Expect(S.Plan.Items.Num()==Sample.Items.Num(),TEXT("Upper floor cannot occupy open hall volume"));
@@ -211,6 +260,35 @@ bool RunMillChecks(UWorld* World)
         Expect(Hits(2612,1200,-392)==1 && Hits(3338,600,8)==1 && Hits(2612,1200,408)==1,
                TEXT("First treads at expected ends of each stair"));
     });
+    FMillSession Large;
+    Large.bTesting=true;
+    Large.Plan.Floors={-400,0,400,800};
+    for(int32 Z:Large.Plan.Floors)for(int32 Y=0;Y<8;++Y)for(int32 X=0;X<8;++X)
+    {
+        FMillItem Room;
+        Room.Name=Room.Kind=TEXT("Room");Room.Id=Large.Plan.NextId++;
+        Room.X=X*800;Room.Y=Y*800;Room.Z=Z;Room.W=Room.D=800;Room.H=400;
+        Large.Plan.Items.Add(Room);
+        if(X)
+        {
+            FMillItem O;O.Id=Large.Plan.NextId++;O.Name=O.Kind=TEXT("Door");O.X=Room.X;
+            O.Y=Room.Y+320;O.Z=Z;O.D=160;O.H=240;Large.Plan.Items.Add(O);
+        }
+    }
+    const double Begin=FPlatformTime::Seconds();
+    FString Why;
+    bool Valid=true;
+    for(const auto& I:Large.Plan.Items)Valid&=Large.Check(I,Why);
+    Expect(Valid,TEXT("256 stacked rooms and 224 openings validate"));
+    const double Checked=FPlatformTime::Seconds();
+    Probe(Large.Plan,[&](auto Hits)
+    {
+        Expect(Hits(795,400,120)==0&&Hits(805,400,120)==0&&Hits(805,50,120)==1&&
+               Hits(500,500,390)==1&&Hits(6350,6350,1190)==1,TEXT("Large plan doors and slabs"));
+    });
+    const double Built=FPlatformTime::Seconds();
+    UE_LOG(LogTemp,Display,TEXT("Mill scale 256 rooms / 224 doors, validation %.3f s, geometry probe %.3f s"),
+           Checked-Begin,Built-Checked);
     UE_LOG(LogTemp,Display,TEXT("MillChecks %s (%d checks, %d failed)"),Failed ? TEXT("FAILED") : TEXT("PASSED"),Total,Failed);
     return Failed==0;
 }
