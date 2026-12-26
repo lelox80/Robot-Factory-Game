@@ -7,6 +7,6 @@ public class ProductionContinues : ModuleRules
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] { "PythonScriptPlugin", "UnrealEd" });
-        PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "UMG", "Slate", "SlateCore", "NavigationSystem" });
+        PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "UMG", "Slate", "SlateCore", "NavigationSystem", "ProceduralMeshComponent" });
     }
 }

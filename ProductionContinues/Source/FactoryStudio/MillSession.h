@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MillPlan.h"
+#include "InputCoreTypes.h"
 
 struct FMillIssue
 {
@@ -13,7 +14,28 @@ struct FMillSession
     FMillPlan Plan;
     FString Tool=TEXT("Select"), Message;
     int32 Z=0, Grid=50, Selected=0, Turn=0;
-    bool bGhost=false;
+    bool bGhost=false,bDock=true;
+    TSet<int32> Picked;
+    TArray<FIntPoint> Sketch;
+    TOptional<FIntVector> RouteStart;
+    int32 RouteLift=0;
+    bool Marked(int32 Id) const {return Id&&(Selected==Id||Picked.Contains(Id));}
+    bool Multi() const {return Picked.Num()>1;}
+    bool Plotting() const {return Tool==TEXT("Polygon")||Tool==TEXT("Route");}
+    bool InlineKey(const FKey& Key,bool Ctrl,bool Shift);
+    void Choose(int32 Id,bool Add);
+    void Group(bool Break);
+    void Bulk(FString Action,FIntPoint Delta={0,0});
+    void Study();
+    bool BeforeReset();
+    bool CarriesGroup(const FMillItem& Room) const;
+    void Point(FIntPoint P,bool Close=false);
+    FIntVector Node(FIntPoint P) const;
+    bool RoutePreview(FIntPoint P,TArray<FMillItem>& Items,FString& Reason) const;
+    FMillItem Dock(FMillItem Item) const;
+    void PolygonPreset(bool UShape);
+    void ClearSelection(){Picked.Reset();Sketch.Reset();RouteStart.Reset();}
+    bool Transform(FMillPlan& Out,FString Action,FIntPoint Delta,int32& Active,TSet<int32>& Result,FString& Why) const;
     bool bTesting=false;
     FString Document=TEXT("Foundry");
     TFunction<void()> Refresh;
@@ -50,7 +72,7 @@ struct FMillSession
     static TArray<FString> Documents();
     static bool ValidKey(const FString& Key);
 private:
-    struct FState {FMillPlan Data; int32 Level; int32 Selection;};
+    struct FState {FMillPlan Data; int32 Level; int32 Selection; TSet<int32> Picked;};
     TArray<FState> Past,Future;
     void Remember();
     void Done(FString Text);

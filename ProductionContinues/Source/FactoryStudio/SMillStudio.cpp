@@ -1,4 +1,5 @@
 #include "SMillStudio.h"
+#include "MillShape.h"
 #include "SMillCanvas.h"
 #include "SMillOrbit.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
@@ -96,7 +97,7 @@ void SMillStudio::Construct(const FArguments& Args)
     Cell(Header,Tint(Label(TEXT(" TH "),13,Ground,true),Mint,FMargin(4,5)),10);
     Cell(Header,SNew(SVerticalBox)
         +SVerticalBox::Slot().AutoHeight()[Label(TEXT("Factory Builder"),14,Ink,true)]
-        +SVerticalBox::Slot().AutoHeight()[Label(TEXT("THALOS ONE    /    0.2"),8,Muted,true)],22);
+        +SVerticalBox::Slot().AutoHeight()[Label(TEXT("THALOS ONE    /    0.3"),8,Muted,true)],22);
     Cell(Header,Button(TEXT("Plans"),[this]{Panel=EPanel::Files;Inspect();},0,TEXT("New, sample, save and open plans"),TEXT("Icons.FolderOpen")));
     Cell(Header,Button(TEXT("Save"),[this]{SavePlan();},0,TEXT("Save a named plan    Ctrl+S"),TEXT("Icons.Save")));
     Cell(Header,Button(TEXT("Undo"),[this]{S->Undo();},0,TEXT("Undo layout change    Ctrl+Z")));
@@ -177,6 +178,9 @@ void SMillStudio::Floors()
     if(bSpatial)Cell(Modes,Button(bSolo?TEXT("Solo"):TEXT("All"),[this]{
         bSolo=!bSolo;Orbit->Isolate(bSolo);Floors();FocusPlan();
     },bSolo?2:0,TEXT("Toggle all levels or isolate the active one")));
+    Cell(Modes,Button(S->bDock?TEXT("Dock on"):TEXT("Dock off"),[this]{
+        S->bDock=!S->bDock;Floors();FocusPlan();
+    },S->bDock?3:0,TEXT("Align edges, landings and belt ends. Hold Alt to bypass alignment.")));
     Levels->ClearChildren();
     for(int32 At:S->Plan.Floors)
     {
@@ -209,12 +213,14 @@ void SMillStudio::Library()
     };
     Tool(TEXT("Structure"),TEXT("Select"),TEXT("Select & move"),TEXT("Icons.Edit"));
     Tool(TEXT("Structure"),TEXT("Room"),TEXT("Draw room"),TEXT("Icons.Plus"));
+    Tool(TEXT("Structure"),TEXT("Polygon"),TEXT("Polygon room"),TEXT("Icons.Plus"));
     Tool(TEXT("Structure"),TEXT("Door"),TEXT("Door"));
     Tool(TEXT("Structure"),TEXT("Gate"),TEXT("Industrial gate"));
     Tool(TEXT("Structure"),TEXT("Window"),TEXT("Window"));
     Tool(TEXT("Structure"),TEXT("Partition"),TEXT("Interior wall"));
     for(const auto& P:MillCatalog())
         if(WallTool(P.Kind))Tool(P.Group,P.Kind,P.Label);
+    Tool(TEXT("Access"),TEXT("Route"),TEXT("Route vents"));
     Tool(TEXT("Access"),TEXT("Stair"),TEXT("Stairs"));
     Tool(TEXT("Access"),TEXT("Deck"),TEXT("Walkway"));
     Tool(TEXT("Access"),TEXT("Shaft"),TEXT("Shaft"));
@@ -248,6 +254,8 @@ void SMillStudio::Inspect()
         Line(Inspector,Label(TEXT("Draw room: drag two corners. Rooms snap to the grid. Join matching edges and click Door on their shared line. Drag the amber opening to move it."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Build upwards")));
         Line(Inspector,Label(TEXT("Pull the H grip to change height. Stack above roof creates the next room. Draw stairs on the lower floor from the foot to the upper landing. For 4 m rise use at least 7.1 m length. Walkways sit at the active floor height."),10,Ink,false,true));
+        Line(Inspector,Heading(TEXT("Sets and routes")));
+        Line(Inspector,Label(TEXT("Ctrl + click adds or removes items. Ctrl + G groups. Ctrl + Shift + G releases. Alt ignores docking. Route vents joins two points, even across floors. E grabs a ladder, W and S climb. Files opens the Loop study."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Navigation")));
         Line(Inspector,Label(TEXT("Middle drag   Pan\nRight drag   Pan in Plan\nWheel   Zoom\nF   Fit building\nEsc   Select / cancel\nR   Rotate\nCtrl+D   Duplicate\nDelete   Remove\nCtrl+Z / Y   Undo / redo"),10,Ink));
         Line(Inspector,Heading(TEXT("Preview")));
@@ -348,7 +356,34 @@ void SMillStudio::InspectItem()
             })]]
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("  m "),9,Muted)],4);
     };
-    if(const auto* Sel=S->Current())
+    if(S->Tool==TEXT("Polygon"))
+    {
+        Line(Inspector,Heading(FString::Printf(TEXT("Outline    /    %d corners"),S->Sketch.Num())));
+        Hint(TEXT("Click each corner. Close on the first point or press Enter. Doors and vents need a straight X or Y wall."));
+        Line(Inspector,Pair(Button(TEXT("Finish"),[this]{S->Point({},true);FocusPlan();},1),
+            Button(TEXT("Back"),[this]{S->InlineKey(EKeys::BackSpace,false,false);FocusPlan();})));
+        Line(Inspector,Heading(TEXT("Quick shapes")));
+        Line(Inspector,Pair(Button(TEXT("L room"),[this]{S->PolygonPreset(false);FrameAll();FocusPlan();}),
+            Button(TEXT("U room"),[this]{S->PolygonPreset(true);FrameAll();FocusPlan();})));
+    }
+    else if(S->Tool==TEXT("Route"))
+    {
+        Line(Inspector,Heading(S->RouteStart?TEXT("Pick next end"):TEXT("Start a vent route")));
+        Number(TEXT("Sill height"),S->RouteLift,[this](int32 V){S->RouteLift=FMath::Clamp(V,0,5000);S->Notify();FocusPlan();});
+        Hint(TEXT("Click two points. Switch floor or change sill between clicks for a riser. Start on a run to branch. Use a straight section through a wall to cut it."));
+        Line(Inspector,Pair(Button(TEXT("New branch"),[this]{S->Use(TEXT("Route"));FocusPlan();},3),
+            Button(TEXT("Finish"),[this]{S->Use(TEXT("Select"));FocusPlan();},1)));
+    }
+    else if(S->Multi())
+    {
+        Line(Inspector,Heading(FString::Printf(TEXT("%d selected"),S->Picked.Num())));
+        Hint(TEXT("Ctrl + click toggles members. Drag the selection or use arrow keys. Shift + arrow moves 10 cm."));
+        Line(Inspector,Pair(Button(TEXT("Group"),[this]{S->Group(false);FocusPlan();},1),
+            Button(TEXT("Ungroup"),[this]{S->Group(true);FocusPlan();})));
+        Line(Inspector,Pair(Button(TEXT("Turn 90°"),[this]{S->Rotate();}),Button(TEXT("Mirror"),[this]{S->Mirror();})));
+        Line(Inspector,Pair(Button(TEXT("Copy"),[this]{S->Duplicate();FrameAll();}),Button(TEXT("Remove"),[this]{S->Remove();})));
+    }
+    else if(const auto* Sel=S->Current())
     {
         auto I=*Sel;
         Line(Inspector,Heading(I.Kind+FString::Printf(TEXT("    /    %03d"),I.Id)));
@@ -369,9 +404,9 @@ void SMillStudio::InspectItem()
                 S->Commit(Edit);
             });
         };
-        if(I.W)Field(TEXT("Width"),&FMillItem::W);
-        if(I.D)Field(TEXT("Depth"),&FMillItem::D);
-        if(I.Kind!=TEXT("Deck"))Field(I.Kind==TEXT("Stair")?TEXT("Rise"):TEXT("Height"),&FMillItem::H);
+        if(I.W&&!I.Polygon()&&I.Kind!=TEXT("DuctRun"))Field(TEXT("Width"),&FMillItem::W);
+        if(I.D&&!I.Polygon()&&I.Kind!=TEXT("DuctRun"))Field(TEXT("Depth"),&FMillItem::D);
+        if(I.Kind!=TEXT("Deck")&&I.Kind!=TEXT("DuctRun"))Field(I.Kind==TEXT("Stair")?TEXT("Rise"):TEXT("Height"),&FMillItem::H);
         Field(TEXT("X"),&FMillItem::X);Field(TEXT("Y"),&FMillItem::Y);
         if(I.bMounted)
         {
@@ -390,8 +425,12 @@ void SMillStudio::InspectItem()
         }
         if(I.IsRoom())
         {
-            Hint(FString::Printf(TEXT("%.1f m²    /    roof at %s m"),double(I.W)*I.D/10000.,*M(I.Top())));
+            Hint(FString::Printf(TEXT("%.1f m²    /    roof at %s m"),MillShape::Area(I)/10000.,*M(I.Top())));
             Line(Inspector,Button(TEXT("Stack above roof"),[this]{S->Stack();},1,TEXT("Create another room with this footprint on the roof")));
+            if(I.Polygon())
+                Hint(TEXT("Drag individual corners in Plan. Pull H in 3D for height. R rotates the room."));
+            else
+            {
             auto Edges=SNew(SHorizontalBox);
             const TCHAR* Dirs[]={TEXT("E"),TEXT("S"),TEXT("W"),TEXT("N")};
             Cell(Edges,Label(TEXT("Attach"),9,Muted),6);
@@ -400,6 +439,7 @@ void SMillStudio::InspectItem()
             Line(Inspector,Pair(Button(TEXT("Split X"),[this]{S->Split(false);}),Button(TEXT("Split Y"),[this]{S->Split(true);})));
             Line(Inspector,Pair(Button(TEXT("Merge"),[this]{S->Join();},0,TEXT("Joins the first matching full edge and removes interior openings. Undo to reverse.")),
                 Button(TEXT("Mirror"),[this]{S->Mirror();},0,TEXT("Mirror contents left to right. Keep wall openings."))));
+            }
         }
         if(I.IsOpening())
         {
@@ -413,6 +453,8 @@ void SMillStudio::InspectItem()
                 0,I.bMounted?TEXT("Flip to the room on the other side of the wall"):TEXT("Turn 90°")),
                 Button(TEXT("Copy"),[this]{S->Duplicate();})));
         }
+        if(I.Kind==TEXT("Ladder"))Hint(TEXT("Walk to the rungs. E grabs or releases. W climbs up and S climbs down."));
+        if(I.GroupId)Line(Inspector,Button(TEXT("Ungroup"),[this]{S->Group(true);}));
         Line(Inspector,Button(TEXT("Remove"),[this]{S->Remove();}));
     }
     else
@@ -420,6 +462,7 @@ void SMillStudio::InspectItem()
         Line(Inspector,Heading(TEXT("Active tool")));
         Line(Inspector,Label(S->Tool,14,Ink,true));
         if(!bSpatial||(S->Tool!=TEXT("Vent")&&S->Tool!=TEXT("Ladder")))Hint(S->Message);
+        if(S->Tool==TEXT("Select"))Hint(TEXT("Ctrl + click to select more. Ctrl + A selects this floor. Ctrl + G groups, Ctrl + Shift + G releases."));
         if(S->Tool!=TEXT("Select"))Line(Inspector,Button(TEXT("Turn 90°    /    R"),[this]{S->Rotate();}));
     }
     Line(Inspector,Heading(TEXT("Building section")));
@@ -467,6 +510,12 @@ void SMillStudio::Files()
     Line(Inspector,Heading(TEXT("Start fresh")));
     Line(Inspector,Button(TEXT("Blank plan"),[this]{FileName=TEXT("Untitled");S->Document.Empty();S->Blank();FrameAll();}));
     Line(Inspector,Button(TEXT("Foundry example"),[this]{FileName=TEXT("Foundry");S->Document.Empty();S->Example();FrameAll();}));
+    Line(Inspector,Button(TEXT("Loop study"),[this]{S->Study();FileName=TEXT("Loop study");FrameAll();FocusPlan();},3,TEXT("Test two return routes through a press hall")));
+    if(IFileManager::Get().FileExists(*(FMillSession::Directory()/TEXT("_BeforeReset.json"))))
+        Line(Inspector,Button(TEXT("Restore before reset"),[this]{
+            if(S->Load(TEXT("_BeforeReset"))){FileName=TEXT("Recovered");FrameAll();}
+            else S->Say(TEXT("Could not restore the previous plan."));
+        }));
     Line(Inspector,Heading(TEXT("Open a plan")));
     for(const FString& Key:FMillSession::Documents())
     {

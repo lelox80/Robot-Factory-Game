@@ -1,4 +1,6 @@
 #include "MillPlan.h"
+#include "MillShape.h"
+#include "MillDucts.h"
 #include "Components/PointLightComponent.h"
 
 namespace MillGeometry
@@ -45,6 +47,8 @@ void AMillBuilding::Build()
     auto* StepTile=Kit(TEXT("Step"));
 
     TArray<const FMillItem*> Rooms, Decks, Stairs, Cuts, Openings;
+    TArray<const FMillItem*> Ducts;
+    TArray<FMillItem> Climbs;
     // Derived cuts belong to the duct. No separate IDs, stale holes or
     // extra undo steps when a vent is moved or removed.
     TArray<FMillItem> Ports;
@@ -53,6 +57,24 @@ void AMillBuilding::Build()
         if (I.IsOpening()) Openings.Add(&I);
         else if (I.IsRoom()) Rooms.Add(&I);
         else if (I.Kind==TEXT("Deck")) Decks.Add(&I);
+        else if (I.Kind==TEXT("DuctRun")) Ducts.Add(&I);
+        else if (I.Kind==TEXT("Ladder"))
+        {
+            Furnish(I);
+            auto Hole=I;
+            Hole.H+=30;
+            if(I.Turn%2)
+            {
+                Hole.X=I.X+I.W/2-65;Hole.W=130;
+                Hole.D+=110;if(I.Turn==3)Hole.Y-=110;
+            }
+            else
+            {
+                Hole.Y=I.Y+I.D/2-65;Hole.D=130;
+                Hole.W+=110;if(I.Turn==2)Hole.X-=110;
+            }
+            Climbs.Add(Hole);
+        }
         else if (I.Kind==TEXT("Shaft")) Cuts.Add(&I);
         else if (I.Kind==TEXT("Stair"))
         {
@@ -66,24 +88,33 @@ void AMillBuilding::Build()
             Ports.Add(I.WallFace());
             auto Raised=I;
             Raised.Z=I.BaseZ(); Raised.Lift=0;
-            Furnish(Raised);
+            if(!MillDucts::Connected(Plan,I))Furnish(Raised);
         }
-        else if (I.Kind!=TEXT("Start")) Furnish(I);
+        else if (I.Kind!=TEXT("Start")&&!(I.Kind==TEXT("Vent")&&MillDucts::Connected(Plan,I))) Furnish(I);
     }
 
     for(const auto& Port:Ports) Openings.Add(&Port);
+    if(!Ducts.IsEmpty())BuildDucts();
 
     // A landing owns its space inside the stair cut. Decks take precedence over floors,
     // then ceilings fill only the uncovered area, including partially stacked rooms.
     TMap<int32,TArray<FIntRect>> Covered;
-    auto Surface=[&](const FIntRect& Area, int32 Z, UStaticMesh* Tile, bool IsLanding=false)
+    auto Surface=[&](const FIntRect& Area, int32 Z, UStaticMesh* Tile, bool IsLanding=false,const FMillItem* Diagonal=nullptr,bool Roof=false)
     {
         TArray<FIntRect> Parts={Area};
         for (const FMillItem* Cut : Cuts)
             if (Cut->Z<Z && Z<=Cut->Top() && !(IsLanding && Cut->Kind==TEXT("Stair")))
                 Subtract(Parts,Footprint(*Cut));
+        for(const auto* Duct:Ducts)
+            if(Duct->BaseZ()<Z&&Duct->Top()>Z-Slab)Subtract(Parts,Footprint(*Duct));
+        for(const auto& Climb:Climbs)if(Climb.Z<Z&&Z<=Climb.Top())
+        {
+            if(!Roof||Rooms.ContainsByPredicate([&](auto* R){return R->Z==Z&&MillShape::Intersects(*R,Climb);}))
+                Subtract(Parts,Footprint(Climb));
+        }
         auto& Occupied=Covered.FindOrAdd(Z);
         for (const FIntRect& Existing : Occupied) Subtract(Parts,Existing);
+        if(Diagonal){PolygonSlab(*Diagonal,Z,Parts,Tile);return;}
         Occupied.Add(Area);
         for (const FIntRect& R : Parts)
         {
@@ -97,6 +128,16 @@ void AMillBuilding::Build()
                     Mesh(Tile,FVector(X+W*.5,Y+D*.5,Height),FVector(W,D,Slab),0,false);
                 }
         }
+    };
+
+    auto RoomSlab=[&](const FMillItem& R,bool Roof)
+    {
+        const int32 Z=Roof?R.Top():R.Z;
+        if(Roof&&Rooms.ContainsByPredicate([&](auto* Upper){return Upper->Z==Z&&Upper->X==R.X&&Upper->Y==R.Y&&
+            Upper->W==R.W&&Upper->D==R.D&&Upper->Outline==R.Outline;}))return;
+        TArray<FIntRect> Pieces;
+        if(!MillShape::Rectangles(R,Pieces))Surface(Footprint(R),Z,FloorTile,false,&R,Roof);
+        else for(auto PartRect:Pieces)Surface(PartRect,Z,FloorTile,false,nullptr,Roof);
     };
 
     for (const FMillItem* Stair : Stairs)
@@ -170,6 +211,9 @@ void AMillBuilding::Build()
                 Subtract(Segments,FIntRect((AlongY ? Other.Y : Other.X)-10,0,
                                           (AlongY ? Other.Bottom() : Other.Right())+10,1));
             }
+            for(const auto& Climb:Climbs)if(Climb.Z<I.Z&&I.Z<=Climb.Top()&&
+                (AlongY?Climb.X:Climb.Y)<=Edge+10&&(AlongY?Climb.Right():Climb.Bottom())>=Edge-10)
+                Subtract(Segments,FIntRect((AlongY?Climb.Y:Climb.X)-15,0,(AlongY?Climb.Bottom():Climb.Right())+15,1));
             for (const FIntRect& S : Segments)
             {
                 if (S.Width()<50) continue;
@@ -184,11 +228,11 @@ void AMillBuilding::Build()
     {
         const bool Partition=I.Kind==TEXT("Partition");
         if(!I.IsRoom()&&!Partition)continue;
-        if(!Partition)Surface(Footprint(I),I.Z,FloorTile);
-        auto Side=[&](bool AlongY, int32 Line, int32 Inward)
+        if(!Partition)RoomSlab(I,false);
+        auto Side=[&](bool AlongY, int32 Line, int32 Inward,int32 From=0,int32 To=0)
         {
             const int32 EndGap=Partition?0:Wall;
-            const int32 A=AlongY ? I.Y : I.X+EndGap, B=AlongY ? I.Bottom() : I.Right()-EndGap;
+            const int32 A=To>From?From:AlongY ? I.Y : I.X+EndGap, B=To>From?To:AlongY ? I.Bottom() : I.Right()-EndGap;
             const int32 Top=I.Top()-(Partition?0:Slab);
             const int32 Thickness=Partition?FMath::Min(I.W,I.D):Wall;
             if (B<=A || Top<=I.Z) return;
@@ -208,6 +252,8 @@ void AMillBuilding::Build()
             }
             // Both sides use the plan line, so a single opening also cuts a taller
             // neighbour or multiple rooms meeting at a junction.
+            for(const auto* Duct:Ducts)if(MillDucts::CutsWall(*Duct,AlongY,Line))
+                Subtract(Parts,FIntRect(AlongY?Duct->Y:Duct->X,Duct->BaseZ(),AlongY?Duct->Bottom():Duct->Right(),Duct->Top()));
             for (const FMillItem* O : Openings)
             {
                 if (AlongY ? (O->W!=0 || O->X!=Line) : (O->D!=0 || O->Y!=Line)) continue;
@@ -251,17 +297,39 @@ void AMillBuilding::Build()
             Side(I.D>I.W,I.D>I.W?I.X+I.W/2:I.Y+I.D/2,0);
             continue;
         }
-        Side(true,I.X,1);
-        Side(true,I.Right(),-1);
-        Side(false,I.Y,1);
-        Side(false,I.Bottom(),-1);
+        if(I.Polygon())
+        {
+            I.Walls([&](bool V,int Line,int Lo,int Hi,int Inward){Side(V,Line,Inward,Lo,Hi);});
+            for(int N=0;N<I.Sides();++N)
+            {
+                const auto A=I.Corner(N),B=I.Corner(N+1);
+                if(A.X==B.X||A.Y==B.Y)continue;
+                const FVector Delta(B.X-A.X,B.Y-A.Y,0),Dir=Delta.GetSafeNormal();
+                const FVector Start=FVector(A.X,A.Y,I.Z)+(FVector::UpVector^Dir)*(Wall*.5);
+                const double Length=Delta.Size();
+                const float Yaw=Delta.Rotation().Yaw;
+                Block(Start+Delta*.5+FVector(0,0,(I.H-Slab)*.5),{Length,Wall,double(I.H-Slab)},Yaw);
+                for(double U=0;U<Length;U+=200)
+                    for(int32 H=0;H<I.H-Slab;H+=300)
+                    {
+                        const double W=FMath::Min(200.,Length-U),Rise=FMath::Min(300,I.H-Slab-H);
+                        Mesh(H?UpperWall:WallTile,Start+Dir*(U+W*.5)+FVector(0,0,H+Rise*.5),{W,Wall,Rise},Yaw,false);
+                    }
+            }
+        }
+        else
+        {
+            Side(true,I.X,1);Side(true,I.Right(),-1);
+            Side(false,I.Y,1);Side(false,I.Bottom(),-1);
+        }
+        const auto LightPoint=MillShape::Label(I);
 
         const int32 Lights=FMath::Max(1,FMath::DivideAndRoundUp(I.H,800));
         for (int32 N=0; N<Lights; ++N)
         {
             auto* Light=Component<UPointLightComponent>();
             Light->SetMobility(EComponentMobility::Movable);
-            Light->SetRelativeLocation(FVector(I.X+I.W*.5,I.Y+I.D*.5,I.Z+(N+.75)*I.H/Lights));
+            Light->SetRelativeLocation(FVector(LightPoint.X,LightPoint.Y,I.Z+(N+.75)*I.H/Lights));
             Light->SetCastShadows(false);
             Light->bUseInverseSquaredFalloff=false;
             Light->SetLightFalloffExponent(2);
@@ -272,5 +340,5 @@ void AMillBuilding::Build()
         }
     }
     if (Plan.bRoofs)
-        for (const FMillItem* Room : Rooms) Surface(Footprint(*Room),Room->Top(),FloorTile);
+        for (const FMillItem* Room : Rooms) RoomSlab(*Room,true);
 }

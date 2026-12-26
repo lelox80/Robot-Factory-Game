@@ -26,6 +26,25 @@ struct PRODUCTIONCONTINUES_API FMillItem
     // Turn points into the room. Lift is a vent sill relative to its storey.
     UPROPERTY() bool bMounted=false;
     UPROPERTY() int32 Lift=0;
+    UPROPERTY() int32 GroupId=0;
+    // Local outline in centimetres, positive signed area. Empty means the usual rectangle.
+    UPROPERTY() TArray<FIntPoint> Outline;
+    bool Polygon() const { return IsRoom() && !Outline.IsEmpty(); }
+    int32 Sides() const {return Polygon()?Outline.Num():4;}
+    FIntPoint Corner(int32 N) const
+    {
+        N%=Sides();
+        return Polygon()?Outline[N]+FIntPoint(X,Y):FIntPoint(N==1||N==2?Right():X,N>=2?Bottom():Y);
+    }
+    template<class Visitor> void Walls(Visitor Visit) const
+    {
+        for(int32 N=0;N<Sides();++N)
+        {
+            const auto A=Corner(N),B=Corner(N+1);
+            if(A.X==B.X)Visit(true,A.X,FMath::Min(A.Y,B.Y),FMath::Max(A.Y,B.Y),A.Y>B.Y?1:-1);
+            else if(A.Y==B.Y)Visit(false,A.Y,FMath::Min(A.X,B.X),FMath::Max(A.X,B.X),A.X<B.X?1:-1);
+        }
+    }
     bool CanMount() const { return Kind==TEXT("Vent") || Kind==TEXT("Ladder"); }
     int32 BaseZ() const { return Z+Lift; }
     FMillItem WallFace() const
@@ -53,7 +72,7 @@ struct PRODUCTIONCONTINUES_API FMillPlan
     UPROPERTY() TArray<FMillItem> Items;
     UPROPERTY() TArray<int32> Floors = {0,400};
     UPROPERTY() int32 NextId=1;
-    UPROPERTY() int32 Version=3;
+    UPROPERTY() int32 Version=4;
     UPROPERTY() bool bRoofs=true;
     FMillItem* Find(int32 Id) {return Items.FindByPredicate([Id](const FMillItem& I){return I.Id==Id;});}
     const FMillItem* Find(int32 Id) const {return Items.FindByPredicate([Id](const FMillItem& I){return I.Id==Id;});}
@@ -67,5 +86,7 @@ public:
     UPROPERTY() FMillPlan Plan;
 private:
     void Build() override;
+    void BuildDucts();
+    void PolygonSlab(const FMillItem&,int32,const TArray<FIntRect>&,UStaticMesh*);
     void Furnish(const FMillItem& I);
 };

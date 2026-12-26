@@ -1,4 +1,5 @@
 #include "SMillCanvas.h"
+#include "MillShape.h"
 
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -19,7 +20,7 @@ namespace MillCanvas
 
     bool Resizable(const FMillItem& I)
     {
-        return !I.IsOpening() && I.Kind != TEXT("Start");
+        return !I.IsOpening() && I.Kind != TEXT("Start") && I.Kind!=TEXT("DuctRun");
     }
 
     int32 Order(const FMillItem& I)
@@ -92,7 +93,7 @@ FVector2f SMillCanvas::HeightGrip(const FMillItem& I) const
 SMillCanvas::EDrag SMillCanvas::HitGrip(FVector2f P, FIntPoint& Corner) const
 {
     const FMillItem* I = Session->Current();
-    if (I && I->Z == Session->Z && MillCanvas::Resizable(*I))
+    if (I && !Session->Multi()&&I->Z == Session->Z && MillCanvas::Resizable(*I))
     {
         if (I->IsRoom())
         {
@@ -101,6 +102,15 @@ SMillCanvas::EDrag SMillCanvas::HitGrip(FVector2f P, FIntPoint& Corner) const
             // A door in the selected wall must remain directly draggable.
             if (const FMillItem* Under = Session->Plan.Find(Pick(P)); Under && Under->IsOpening())
                 return EDrag::None;
+        }
+        if(I->Polygon())
+        {
+            for(int N=0;N<I->Sides();++N)
+            {
+                auto Q=I->Corner(N);
+                if((Screen(Q.X,Q.Y)-P).SizeSquared()<=100){Corner.X=N;return EDrag::Vertex;}
+            }
+            return EDrag::None;
         }
         for (FIntPoint Dir : MillCanvas::Corners)
         {
@@ -135,6 +145,7 @@ int32 SMillCanvas::Pick(FVector2f P) const
         const float Margin = I.IsOpening() ? 8.f : 3.f;
         if (P.X >= A.X - Margin && P.Y >= A.Y - Margin && P.X <= B.X + Margin && P.Y <= B.Y + Margin)
         {
+            if(I.Polygon()&&!MillShape::Contains(I,(P.X-Origin.X)/Zoom,(P.Y-Origin.Y)/Zoom))continue;
             Order = MillCanvas::Order(I);
             Id = I.Id;
         }
@@ -146,11 +157,13 @@ TOptional<FMillItem> SMillCanvas::Preview() const
 {
     // Let a captured height drag continue above the canvas when the room touches its top edge.
     if ((!bInside && Drag != EDrag::Height) || Drag == EDrag::Pan) return {};
+    if(Session->Plotting())return {};
     const FIntPoint At = Snap(Pointer);
+    auto Assist=[&](FMillItem Item){return bSkipDock?Item:Session->Dock(Item);};
     if (Drag == EDrag::None)
     {
         if (Session->Tool == TEXT("Select")) return {};
-        return Session->NewItem(At, At);
+        return Assist(Session->NewItem(At, At));
     }
     const FIntPoint Start = Snap(Press);
     const bool bMoved = (Pointer - Press).SizeSquared() > 9;
@@ -158,11 +171,20 @@ TOptional<FMillItem> SMillCanvas::Preview() const
     {
         FMillItem I = Session->NewItem(Start, bMoved ? At : Start);
         if (bMoved && (I.IsOpening() || I.Kind == TEXT("Start"))) return Session->NewItem(At, At);
-        return I;
+        return Assist(I);
     }
     if (!bMoved || Session->Selected != Original.Id || Session->Z != Original.Z) return {};
 
     FMillItem I = Original;
+    if(Drag==EDrag::Vertex)
+    {
+        TArray<FIntPoint> Points;
+        for(int N=0;N<I.Sides();++N)Points.Add(N==Grip.X?At:I.Corner(N));
+        FString Why;
+        if(!MillShape::Set(I,Points,Why))return {};
+        return I;
+    }
+    if(Session->Multi()){I.X+=At.X-Start.X;I.Y+=At.Y-Start.Y;return I;}
     if (Drag == EDrag::Height)
     {
         I.H = FMath::Max(25, FMath::RoundToInt(I.H / 25.f + (Press.Y - Pointer.Y) / 5.f) * 25);
@@ -194,7 +216,7 @@ TOptional<FMillItem> SMillCanvas::Preview() const
     }
     if (I.X == Original.X && I.Y == Original.Y && I.W == Original.W &&
         I.D == Original.D && I.H == Original.H) return {};
-    return I;
+    return Drag==EDrag::Move?Assist(I):I;
 }
 
 FReply SMillCanvas::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E)
@@ -202,7 +224,7 @@ FReply SMillCanvas::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E
     if (Drag != EDrag::None) return FReply::Handled();
     Pointer = Press = MillCanvas::Local(G, E);
     bInside = true;
-    DragButton = E.GetEffectingButton();
+    DragButton = E.GetEffectingButton();bSkipDock=E.IsAltDown();
     FReply Reply = FReply::Handled().SetUserFocus(SharedThis(this), EFocusCause::Mouse);
     if (DragButton == EKeys::MiddleMouseButton || DragButton == EKeys::RightMouseButton)
     {
@@ -211,13 +233,15 @@ FReply SMillCanvas::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E
     }
     else if (DragButton == EKeys::LeftMouseButton)
     {
+        if(Session->Plotting()){Session->Point(Snap(Pointer));return Reply;}
+        if(E.IsControlDown()&&Session->Tool==TEXT("Select")){Session->Choose(Pick(Pointer),true);return Reply;}
         if (Session->Tool != TEXT("Select")) Drag = EDrag::Draw;
         else
         {
             Drag = HitGrip(Pointer, Grip);
             if (Drag == EDrag::None)
             {
-                Session->Select(Pick(Pointer));
+                Session->Choose(Pick(Pointer),false);
                 Drag = EDrag::Move;
             }
             if (const FMillItem* I = Session->Current()) Original = *I;
@@ -233,6 +257,7 @@ FReply SMillCanvas::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E
 FReply SMillCanvas::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
 {
     const FVector2f P = MillCanvas::Local(G, E);
+    bSkipDock=E.IsAltDown();
     const bool bOver = G.IsUnderLocation(E.GetScreenSpacePosition());
     if (Pointer != P || bInside != bOver)
     {
@@ -306,6 +331,7 @@ FReply SMillCanvas::OnKeyDown(const FGeometry&, const FKeyEvent& E)
         return FReply::Handled().ReleaseMouseCapture();
     }
     if (Drag != EDrag::None) return FReply::Handled();
+    if(Session->InlineKey(K,E.IsControlDown(),E.IsShiftDown()))return FReply::Handled();
     if (E.IsControlDown())
     {
         if (K == EKeys::Y || (K == EKeys::Z && E.IsShiftDown())) Session->Redo();
@@ -512,17 +538,30 @@ int32 SMillCanvas::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
             return;
         }
 
-        const bool bSelected = bSelect && I.Id && I.Id == Session->Selected && !Draft && !bVoid;
+        const bool bSelected = bSelect && Session->Marked(I.Id) && (!Draft||Session->Multi()) && !bVoid;
         C Color = I.IsRoom() ? Wall : C(FColor(140,184,218));
         if (I.IsOpening()) Color = Amber;
         if (I.Kind == TEXT("Shaft")) Color = Red;
         if (I.Kind == TEXT("Deck") || I.Kind == TEXT("Stair")) Color = C(FColor(196,172,244));
         if (I.Kind == TEXT("Start")) Color = C(FColor(153,240,153));
-        if (I.Kind == TEXT("Belt") || I.Kind == TEXT("Vent")) Color = C(FColor(101,206,227));
+        if (I.Kind == TEXT("Belt") || I.Kind == TEXT("Vent")||I.Kind==TEXT("DuctRun")) Color = C(FColor(101,206,227));
         if (I.Id && I.Id == Hover && !I.IsOpening()) Color = White;
         if (bSelected) Color = Amber;
         if (bPreview) Color = Feedback;
 
+        if(I.Polygon())
+        {
+            TArray<V> Loop;
+            for(int N=0;N<=I.Sides();++N)
+            {
+                auto Q=I.Corner(N);const auto Pt=Screen(Q.X,Q.Y);Loop.Add(Pt);
+                if(bSelected||bPreview)Ink.Fill(Pt-V(4,4),Pt+V(4,4),Color);
+            }
+            Ink.Path(Loop,Color,2.7f,bVoid||bPreview);
+            const auto Center=MillShape::Label(I);
+            Ink.Label(Screen(Center.X,Center.Y),I.Name,Color,Extent.X-10,true,true);
+            return;
+        }
         if (I.IsOpening())
         {
             Ink.Opening(I, A, B, Color);
@@ -571,14 +610,53 @@ int32 SMillCanvas::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
             if (I.Z == Z && Order(I) == Band) DrawItem(I, false);
     }
     Ink.Layer += 4;
-    if (Draft) DrawItem(*Draft, true);
+    if (Draft)
+    {
+        if(Session->Multi()&&Session->Current())for(auto I:Session->Plan.Items)
+            if(I.Id!=Draft->Id&&Session->Marked(I.Id))
+            {I.X+=Draft->X-Session->Current()->X;I.Y+=Draft->Y-Session->Current()->Y;DrawItem(I,true);}
+        DrawItem(*Draft, true);
+    }
+    if(Session->Plotting())
+    {
+        const auto Point=Snap(Pointer);
+        if(Session->Tool==TEXT("Polygon"))
+        {
+            TArray<V> Line;
+            for(auto Q:Session->Sketch)
+            {
+                auto Pt=Screen(Q.X,Q.Y);Line.Add(Pt);
+                Ink.Fill(Pt-V(4,4),Pt+V(4,4),Line.Num()==1?Amber:Wall);
+            }
+            if(bInside)Line.Add(Screen(Point.X,Point.Y));
+            if(Line.Num()>=2)Ink.Path(Line,Wall,2);
+            if(Line.Num()>=3)Ink.Path({Line.Last(),Line[0]},Amber,1,true);
+        }
+        else
+        {
+            auto Target=Session->Node(Point);auto Pt=Screen(Target.X,Target.Y);
+            if(Session->RouteStart)
+            {
+                auto Anchor=Screen(Session->RouteStart->X,Session->RouteStart->Y);
+                Ink.Frame(Anchor-V(6,6),Anchor+V(6,6),Amber,2);
+                TArray<FMillItem> Runs;FString Why;
+                if(bInside&&Session->RoutePreview(Point,Runs,Why))for(const auto& Run:Runs)
+                {
+                    const V L=Screen(Run.X,Run.Y),R=Screen(Run.Right(),Run.Bottom());
+                    Ink.Fill(L,R,Wall.CopyWithNewOpacity(.22f));Ink.Frame(L,R,Wall,2,true);
+                }
+                else if(bInside)Ink.Path({Anchor,Pt},Red,2,true);
+            }
+            if(bInside)Ink.Fill(Pt-V(4,4),Pt+V(4,4),Amber);
+        }
+    }
 
     Ink.Layer += 4;
     const FMillItem* Selected = Session->Current();
-    if (bSelect && Selected && Selected->Z == Z && Resizable(*Selected))
+    if (bSelect && !Session->Multi() && Selected && Selected->Z == Z && Resizable(*Selected))
     {
         const FMillItem& I = Draft ? *Draft : *Selected;
-        for (FIntPoint Dir : Corners)
+        if(!I.Polygon())for (FIntPoint Dir : Corners)
         {
             const V P = Screen(Dir.X < 0 ? I.X : I.Right(), Dir.Y < 0 ? I.Y : I.Bottom());
             Ink.Fill(P - V(4,4), P + V(4,4), Amber);

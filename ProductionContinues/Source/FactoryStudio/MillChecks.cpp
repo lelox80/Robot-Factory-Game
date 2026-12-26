@@ -76,6 +76,7 @@ bool RunMillChecks(UWorld* World)
             if(!Item||!Item->HasField(TEXT("bMounted"))||!Item->HasField(TEXT("lift")))return false;
             Item->RemoveField(TEXT("bMounted"));
             Item->RemoveField(TEXT("lift"));
+            Item->RemoveField(TEXT("outline"));Item->RemoveField(TEXT("groupId"));
         }
         FString Legacy;
         const FString Path=FMillSession::Directory()/(Key+TEXT("-v2.json"));
@@ -84,9 +85,9 @@ bool RunMillChecks(UWorld* World)
         S.Blank();
         const bool Loaded=S.Load(Key+TEXT("-v2"));
         IFileManager::Get().Delete(*Path);
-        return Loaded&&S.Plan.Version==3&&FMillPlan::StaticStruct()->CompareScriptStruct(&Sample,&S.Plan,0);
+        return Loaded&&S.Plan.Version==4&&FMillPlan::StaticStruct()->CompareScriptStruct(&Sample,&S.Plan,0);
     };
-    Expect(LoadLegacy(),TEXT("Version 2 plans migrate to version 3 without changing the layout"));
+    Expect(LoadLegacy(),TEXT("Version 2 plans migrate to version 4 without changing the layout"));
     S.Example();
     auto Draw=[&](const TCHAR* Kind,FIntPoint A,FIntPoint B)
     {

@@ -3,6 +3,7 @@
 #include "Robot.h"
 #include "Stations.h"
 #include "WorkerMovement.h"
+#include "BuilderLadder.h"
 
 class FWorkshop final : public FFactoryGame
 {
@@ -27,6 +28,10 @@ class FWorkshop final : public FFactoryGame
   private:
     FRobot Robot;
     FWorkerMovement Worker;
+    FBuilderLadder Ladder;
+#if !UE_BUILD_SHIPPING
+    void CheckBuilderLadder();
+#endif
     TMap<FName, UMaterialInterface *> Frames;
     FInspectionStation Station;
     FHideouts Hiding;

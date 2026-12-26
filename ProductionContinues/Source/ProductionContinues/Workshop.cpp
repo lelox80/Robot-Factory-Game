@@ -56,6 +56,7 @@ bool FWorkshop::Setup()
     const bool Builder = IsBuilderWalk(*this);
     if (Builder)
     {
+        Ladder.Setup(World);
         bBuilderGodMode = true;
         Rows.Insert(FMenuRow{TEXT("Builder"), EKeys::G, TEXT("God mode (infinite stamina)"), "builderGod"}, 0);
         Rows.Insert(FMenuRow{TEXT("Builder"), EKeys::R, TEXT("Return to start"), "builderReset"}, 1);
@@ -211,6 +212,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (bRestart)
     {
+        Ladder.Stop(*this);
         if (Hiding.bHidden)
             Hiding.Leave();
         Place(SpawnLocation, SpawnView.Yaw);
@@ -218,7 +220,7 @@ bool FWorkshop::Workshop(double Dt)
         bOpen = false;
         Pressed.Reset();
     }
-    const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0;
+    const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0 || Ladder.Active();
     if (Worker.Enabled() && Movement->IsFalling()) Pressed.Remove(EKeys::C);
     Locomotion(Dt, Concealed || Worker.Rig.Traverse.Active());
     Worker.Update(Dt, Concealed, DrillTime >= 0);
@@ -237,6 +239,17 @@ bool FWorkshop::Workshop(double Dt)
         Pressed.Remove(EKeys::E);
     }
     int Target = Field.bHeld ? -1 : Hiding.TargetLocker();
+    FString Hint;
+    const bool Climbing = Ladder.Active();
+    if (Climbing || (!bOpen && !Concealed && Target < 0 && !Field.Busy() && !Worker.Rig.Traverse.Active()))
+    {
+        Hint = Ladder.Update(*this, Dt);
+        if (Climbing || Ladder.Active())
+        {
+            Prompt(Hint);
+            return true;
+        }
+    }
     if (Hit(EKeys::E) && (Hiding.bHidden || Target >= 0) && !Movement->IsFalling() && !Hit(EKeys::SpaceBar) &&
         !Worker.Rig.Traverse.Active())
     {
@@ -258,11 +271,10 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
     bool Blocked = bOpen || Hiding.bHidden || Hiding.Transition >= 0;
-    FString Hint;
     if (!bOpen && Hiding.Transition < 0)
     {
         if (Hiding.bHidden || Target >= 0) Hint = TEXT("E");
-        else if (!InFlightOrRecovering) Hint = Field.Update(Dt);
+        else if (Hint.IsEmpty() && !InFlightOrRecovering) Hint = Field.Update(Dt);
     }
     if (!bOpen && DrillTime >= 0)
         Drill.TickPractice(*this,DrillTime,Dt);
@@ -271,6 +283,9 @@ bool FWorkshop::Workshop(double Dt)
 }
 void FWorkshop::Play(double Dt)
 {
+#if !UE_BUILD_SHIPPING
+    if (TestStep == 24 && IsBuilderWalk(*this)) CheckBuilderLadder();
+#endif
     // The test camera must not move the player's hearing, line of sight or throw origin.
     if (Worker.Rig.Third)
     {

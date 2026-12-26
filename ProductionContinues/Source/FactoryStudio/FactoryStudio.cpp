@@ -21,6 +21,8 @@
 #include "Widgets/SWindow.h"
 
 bool RunMillChecks(UWorld*);
+bool RunMillDuctChecks(UWorld*);
+bool RunMillLayoutChecks(UWorld*);
 
 class FFactoryStudioModule final : public IModuleInterface
 {
@@ -32,7 +34,7 @@ class FFactoryStudioModule final : public IModuleInterface
     FTSTicker::FDelegateHandle Timer;
     int32 Phase=0;
     uint64 ChangedView=0;
-    bool Testing=false,Passed=true,Playing=false;
+    bool Testing=false,Passed=true,Playing=false,LoopTest=false;
     double Deadline=0;
     int32 Waypoint=0;
     double LegStart=0;
@@ -53,18 +55,30 @@ class FFactoryStudioModule final : public IModuleInterface
             {2510,1200,-400},{3440,1200,0},{3440,600,0},{2530,600,400},
             {2510,800,400},{2170,800,400},{2510,800,400},{2510,1200,400},
             {3440,1200,800},{3440,800,800},{1780,800,800}};
+        // Through the north doors to the console, between the baffles and back.
+        // Reverse the trip too, to catch one-way blockages.
+        static const FVector StudyPoints[]={
+            {1800,120,0},{1750,250,0},{1740,650,0},{1390,650,0},{1390,410,0},
+            {1170,410,0},{1170,560,0},{890,560,0},{830,700,0},{580,700,0},{540,650,0},{200,650,0},
+            {540,650,0},{580,700,0},{830,700,0},{890,560,0},{1170,560,0},{1170,410,0},
+            {1390,410,0},{1390,650,0},{1740,650,0},{1740,250,0},{1780,120,0},{200,120,0}};
         const FVector Pos=Pawn->GetActorLocation();
         const double Time=PIE->GetTimeSeconds();
         if(LegStart==0)
         {
-            Passed&=FVector::Dist(Pos,FVector(1990,800,100))<80;
-            CaptureWalk(PIE,TEXT("FactoryWalk.png"));LegStart=Time;
+            Passed&=FVector::Dist(Pos,LoopTest?FVector(200,120,100):FVector(1990,800,100))<80;
+            CaptureWalk(PIE,LoopTest?TEXT("FactoryLoopWalk.png"):TEXT("FactoryWalk.png"));LegStart=Time;
         }
-        const FVector Delta=Points[Waypoint]-Pos;
+        const FVector Delta=(LoopTest?StudyPoints[Waypoint]:Points[Waypoint])-Pos;
         PC->SetControlRotation(FRotator(-10,Delta.Rotation().Yaw,0));
-        if(Delta.Size2D()<32 && FMath::Abs(Delta.Z+98)<40)
+        if(Delta.Size2D()<(LoopTest?18:32) && FMath::Abs(Delta.Z+98)<40)
         {
             UE_LOG(LogTemp,Display,TEXT("Mill walk %d: %s"),Waypoint,*Pos.ToString());
+            if(LoopTest)
+            {
+                if(Waypoint==3)CaptureWalk(PIE,TEXT("FactoryReturn.png"));
+                LegStart=Time;return ++Waypoint<UE_ARRAY_COUNT(StudyPoints);
+            }
             if(Waypoint==3)CaptureWalk(PIE,TEXT("FactoryBasement.png"));
             if(Waypoint==9)CaptureWalk(PIE,TEXT("FactoryGallery.png"));
             if(Waypoint==14)CaptureWalk(PIE,TEXT("FactoryBridge.png"));
@@ -93,11 +107,11 @@ class FFactoryStudioModule final : public IModuleInterface
         if(!Session)
         {
             Session=MakeShared<FMillSession>();
-            if(Testing){Session->bTesting=true;Session->Example();}
+            if(Testing){Session->bTesting=true;if(LoopTest)Session->Study();else Session->Example();}
             else Session->Recover();
         }
         auto Body=SNew(SMillStudio).Session(Session).Build([this](bool Play){Generate(Play);});
-        auto Win=SNew(SWindow).Title(FText::FromString(TEXT("THALOS One   /   Factory Builder 0.2")))
+        auto Win=SNew(SWindow).Title(FText::FromString(TEXT("THALOS One   /   Factory Builder 0.3")))
             .ClientSize(FVector2D(1380,860)).MinWidth(990).MinHeight(620)
             .SupportsMaximize(true).SupportsMinimize(true).IsInitiallyMaximized(!Testing)[Body];
         Studio=Body;Window=Win;
@@ -207,8 +221,30 @@ class FFactoryStudioModule final : public IModuleInterface
         {
         case 0:
             if(!Template(World()))return true;
-            Open();++Phase;
+            Open();ChangedView=GFrameCounter;Phase=LoopTest?7:1;
             return Testing;
+        case 7:
+            if(GFrameCounter<ChangedView+12)return true;
+            if(auto UI=Studio.Pin())
+            {
+                TArray<FColor> Pixels;FIntVector Size(0);
+                if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
+                    Snapshot(TEXT("FactoryLoop.png"),Pixels,Size.X,Size.Y);
+                else Passed=false;
+                UI->SwitchView(true);ChangedView=GFrameCounter;Phase=8;return true;
+            }
+            Passed=false;Phase=3;return true;
+        case 8:
+            if(GFrameCounter<ChangedView+10)return true;
+            if(auto UI=Studio.Pin())
+            {
+                TArray<FColor> Pixels;FIntVector Size(0);
+                if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
+                    Snapshot(TEXT("FactoryLoop3D.png"),Pixels,Size.X,Size.Y);
+                else Passed=false;
+                if(Generate(true)){Phase=2;return true;}
+            }
+            Passed=false;Phase=3;return true;
         case 1:
             if(GFrameCounter<12)return true;
             if(auto UI=Studio.Pin())
@@ -267,6 +303,8 @@ class FFactoryStudioModule final : public IModuleInterface
             }
             else Passed=false;
             Passed&=RunMillChecks(World());
+            Passed&=RunMillDuctChecks(World());
+            Passed&=RunMillLayoutChecks(World());
             if(!Generate(true)){UE_LOG(LogTemp,Error,TEXT("Mill preview failed: %s"),*Session->Message);Phase=3;Passed=false;}
             else Phase=2;
             return true;
@@ -295,6 +333,7 @@ public:
         UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this,&FFactoryStudioModule::Register));
         FEditorDelegates::EndPIE.AddRaw(this,&FFactoryStudioModule::End);
         Testing=FParse::Param(FCommandLine::Get(),TEXT("MillChecks"));
+        LoopTest=Testing&&FParse::Param(FCommandLine::Get(),TEXT("MillLoop"));
         if(Testing||FParse::Param(FCommandLine::Get(),TEXT("MillStudio")))
         {
             Deadline=FPlatformTime::Seconds()+180;

@@ -29,7 +29,7 @@ public:
     FReply OnKeyDown(const FGeometry&, const FKeyEvent&) override;
 
 private:
-    enum class EDrag { None, Pan, Draw, Move, Size, Height };
+    enum class EDrag { None, Pan, Draw, Move, Size, Height, Vertex };
     TSharedPtr<FMillSession> Session;
     FVector2f Origin{0, 0}, ViewSize{0, 0}, Pointer{0, 0}, Press{0, 0}, PanStart{0, 0};
     float Zoom = 0.25f; // Slate units per centimetre
@@ -38,6 +38,7 @@ private:
     FKey DragButton;
     FMillItem Original;
     FIntPoint Grip{0, 0};
+    bool bSkipDock=false;
 
     FVector2f Screen(int32 X, int32 Y) const;
     FIntPoint Snap(FVector2f P) const;

@@ -34,7 +34,7 @@ private:
     TSharedPtr<FMillControls> Controls;
     enum class EMode { Idle,Orbit,Pan,Draw,Move,Height,Resize };
     EMode Mode=EMode::Idle;
-    bool bFit=true,bSolo=false,bInside=false,bFree=false;
+    bool bFit=true,bSolo=false,bInside=false,bFree=false,bSkipDock=false;
     float Yaw=.53f,Pitch=.56f,Zoom=.2f;
     FVector Pivot=FVector::ZeroVector;
     FVector2f Size{0,0},Pan{0,0},Press{0,0},Pointer{0,0},InitialPan{0,0};
@@ -43,6 +43,7 @@ private:
     FMillItem Source;
     FVector2f Project(FVector Point) const;
     FVector Plane(FVector2f Point,double Elevation) const;
+    int32 WorkZ() const {return Session->Z+(Session->Tool==TEXT("Route")?Session->RouteLift:0);}
     FIntPoint Snap(FVector2f Point) const;
     FVector2f Grip(const FMillItem& I) const;
     int32 Pick(FVector2f Point) const;
