@@ -37,6 +37,7 @@ class FFactoryStudioModule final : public IModuleInterface
     bool Testing=false,Passed=true,Playing=false,LoopTest=false;
     double Deadline=0;
     int32 Waypoint=0;
+    bool CapturedLane=false;
     double LegStart=0;
     void CaptureWalk(UWorld* PIE,const TCHAR* File)
     {
@@ -71,12 +72,16 @@ class FFactoryStudioModule final : public IModuleInterface
         }
         const FVector Delta=(LoopTest?StudyPoints[Waypoint]:Points[Waypoint])-Pos;
         PC->SetControlRotation(FRotator(-10,Delta.Rotation().Yaw,0));
+        if(LoopTest && Waypoint==0 && Pos.X>500 && !CapturedLane)
+        {
+            CaptureWalk(PIE,TEXT("FactoryLane.png"));CapturedLane=true;
+        }
         if(Delta.Size2D()<(LoopTest?18:32) && FMath::Abs(Delta.Z+98)<40)
         {
             UE_LOG(LogTemp,Display,TEXT("Mill walk %d: %s"),Waypoint,*Pos.ToString());
             if(LoopTest)
             {
-                if(Waypoint==3)CaptureWalk(PIE,TEXT("FactoryReturn.png"));
+                if(Waypoint==4)CaptureWalk(PIE,TEXT("FactoryReturn.png"));
                 LegStart=Time;return ++Waypoint<UE_ARRAY_COUNT(StudyPoints);
             }
             if(Waypoint==3)CaptureWalk(PIE,TEXT("FactoryBasement.png"));

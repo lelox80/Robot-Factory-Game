@@ -138,6 +138,24 @@ bool RunMillLayoutChecks(UWorld* World)
                TEXT("Diagonal walls use triangulation and exclude the cutout"));
     }
 
+    auto* Diagonal=World?World->SpawnActor<AMillBuilding>(Origin,FRotator::ZeroRotator,Params):nullptr;
+    Expect(Diagonal!=nullptr,TEXT("Spawn diagonal collision test"));
+    if(Diagonal)
+    {
+        Diagonal->Plan=S.Plan;
+        Diagonal->FinishSpawning(FTransform(Origin));
+        auto FloorAt=[&](int32 X,int32 Y)
+        {
+            FHitResult Hit;
+            const auto P=Origin+FVector(X,Y,0);
+            return World->LineTraceSingleByChannel(Hit,P+FVector(0,0,60),P-FVector(0,0,60),ECC_Pawn)
+                &&Hit.GetActor()==Diagonal&&FMath::Abs(Hit.ImpactPoint.Z)<1;
+        };
+        Expect(FloorAt(150,600)&&FloorAt(1040,575)&&!FloorAt(600,600),
+            TEXT("Diagonal floor collision supports both arms but leaves the V open"));
+        World->DestroyActor(Diagonal,false,false);
+    }
+
     const int32 A=Draw(TEXT("Locker"),{150,100},{150,100});
     const int32 B=Draw(TEXT("Desk"),{400,150},{400,150});
     auto Pair=[&](int32 Left,int32 Right)
@@ -233,6 +251,36 @@ bool RunMillLayoutChecks(UWorld* World)
     const auto Reverse=S.Dock(S.NewItem({120,1025},{120,625}));
     Expect(Reverse.X==100&&Reverse.Y==600&&Reverse.Turn==3,TEXT("Vertical belt docks without reversing travel"));
 
+    S.Blank();
+    const int32 Host=Draw(TEXT("Room"),{0,0},{1200,1200});
+    S.Use(TEXT("Route"));S.RouteLift=100;
+    S.Point({250,250});S.Point({750,750});
+    const auto Routed=S.Plan;
+    Expect(Routed.Items.Num()==3&&Routed.Items.Last().Lift==100,TEXT("Raised route inside a room"));
+    S.Select(Host);
+    S.Rotate();S.Rotate();S.Rotate();S.Rotate();
+    Expect(Same(Routed),TEXT("Four rotations retain both duct axes and sill"));
+    S.Mirror();S.Mirror();
+    Expect(Same(Routed),TEXT("Room reflection does not turn a duct into a riser"));
+    S.Duplicate();
+    Expect(S.Plan.Items.Num()==6&&S.Plan.Items.Last().GroupId!=Routed.Items.Last().GroupId,
+           TEXT("Copied room ducts keep independent groups"));
+    S.Select(S.Plan.Items.Last().Id);
+    Expect(S.Picked.Num()==2,TEXT("Select just the new bend"));
+    S.Blank();S.RouteLift=0;
+    Draw(TEXT("Press"),{900,300},{1250,600});
+    S.Use(TEXT("Route"));S.Point({200,450});S.Point({600,450});
+    const auto Clear=S.Plan;
+    S.Select(Clear.Items.Last().Id);
+    if(auto* Run=S.Current())
+    {
+        auto Blocked=*Run;Blocked.X+=600;
+        S.Commit(Blocked);
+        Expect(Clear.Items.Num()==2&&Same(Clear),TEXT("Moving a duct inside a machine is rejected"));
+    }
+    S.Blank();S.Use(TEXT("Route"));S.Point({0,0});S.Storey(400);S.Point({700,500});
+    S.InlineKey(EKeys::A,true,false);
+    Expect(S.Picked.Num()>=3&&S.Picked.Num()==S.Plan.Items.Num(),TEXT("Floor selection preserves connected riser groups"));
     const auto BeforeStudy=S.Plan;
     S.Study();
     int32 Rooms=0,Starts=0,Doors=0;

@@ -586,16 +586,18 @@ int32 SMillCanvas::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRe
                 Ink.Path({V(Left, S - Left), V(Right, S - Right)}, Color.CopyWithNewOpacity(bVoid ? 0.28f : 0.12f));
             }
         }
+        // Keep the central working area clear of room labels in furnished plans.
+        const V TitleAt=Extent.Y>=144?V(Mid.X,A.Y+(Extent.X<210?.34f*Extent.Y:31.f)):Mid;
         const bool bDetails = Extent.Y >= 55;
         const FString Name = I.Name.IsEmpty() ? I.Kind : I.Name;
         if (Extent.Y > 24)
-            Ink.Label(Mid - V(0, bDetails ? 10 : 0), bVoid ? TEXT("OPEN BELOW") : Name, White, Extent.X - 10, true);
+            Ink.Label(TitleAt - V(0, bDetails ? 10 : 0), bVoid ? TEXT("OPEN BELOW") : Name, White, Extent.X - 10, true);
         if (bDetails)
         {
             const FString PlanSize = FString::Printf(TEXT("%.2f × %.2f m"), I.W / 100., I.D / 100.);
             const FString Full = PlanSize + TEXT("   H ") + Metres(I.H);
             const V TextSize(Ink.Fonts->Measure(Full, Ink.Small));
-            Ink.Label(Mid + V(0, 10), TextSize.X <= Extent.X - 10 ? Full : PlanSize, Color, Extent.X - 10);
+            Ink.Label(TitleAt + V(0, 10), TextSize.X <= Extent.X - 10 ? Full : PlanSize, Color, Extent.X - 10);
         }
     };
 
@@ -763,6 +765,25 @@ bool SMillCanvas::TestGestures()
     Result&=Session->Current()&&Session->Current()->IsOpening()&&Session->Current()->Y==870;
     Session->Undo();
     Result&=Session->Current()&&Session->Current()->Y==720;
+    Session->Blank();
+    Session->Use(TEXT("Polygon"));
+    for(const auto& P:TArray<FIntPoint>{{600,400},{1800,400},{1800,800},{1200,800},{1200,1200},{600,1200},{600,400}})
+        DragAt(Screen(P.X,P.Y),Screen(P.X,P.Y));
+    auto CheckGesture=[&](bool Ok,const TCHAR* What)
+    {
+        if(!Ok)UE_LOG(LogTemp,Error,TEXT("Mill canvas failed: %s (%d items, %s)"),What,Session->Plan.Items.Num(),*Session->Message);
+        Result&=Ok;
+    };
+    CheckGesture(Session->Current()&&Session->Current()->Polygon()&&Session->Current()->Sides()==6,TEXT("close polygon"));
+    DragAt(Screen(1200,800),Screen(1100,750));
+    CheckGesture(Session->Current()&&Session->Current()->Outline.Contains(FIntPoint(500,350)),TEXT("drag inner corner"));
+    Session->Use(TEXT("Route"));
+    DragAt(Screen(800,600),Screen(800,600));
+    // A bend inside the left arm avoids the new diagonal edges of the recess.
+    DragAt(Screen(950,1000),Screen(950,1000));
+    CheckGesture(Session->Plan.Items.Num()==3&&Session->RouteStart.IsSet(),TEXT("route inside polygon"));
+    DragAt(Screen(1450,800),Screen(1450,800));
+    CheckGesture(Session->RouteStart&&Session->RouteStart->X==950&&Session->Plan.Items.Num()==3,TEXT("do not cut through a diagonal wall"));
     Session->Example();
     UE_LOG(LogTemp,Display,TEXT("Mill canvas gestures %s"),Result?TEXT("PASSED"):TEXT("FAILED"));
     return Result;

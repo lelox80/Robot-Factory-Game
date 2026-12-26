@@ -1,4 +1,18 @@
-# Factory Builder 0.2
+# Factory Builder 0.3
+
+## Zwei Wege durch die Pressenhalle
+
+Starte **Factory Builder.cmd → Plans → Loop study → Walk**. Lauf vom Pumpenraum geradeaus durch die beiden nördlichen Türen zum Leitstand. Dreh dich beim Pult um. Stell dir vor, dass der direkte Weg gesperrt ist. Findest du die Südtür und kommst du hinter der Presse über den versetzten Weg zurück? Verschiebe eine der beiden Sichtblenden und spiele die Runde erneut. Verändere jeweils nur eine Sache. Der Grundriss ist eine Übung ohne Gegner, Schaltlogik oder geskriptete Ereignisse.
+
+## Schneller entwerfen
+
+1. **Access → Route vents**. Klick auf den Start, dann auf das Ziel. Der Builder sucht rechtwinklige Verbindungen und bei Bedarf einen Umweg um ein Hindernis. Weitere Klicks verlängern die Strecke. **New branch** drücken und auf einem Verlauf neu anfangen. Für einen Höhenwechsel zwischen den Klicks die Etage oder **Sill height** ändern. An geraden, achsenparallelen Wänden entstehen die Durchbrüche automatisch. Komplexe Umwege in Abschnitten zeichnen. Steigkanäle verbinden die Öffnungen baulich. Für kletterbaren Zugang eine Leiter mit Ausstieg vorsehen.
+2. **3D → Access → Ladder**. In der Nähe einer passenden Wand klicken. Einen **Walkway** oben auf Höhe des Ausstiegs platzieren. Die Öffnung für die Leiter entsteht am Steg. Im Rundgang greift **E** die Leiter oder lässt los, **W** und **S** steigen auf und ab. Loslassen der Richtung hält die Figur auf der Leiter. Ohne freie Landung hält sie vor dem Ausstieg. Die eigene Kletteranimation ist noch offen.
+3. **Polygon room**. Die Ecken der Reihe nach setzen und mit **Enter** oder Klick auf die erste Ecke schließen. **Backspace** entfernt den letzten Punkt. **L room** und **U room** legen fertige Grundformen neben dem Entwurf an. Eckpunkte in der Draufsicht ziehen, in 3D mit **H** die Höhe bestimmen. Schräge Wände sind möglich. Plane gerade X- oder Y-Abschnitte für Türen, Fenster und Anbauteile ein. **Split**, **Merge** und **Attach** gelten für Rechtecke.
+4. **Dock on** richtet benachbarte Räume, Stege, Treppen und Bandenden im Abstand bis 35 cm aus. **Alt** beim Ziehen setzt diese Korrektur aus. Bei der Kanalplanung schaltet **Dock off** das Einrasten am Netz aus.
+5. Mit **Strg + Klick** mehrere Objekte auswählen. **Strg+A** wählt die aktive Etage samt gruppierten Teilen anderer Etagen. **Strg+G** verbindet die Auswahl dauerhaft, **Strg+Umschalt+G** löst sie. Gemeinsam ziehen, mit **Strg+D** kopieren, mit **R** drehen oder mit **Mirror** spiegeln. Pfeiltasten verschieben um einen Rasterschritt, mit **Umschalt** um 10 cm. **Strg+Z** nimmt die ganze Aktion zurück.
+
+**Plans → Restore before reset** holt den letzten nicht leeren Arbeitsstand vor Blank plan, Foundry example oder Loop study zurück. Für mehrere Versionen eigene Plannamen verwenden.
 
 ## Ein Rundgang in zwei Minuten
 
@@ -21,13 +35,13 @@ Starte **Factory Builder.cmd**. Beim ersten Start erscheint der Grundriss von **
 1. **3D → Access → Crawl vent** wählen. Auf die Wand eines Raums oder auf eine **Interior wall** zeigen. Das blaue Rechteck **CUT** markiert die Öffnung. Klicken setzt den Kanal, Ziehen von der Wand in den Raum bestimmt seine Länge. Auf gemeinsamen Wänden öffnet sich auch die andere Wandhälfte.
 2. Mit **Select & move** den Kanal an der Wand verschieben. Am Griff **Sill** die Unterkante über dem aktiven Geschoss in 25-cm-Schritten einstellen. Für genaue Werte rechts **Sill height** in Metern eingeben. Für einen bodennahen Kriechweg auf 0 stellen. **R** oder **Flip side** dreht den Kanal bei genügend Platz auf die Gegenseite.
 3. **Detach** schließt den Durchbruch und setzt den Kanal auf den Boden. **Umschalt** beim Platzieren hält ihn frei, beim Verschieben löst sie die Verbindung. Auch Löschen schließt das Loch. Die Anzeige **Free placement** bedeutet, dass es keinen Durchbruch gibt. Frei gesetzte Kanäle können in 3D an eine Wand gezogen werden.
-4. **Ladder** rastet mit **SNAP** an der Wand ein. Leitern sind Blockout-Objekte ohne Kletterfunktion. **Shaft** ist das separate Werkzeug für senkrechte Durchbrüche in Geschossdecken. Die Routenprüfung zählt weiterhin Türen und Treppen. Prüfe Kriechwege im Spiel selbst.
+4. **Ladder** rastet mit **SNAP** an der Wand ein. Zum Klettern in Walk mit **E** greifen und mit **W/S** bewegen. **Shaft** ist das separate Werkzeug für senkrechte Durchbrüche in Geschossdecken. Die Routenprüfung zählt weiterhin Türen und Treppen. Prüfe Kriechwege im Spiel selbst.
 
 ## Steuerung und Materialvorschau
 
 - **Controls** öffnet die 3D-Maussteuerung. Unter **Orbit** und **Pan** sind beide Achsen getrennt umkehrbar. **Zoom → Invert wheel** kehrt das Mausrad um. Die drei Geschwindigkeiten reichen von 25 bis 200 Prozent. **Reset** stellt die ursprünglichen Werte wieder her. Die Kameraeinstellungen liegen unabhängig vom Entwurf in `Saved/FactoryBuilder/Controls.ini`. Das Zeichnen bleibt an den Mauszeiger gebunden.
 - **Walk** und **Build 3D** verwenden die verwitterten Oberflächen des Spiels auf separaten Bauteilvarianten in `Kits/MillWear`. Die Linienansicht bleibt schlicht. Für einen Neuimport zuerst `Tools/MillWearExport.py` mit der vorhandenen Architecture01-Blenderdatei ausführen, anschließend `Tools/MillWearImport.py` als Unreal-Python-Skript.
-- Der Builder liest bisherige Pläne im Format 2 ein und speichert mit Format 3. Bestehende Lüftungskanäle bleiben frei. Für eine Rückkehr zum alten Editor den ursprünglichen benannten Plan behalten und neue Entwürfe unter anderem Namen speichern.
+- Der Builder liest bisherige Pläne in den Formaten 2 und 3 ein und speichert mit Format 4. Alte Wandbefestigungen bleiben erhalten. Für eine Rückkehr zum alten Editor den ursprünglichen benannten Plan behalten und neue Entwürfe unter anderem Namen speichern.
 
 ## Eine eigene Fabrik zeichnen
 
@@ -48,7 +62,7 @@ Die Linienansicht **3D** bearbeitet den Grundriss direkt. **Build 3D** erzeugt d
 
 ## Automatischer Test
 
-Bei geschlossenem Editor den Editor wie im README bauen. Für eine eigene Testsitzung `UnrealEditor.exe` mit der Projektdatei und `/Game/FactoryBlockout -MillChecks -dx11 -nosplash -unattended -NoSound` starten. Dieser Modus legt Aufnahmen in Saved ab, testet einen temporären Plan, die Zeichenfläche, die Gebäudekollision und den Rundgang und beendet die Testsitzung. Exitcode und alle vier Logmeldungen prüfen. Erwartet werden `Mill canvas gestures PASSED`, `Mill orbit gestures PASSED`, `MillChecks PASSED` und `Factory Studio integration PASSED`.
+Bei geschlossenem Editor den Editor wie im README bauen. Für eine eigene Testsitzung `UnrealEditor.exe` mit der Projektdatei und `/Game/FactoryBlockout -MillChecks -dx11 -nosplash -unattended -NoSound` starten. Dieser Modus legt Aufnahmen in Saved ab, testet einen temporären Plan, die Zeichenfläche, die Gebäudekollision und den Rundgang und beendet die Testsitzung. Exitcode 0 sowie `Mill canvas gestures PASSED`, `Mill orbit gestures PASSED`, `MillChecks PASSED`, `MillDuctChecks PASSED`, `MillLayoutChecks PASSED` und `Factory Studio integration PASSED` prüfen. Mit zusätzlichem `-MillLoop` läuft die Spielfigur stattdessen den offenen und den verdeckten Weg durch die Pressenhalle jeweils in beiden Richtungen.
 
 ## Bisherige Palette 0.1
 

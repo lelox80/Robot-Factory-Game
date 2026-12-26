@@ -255,7 +255,7 @@ void SMillStudio::Inspect()
         Line(Inspector,Heading(TEXT("Build upwards")));
         Line(Inspector,Label(TEXT("Pull the H grip to change height. Stack above roof creates the next room. Draw stairs on the lower floor from the foot to the upper landing. For 4 m rise use at least 7.1 m length. Walkways sit at the active floor height."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Sets and routes")));
-        Line(Inspector,Label(TEXT("Ctrl + click adds or removes items. Ctrl + G groups. Ctrl + Shift + G releases. Alt ignores docking. Route vents joins two points, even across floors. E grabs a ladder, W and S climb. Files opens the Loop study."),10,Ink,false,true));
+        Line(Inspector,Label(TEXT("Ctrl + click adds or removes items. Ctrl + G groups. Ctrl + Shift + G releases. Alt ignores docking. Route vents joins two points, even across floors. E grabs a ladder, W and S climb. Plans opens the Loop study."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Navigation")));
         Line(Inspector,Label(TEXT("Middle drag   Pan\nRight drag   Pan in Plan\nWheel   Zoom\nF   Fit building\nEsc   Select / cancel\nR   Rotate\nCtrl+D   Duplicate\nDelete   Remove\nCtrl+Z / Y   Undo / redo"),10,Ink));
         Line(Inspector,Heading(TEXT("Preview")));
@@ -446,13 +446,14 @@ void SMillStudio::InspectItem()
             Hint(TEXT("Drag along the wall. Both sides of a shared opening move together."));
             Line(Inspector,Button(TEXT("Open full span"),[this]{S->Widen();},3,TEXT("Open the shared span, leaving 20 cm corner posts.")));
         }
-        else
+        else if(I.Kind!=TEXT("DuctRun"))
         {
             if(I.Kind==TEXT("Stair"))Hint(TEXT("Arrow points uphill. Landing included in length. Floor opening is automatic."));
             Line(Inspector,Pair(Button(I.bMounted?TEXT("Flip side"):TEXT("Turn 90°"),[this]{S->Rotate();},
                 0,I.bMounted?TEXT("Flip to the room on the other side of the wall"):TEXT("Turn 90°")),
                 Button(TEXT("Copy"),[this]{S->Duplicate();})));
         }
+        if(I.Kind==TEXT("DuctRun"))Hint(TEXT("Use Route vents to extend a run. Risers connect openings but require separate climbing access."));
         if(I.Kind==TEXT("Ladder"))Hint(TEXT("Walk to the rungs. E grabs or releases. W climbs up and S climbs down."));
         if(I.GroupId)Line(Inspector,Button(TEXT("Ungroup"),[this]{S->Group(true);}));
         Line(Inspector,Button(TEXT("Remove"),[this]{S->Remove();}));

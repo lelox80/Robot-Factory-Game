@@ -231,6 +231,17 @@ bool SMillOrbit::TestGestures()
         Session->Current()->Turn==1,TEXT("Ladder snaps perpendicular to interior wall"));
     Session->Undo();Session->Undo();
     Expect(Matches(Layout),TEXT("Undo temporary partition and attachment"));
+    Session->Blank();
+    Session->Use(TEXT("Polygon"));
+    for(auto P:TArray<FVector>{{0,0,0},{1000,0,0},{1000,400,0},{500,400,0},{500,800,0},{0,800,0},{0,0,0}})
+        DragAt(Project(P),Project(P));
+    Expect(Session->Current()&&Session->Current()->Sides()==6,TEXT("Draw a concave room at projected corners"));
+    Session->Use(TEXT("Route"));Session->RouteLift=150;
+    DragAt(Project({250,250,150}),Project({250,250,150}));
+    DragAt(Project({750,250,150}),Project({750,250,150}));
+    Expect(Session->Plan.Items.Num()==2&&Session->Plan.Items.Last().Kind==TEXT("DuctRun")&&
+        Session->Plan.Items.Last().Lift==150&&Session->Plan.Items.Last().Y==175,TEXT("Route tracks the elevated sill plane"));
+    Session->Plan=Layout;Session->RouteLift=0;
     Session->Select(Session->Plan.NextId-1);
     Frame();
     UE_LOG(LogTemp, Display, TEXT("Mill orbit gestures %s (%d checks, %d failed)"),
