@@ -366,6 +366,10 @@ void AMillBuilding::Furnish(const FMillItem& I)
     }
     else if (K == TEXT("Ladder"))
     {
+        // The rails stand proud of the 10 cm wall skin on short steel brackets.
+        if (I.bMounted)
+            for (double Y : {6.,94.}) for (double Z : {8.,92.})
+                Fit(Beam,40,Y,Z,50,9,2);
         for (double Y : {6.,94.}) Fit(Frame,75,Y,50,50,12,100);
         const int32 Rungs = FMath::Clamp(FMath::RoundToInt(I.H/30.),1,64);
         for (int32 J=0; J<Rungs; ++J)

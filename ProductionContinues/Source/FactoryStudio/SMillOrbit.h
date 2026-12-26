@@ -1,5 +1,6 @@
 #pragma once
 #include "MillSession.h"
+#include "MillControls.h"
 #include "Widgets/SLeafWidget.h"
 
 // Orthographic construction view. The camera lives entirely in the editor.
@@ -9,6 +10,7 @@ class SMillOrbit final : public SLeafWidget
 public:
     SLATE_BEGIN_ARGS(SMillOrbit) {}
         SLATE_ARGUMENT(TSharedPtr<FMillSession>,Session)
+        SLATE_ARGUMENT(TSharedPtr<FMillControls>,Controls)
     SLATE_END_ARGS()
     void Construct(const FArguments& Args);
     void Fit();
@@ -29,9 +31,10 @@ public:
     FReply OnKeyDown(const FGeometry&,const FKeyEvent&) override;
 private:
     TSharedPtr<FMillSession> Session;
+    TSharedPtr<FMillControls> Controls;
     enum class EMode { Idle,Orbit,Pan,Draw,Move,Height,Resize };
     EMode Mode=EMode::Idle;
-    bool bFit=true,bSolo=false,bInside=false;
+    bool bFit=true,bSolo=false,bInside=false,bFree=false;
     float Yaw=.53f,Pitch=.56f,Zoom=.2f;
     FVector Pivot=FVector::ZeroVector;
     FVector2f Size{0,0},Pan{0,0},Press{0,0},Pointer{0,0},InitialPan{0,0};
@@ -44,6 +47,7 @@ private:
     FVector2f Grip(const FMillItem& I) const;
     int32 Pick(FVector2f Point) const;
     FMillItem Opening(FVector2f At) const;
+    TOptional<FMillItem> MountAt(FVector2f At, FMillItem Item) const;
     TOptional<FMillItem> Draft() const;
     void Frame();
 };

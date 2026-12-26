@@ -63,6 +63,7 @@ int32 SMillOrbit::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&
     const auto Preview=Draft();
     FString Why;
     const bool Valid=!Preview||Session->Check(*Preview,Why);
+    const auto* Focus=Preview?&Preview.GetValue():Session->Current();
     const int32 Hover=bInside&&Mode==EMode::Idle&&!Preview?Pick(Pointer):0;
     auto P=[&](double X,double Y,double H){return Project({X,Y,H});};
     // Draw only the portion of the horizontal work plane that is on screen.
@@ -85,12 +86,12 @@ int32 SMillOrbit::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&
         const bool Active=I.Z==Z;
         const bool Span=I.IsRoom()&&I.Z<Z&&I.Top()>Z;
         if(!Active&&bSolo&&!Span)return;
-        if(!Active&&!I.IsRoom()&&!I.IsOpening()&&I.Kind!=TEXT("Deck")&&I.Kind!=TEXT("Shaft")&&I.Kind!=TEXT("Stair"))return;
+        if(!Active&&!I.bMounted&&!I.IsRoom()&&!I.IsOpening()&&I.Kind!=TEXT("Deck")&&I.Kind!=TEXT("Shaft")&&I.Kind!=TEXT("Stair"))return;
         if(!DraftItem&&Preview&&I.Id==Preview->Id)return;
         const bool Selected=I.Id==Session->Selected&&I.Id!=0;
         const bool Hot=I.Id&&I.Id==Hover;
         const bool Shaft=I.Kind==TEXT("Shaft"),Stair=I.Kind==TEXT("Stair"),Deck=I.Kind==TEXT("Deck");
-        const int32 Bottom=I.Kind==TEXT("Window")?I.Z+100:Deck?I.Z-20:Span&&bSolo?Z:I.Z;
+        const int32 Bottom=I.Kind==TEXT("Window")?I.Z+100:Deck?I.Z-20:Span&&bSolo?Z:I.BaseZ();
         const int32 Top=Deck?I.Z:I.Top();
         const V A=P(I.X,I.Y,Bottom),B=P(I.Right(),I.Y,Bottom),D=P(I.Right(),I.Bottom(),Bottom),E=P(I.X,I.Bottom(),Bottom);
         const V U(0,(Top-Bottom)*Zoom*FMath::Cos(Pitch));
@@ -156,10 +157,32 @@ int32 SMillOrbit::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&
                 const V Level(0,(Z-I.Z)*Zoom*FMath::Cos(Pitch));
                 Pen.Path({A-Level,B-Level,D-Level,E-Level,A-Level},Teal,1.3f,true);
             }
-            if((Active||Span)&&Bounds.GetSize().X>78&&Zoom*FMath::Min(I.W,I.D)>62)
+            if(!(Focus&&Focus->bMounted)&&(Active||Span)&&Bounds.GetSize().X>78&&Zoom*FMath::Min(I.W,I.D)>62)
             {
                 V L=Span?P(I.X+I.W*.5,I.Y+I.D*.5,Z):Mid;
                 Pen.Label(L,Span?TEXT("OPEN BELOW"):I.Name,Selected?Gold:Ink,true);
+            }
+        }
+        if(I.Kind==TEXT("Ladder"))
+        {
+            const V L=BasePoints[(I.Turn+1)%4],R=BasePoints[(I.Turn+2)%4];
+            const int N=FMath::Clamp(FMath::RoundToInt(I.H/30.),2,32);
+            for(int J=0;J<N;++J)
+            {
+                const auto Rise=U*((J+.5f)/N);
+                Pen.Path({L-Rise,R-Rise},Wire,1.3f);
+            }
+        }
+        if(I.bMounted)
+        {
+            const V L=BasePoints[I.Turn],R=BasePoints[(I.Turn+3)%4];
+            const C Accent=!Valid&&DraftItem?Coral:I.Kind==TEXT("Vent")?Sky:Teal;
+            Pen.Face(L,R,R-U,L-U,Accent.CopyWithNewOpacity(.24f*Alpha));
+            Pen.Path({L,R,R-U,L-U,L},Accent.CopyWithNewOpacity(Alpha),2.6f);
+            if(Active&&(Selected||DraftItem||Hot))
+            {
+                for(const auto Corner:{L,R,L-U,R-U})Pen.Rect(Corner-V(3,3),Corner+V(3,3),Accent);
+                if(Valid)Pen.Label((L+R-U)*.5f,I.Kind==TEXT("Vent")?TEXT("CUT"):TEXT("SNAP"),Accent,true);
             }
         }
         if(Shaft)
@@ -181,22 +204,23 @@ int32 SMillOrbit::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&
     }
     Pen.Layer+=4;
     if(Preview)Shape(*Preview,true);
-    const auto* Chosen=Preview?&Preview.GetValue():Session->Current();
+    const auto* Chosen=Focus;
     Pen.Layer+=4;
-    if(Chosen&&(Chosen->IsRoom()||Chosen->Kind==TEXT("Shaft")))
+    if(Chosen&&(Chosen->IsRoom()||Chosen->Kind==TEXT("Shaft")||(Chosen->bMounted&&Chosen->Kind==TEXT("Vent"))))
     {
         const auto& I=*Chosen;
         const V Knob=Grip(I);
         const V Foot=P(I.X+I.W*.5,I.Y+I.D*.5,I.Z),Corner=P(I.Right(),I.Bottom(),I.Z);
         const C Mark=Valid?Gold:Coral;
         Pen.Path({Foot,Knob},Mark,1.3f,true);
-        Pen.Rect(Corner-V(4,4),Corner+V(4,4),Mark);
+        if(!I.bMounted)Pen.Rect(Corner-V(4,4),Corner+V(4,4),Mark);
         Pen.Layer+=2;
         Pen.Rect(Knob-V(45,12),Knob+V(45,12),Night);
         Pen.Path({Knob+V(-45,-12),Knob+V(45,-12),Knob+V(45,12),Knob+V(-45,12),Knob+V(-45,-12)},Mark,1.5f);
         Pen.Path({Knob+V(-37,-3),Knob+V(-34,-6),Knob+V(-31,-3)},Mark,1.4f);
         Pen.Path({Knob+V(-37,3),Knob+V(-34,6),Knob+V(-31,3)},Mark,1.4f);
-        Pen.Label(Knob+V(5,0),FString::Printf(TEXT("H %.2f m"),I.H*.01),Mark,true,false);
+        const FString Height=I.bMounted?FString::Printf(TEXT("Sill %.2f m"),I.Lift*.01):FString::Printf(TEXT("H %.2f m"),I.H*.01);
+        Pen.Label(Knob+V(5,0),Height,Mark,true,false);
     }
     Pen.Layer+=5;
     const auto Origin=V(44,45);
@@ -210,7 +234,11 @@ int32 SMillOrbit::OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&
     if(Size.X>340)
     {
         Pen.Label(V(Size.X-84,22),FString::Printf(TEXT("3D    /    Z  %.2f m"),Z*.01),Teal,true);
-        const FString Tip=!Valid?Why:Preview?FString::Printf(TEXT("%s    /    %.2f x %.2f x %.2f m"),*Preview->Name,
+        const FString Tip=!Valid?Why:Preview&&Preview->CanMount()&&!Preview->bMounted?
+            (bFree?TEXT("Free placement   /   No wall cut"):TEXT("Free placement   /   Point at a wall to snap")):
+            Preview&&Preview->bMounted?
+            (Preview->Kind==TEXT("Vent")?TEXT("Wall cut   /   Linked opening      Shift   Free placement"):
+             TEXT("Wall snap   /   Ladder      Shift   Free placement")):Preview?FString::Printf(TEXT("%s    /    %.2f x %.2f x %.2f m"),*Preview->Name,
             Preview->W*.01,Preview->D*.01,Preview->H*.01):Hover?Session->Plan.Find(Hover)->Name:
             Size.X>530?TEXT("Right drag   Orbit       Middle drag   Pan       Wheel   Zoom       Tab   Plan"):TEXT("Right drag   Orbit     Tab   Plan");
         Pen.Label(V(Size.X*.5f,Size.Y-21),Tip,Valid?(Hover?Ink:Dim):Coral);

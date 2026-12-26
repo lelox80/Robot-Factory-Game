@@ -1,6 +1,8 @@
 #include "SMillOrbit.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 
 bool SMillOrbit::TestGestures()
 {
@@ -20,13 +22,14 @@ bool SMillOrbit::TestGestures()
         return FMillPlan::StaticStruct()->CompareScriptStruct(&Expected, &Session->Plan, 0);
     };
     const TSet<FKey> Released;
-    auto DragAt = [&](FVector2f A, FVector2f B, FKey Key = EKeys::LeftMouseButton)
+    auto DragAt = [&](FVector2f A, FVector2f B, FKey Key = EKeys::LeftMouseButton,bool Shift=false)
     {
         const TSet<FKey> Held = {Key};
+        const FModifierKeysState Mods(Shift,false,false,false,false,false,false,false,false);
         const FVector2D From = G.LocalToAbsolute(A), To = G.LocalToAbsolute(B);
-        OnMouseButtonDown(G, FPointerEvent(0, From, From, Held, Key, 0, FModifierKeysState()));
-        OnMouseMove(G, FPointerEvent(0, To, From, Held, FKey(), 0, FModifierKeysState()));
-        OnMouseButtonUp(G, FPointerEvent(0, To, To, Released, Key, 0, FModifierKeysState()));
+        OnMouseButtonDown(G, FPointerEvent(0, From, From, Held, Key, 0, Mods));
+        OnMouseMove(G, FPointerEvent(0, To, From, Held, FKey(), 0, Mods));
+        OnMouseButtonUp(G, FPointerEvent(0, To, To, Released, Key, 0, Mods));
     };
     auto Shortcut = [&](FKey Key)
     {
@@ -136,9 +139,99 @@ bool SMillOrbit::TestGestures()
     Shortcut(EKeys::Z);
     Expect(Session->Z == 400 && Matches(BeforeCamera), TEXT("Undo upstairs keeps the active storey"));
 
-    Yaw = OldYaw;
-    Pitch = OldPitch;
-    Session->Example();
+    const auto Original=*Controls;
+    Controls->bInvertOrbitX=true;
+    Controls->bInvertOrbitY=true;
+    Controls->bInvertPanX=true;
+    Controls->bInvertPanY=true;
+    Controls->bInvertZoom=true;
+    Controls->OrbitSpeed=.5f;Controls->PanSpeed=1.5f;Controls->ZoomSpeed=2.f;
+    FConfigFile Saved;
+    Controls->Save(Saved);
+    const auto Ini=FPaths::ProjectSavedDir()/(TEXT("MillControls-")+FGuid::NewGuid().ToString()+TEXT(".ini"));
+    const bool Written=Saved.Write(Ini,false);
+    FConfigFile Read;
+    if(Written)Read.Read(Ini);
+    *Controls=Original;
+    Controls->Load(Read);
+    if(Written)IFileManager::Get().Delete(*Ini);
+    Expect(Written&&Controls->bInvertZoom&&Controls->bInvertOrbitX&&Controls->bInvertOrbitY&&
+        Controls->bInvertPanX&&Controls->bInvertPanY&&Controls->OrbitSpeed==.5f&&
+        Controls->PanSpeed==1.5f&&Controls->ZoomSpeed==2.f,TEXT("Camera preferences survive disk round trip"));
+    const auto StartYaw=Yaw,StartPitch=Pitch;
+    DragAt(Centre,Centre+FVector2f(20,20),EKeys::RightMouseButton);
+    // Slate converts the event through absolute screen coordinates. Compare
+    // deltas well below one screen pixel, allowing float roundoff at desktop scale.
+    UE_LOG(LogTemp,Display,TEXT("Mill camera reversed yaw %.9f pitch %.9f"),Yaw-StartYaw,Pitch-StartPitch);
+    Expect(FMath::IsNearlyEqual(Yaw,StartYaw-.08f,1.e-5f)&&FMath::IsNearlyEqual(Pitch,StartPitch-.07f,1.e-5f),
+        TEXT("Reverse both orbit axes with half speed"));
+    const auto StartPan=Pan;
+    DragAt(Centre,Centre+Delta,EKeys::MiddleMouseButton);
+    Expect(Pan.Equals(StartPan-Delta*1.5f,.1f),TEXT("Inverted pan with independent speed"));
+    const auto StartZoom=Zoom;
+    OnMouseWheel(G,FPointerEvent(0,WheelAt,WheelAt,Released,EKeys::MouseWheelAxis,1,FModifierKeysState()));
+    UE_LOG(LogTemp,Display,TEXT("Mill camera reversed zoom ratio %.9f"),Zoom/StartZoom);
+    Expect(FMath::IsNearlyEqual(Zoom/StartZoom,1.f/(1.17f*1.17f),1.e-5f),TEXT("Reversed wheel zoom and sensitivity"));
+    Controls->bInvertOrbitY=false;
+    const auto Mixed=Controls->OrbitDelta({10,10});
+    Expect(Mixed.X==-5&&Mixed.Y==5&&Matches(BeforeCamera),TEXT("Independent camera axes leave geometry alone"));
+    *Controls=Original;
+    Yaw=OldYaw;Pitch=OldPitch;
+    Session->Blank();
+    Session->Storey(0);
+    Session->Use(TEXT("Room"));
+    Session->Commit(Session->NewItem({0,0},{1000,1200}));
+    Session->Use(TEXT("Room"));
+    Session->Commit(Session->NewItem({1000,0},{2000,1200}));
+    Frame();
+    auto ClickWall=[&](const TCHAR* Kind,FVector Point,bool Free=false)
+    {
+        Session->Use(Kind);
+        DragAt(Project(Point),Project(Point),EKeys::LeftMouseButton,Free);
+    };
+    ClickWall(TEXT("Ladder"),{1000,300,190});
+    const auto* Ladder=Session->Current();
+    Expect(Ladder&&Ladder->bMounted&&Ladder->Turn==0&&Ladder->X==1000&&Ladder->Y==260&&Ladder->H==380,
+        TEXT("Ladder snaps facing room and fits ceiling"));
+    ClickWall(TEXT("Vent"),{1000,800,75},true);
+    Expect(Session->Current()&&!Session->Current()->bMounted,TEXT("Shift places a free duct on a wall click"));
+    Session->Undo();
+    ClickWall(TEXT("Vent"),{1000,800,75});
+    const auto* Duct=Session->Current();
+    Expect(Duct&&Duct->bMounted&&Duct->Turn==0&&Duct->X==1000&&Duct->Y==725&&Duct->Lift==0,
+        TEXT("Wall click auto-snaps floor duct at correct centre"));
+    if(Duct&&Duct->bMounted)
+    {
+        const auto Point=Grip(*Duct);
+        DragAt(Point,Point+Project({0,0,100})-Project({0,0,0}));
+        Expect(Session->Current()&&Session->Current()->Lift==100,TEXT("Sill grip raises vent and opening"));
+        const auto From=Project({1100,800,175});
+        DragAt(From,Project({1100,900,175}));
+        Expect(Session->Current()&&Session->Current()->Y==825&&Session->Current()->Lift==100,
+            TEXT("Elevated duct slides on its wall"));
+        Session->Rotate();
+        Expect(Session->Current()&&Session->Current()->Turn==2&&Session->Current()->Right()==1000,
+            TEXT("Flip through shared wall keeps the same opening"));
+        const auto End=Project({900,900,175});
+        DragAt(End,End+FVector2f(-80,20),EKeys::LeftMouseButton,true);
+        Expect(Session->Current()&&!Session->Current()->bMounted&&!Session->Current()->Lift,
+            TEXT("Shift drag detaches a raised duct"));
+        Session->Undo();
+    }
+    const auto Layout=Session->Plan;
+    ClickWall(TEXT("Vent"),{500,0,175});
+    Expect(Session->Current()&&Session->Current()->bMounted&&Session->Current()->Turn==1&&
+        Session->Current()->Y==0&&Session->Current()->Lift==100,TEXT("Horizontal wall auto-rotates a raised duct"));
+    Session->Undo();
+    Expect(Matches(Layout),TEXT("Undo restores wall attachments"));
+    Session->Use(TEXT("Partition"));
+    Session->Commit(Session->NewItem({100,500},{900,500}));
+    ClickWall(TEXT("Ladder"),{500,510,190});
+    Expect(Session->Current()&&Session->Current()->bMounted&&Session->Current()->Y==510&&
+        Session->Current()->Turn==1,TEXT("Ladder snaps perpendicular to interior wall"));
+    Session->Undo();Session->Undo();
+    Expect(Matches(Layout),TEXT("Undo temporary partition and attachment"));
+    Session->Select(Session->Plan.NextId-1);
     Frame();
     UE_LOG(LogTemp, Display, TEXT("Mill orbit gestures %s (%d checks, %d failed)"),
         Failed ? TEXT("FAILED") : TEXT("PASSED"), Total, Failed);

@@ -16,6 +16,19 @@ Starte **Factory Builder.cmd**. Beim ersten Start erscheint der Grundriss von **
 - Unter **Select & move** einen Raum oder Schacht anklicken. Den orangefarbenen **H**-Griff hoch oder herunter ziehen, um die Höhe in 25-cm-Schritten zu ändern. Ziehe am unteren Quadrat für die Grundfläche. Mit **Shaft** zeichnest du einen neuen Schacht auf der aktiven Ebene.
 - Mit **Door** auf eine Wand klicken. Unter **Select & move** Türen, Tore und Fenster entlang ihrer Wand verschieben. **Strg+Z** macht die letzte Änderung auch nach einem Ansichtswechsel rückgängig.
 
+## Lüftung und Leitern an der Wand
+
+1. **3D → Access → Crawl vent** wählen. Auf die Wand eines Raums oder auf eine **Interior wall** zeigen. Das blaue Rechteck **CUT** markiert die Öffnung. Klicken setzt den Kanal, Ziehen von der Wand in den Raum bestimmt seine Länge. Auf gemeinsamen Wänden öffnet sich auch die andere Wandhälfte.
+2. Mit **Select & move** den Kanal an der Wand verschieben. Am Griff **Sill** die Unterkante über dem aktiven Geschoss in 25-cm-Schritten einstellen. Für genaue Werte rechts **Sill height** in Metern eingeben. Für einen bodennahen Kriechweg auf 0 stellen. **R** oder **Flip side** dreht den Kanal bei genügend Platz auf die Gegenseite.
+3. **Detach** schließt den Durchbruch und setzt den Kanal auf den Boden. **Umschalt** beim Platzieren hält ihn frei, beim Verschieben löst sie die Verbindung. Auch Löschen schließt das Loch. Die Anzeige **Free placement** bedeutet, dass es keinen Durchbruch gibt. Frei gesetzte Kanäle können in 3D an eine Wand gezogen werden.
+4. **Ladder** rastet mit **SNAP** an der Wand ein. Leitern sind Blockout-Objekte ohne Kletterfunktion. **Shaft** ist das separate Werkzeug für senkrechte Durchbrüche in Geschossdecken. Die Routenprüfung zählt weiterhin Türen und Treppen. Prüfe Kriechwege im Spiel selbst.
+
+## Steuerung und Materialvorschau
+
+- **Controls** öffnet die 3D-Maussteuerung. Unter **Orbit** und **Pan** sind beide Achsen getrennt umkehrbar. **Zoom → Invert wheel** kehrt das Mausrad um. Die drei Geschwindigkeiten reichen von 25 bis 200 Prozent. **Reset** stellt die ursprünglichen Werte wieder her. Die Kameraeinstellungen liegen unabhängig vom Entwurf in `Saved/FactoryBuilder/Controls.ini`. Das Zeichnen bleibt an den Mauszeiger gebunden.
+- **Walk** und **Build 3D** verwenden die verwitterten Oberflächen des Spiels auf separaten Bauteilvarianten in `Kits/MillWear`. Die Linienansicht bleibt schlicht. Für einen Neuimport zuerst `Tools/MillWearExport.py` mit der vorhandenen Architecture01-Blenderdatei ausführen, anschließend `Tools/MillWearImport.py` als Unreal-Python-Skript.
+- Der Builder liest bisherige Pläne im Format 2 ein und speichert mit Format 3. Bestehende Lüftungskanäle bleiben frei. Für eine Rückkehr zum alten Editor den ursprünglichen benannten Plan behalten und neue Entwürfe unter anderem Namen speichern.
+
 ## Eine eigene Fabrik zeichnen
 
 - **Plans → Blank plan** öffnet die freie Zeichenfläche. Rechts- oder Mittelklick und Ziehen verschiebt den Plan. Das Mausrad zoomt am Zeiger. **F** zeigt das gesamte Gebäude. Nach dem Wechsel aus einem Textfeld einmal in den Plan klicken.

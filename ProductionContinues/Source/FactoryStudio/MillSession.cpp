@@ -2,6 +2,8 @@
 #include "MillCatalog.h"
 #include "MillPresets.h"
 #include "JsonObjectConverter.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
@@ -18,7 +20,7 @@ bool Inside(const FMillItem& A,const FMillItem& B)
 }
 bool Over(const FMillItem& A,const FMillItem& B)
 {
-    return A.Z<B.Top() && B.Z<A.Top();
+    return A.BaseZ()<B.Top() && B.BaseZ()<A.Top();
 }
 int32 Side(const FMillItem& O,const FMillItem& R)
 {
@@ -35,6 +37,20 @@ int32 Links(const FMillPlan& P,const FMillItem& O)
     for(const auto& R:P.Items) Flags|=Side(O,R);
     return Flags;
 }
+// Work with a projected contact rectangle for both sides of the wall.
+// Ladders occupy wall space. A duct needs the far side clear as well.
+bool TouchesWall(const FMillItem& Face,const FMillItem& R)
+{
+    if(!R.IsRoom()||!Over(Face,R))return false;
+    return !Face.W ? (Face.X==R.X||Face.X==R.Right())&&Face.Y<R.Bottom()&&Face.Bottom()>R.Y :
+                     (Face.Y==R.Y||Face.Y==R.Bottom())&&Face.X<R.Right()&&Face.Right()>R.X;
+}
+bool Crowded(const FMillItem& A,const FMillItem& B)
+{
+    if(!Over(A,B))return false;
+    return (!A.W&&!B.W&&A.X==B.X&&A.Y<B.Bottom()+20&&A.Bottom()+20>B.Y)||
+           (!A.D&&!B.D&&A.Y==B.Y&&A.X<B.Right()+20&&A.Right()+20>B.X);
+}
 bool Validate(const FMillPlan& P,const FMillItem& I,FString& Reason)
 {
     auto Bad=[&](const TCHAR* Why){Reason=Why;return false;};
@@ -46,6 +62,38 @@ bool Validate(const FMillPlan& P,const FMillItem& I,FString& Reason)
        !MillCatalog().ContainsByPredicate([&](const auto& K){return K.Kind==I.Kind;}))
         return Bad(TEXT("Unsupported object type."));
     if(!P.Floors.Contains(I.Z)) return Bad(TEXT("Choose a defined level."));
+    if((I.bMounted&&!I.CanMount())||I.Lift<0||I.Lift>50000||
+       (I.Lift&&(!I.bMounted||I.Kind!=TEXT("Vent"))))
+        return Bad(TEXT("Invalid wall attachment or sill height."));
+    if(I.bMounted && (I.W<10||I.D<10))return Bad(TEXT("Increase width and depth."));
+    if(I.bMounted)
+    {
+        const auto Face=I.WallFace();
+        if(I.Kind==TEXT("Ladder")&&(I.Turn%2?I.D:I.W)<25)
+            return Bad(TEXT("A wall ladder needs at least 25 cm depth."));
+        bool Host=false;
+        for(const auto& R:P.Items)
+        {
+            if(R.Id==I.Id)continue;
+            if(R.IsRoom())
+            {
+                if(Inside(I,R)&&Side(Face,R)&&I.Z>=R.Z)Host=true;
+                if(I.Kind==TEXT("Vent")&&TouchesWall(Face,R)&&!Side(Face,R))
+                    return Bad(TEXT("Keep the vent clear of corners and floor slabs on both sides."));
+            }
+            else if(R.Kind==TEXT("Partition")&&R.Z<=I.Z&&R.Top()>=I.Top())
+            {
+                const bool AlongY=R.D>R.W;
+                const bool Match=AlongY?!Face.W&&Face.X==R.X+R.W/2&&Face.Y>=R.Y+20&&Face.Bottom()<=R.Bottom()-20:
+                    !Face.D&&Face.Y==R.Y+R.D/2&&Face.X>=R.X+20&&Face.Right()<=R.Right()-20;
+                if(Match&&FMath::Min(R.W,R.D)<(AlongY?I.W:I.D))Host=true;
+            }
+            else if((R.IsOpening()&&Crowded(Face,R))||(R.bMounted&&Crowded(Face,R.WallFace())))
+                return Bad(TEXT("Keep 20 cm clear of other openings and wall fittings."));
+        }
+        if(!Host)return Bad(TEXT("Mount inside a room, clear of corners and ceiling. Shift-drag to detach."));
+        return true;
+    }
     if(I.IsOpening())
     {
         if((I.W==0)==(I.D==0)||I.W+I.D<80||I.H<(I.Kind==TEXT("Window")?130:200))
@@ -64,6 +112,8 @@ bool Validate(const FMillPlan& P,const FMillItem& I,FString& Reason)
     {
         if(R.Id==I.Id || !Over(I,R)) continue;
         if(I.IsRoom() && R.IsRoom() && XY(I,R)) return Bad(TEXT("Room overlaps another volume, including open space above a hall."));
+        if(I.IsOpening()&&R.bMounted&&Crowded(I,R.WallFace()))
+            return Bad(TEXT("Keep 20 cm clear of wall fittings."));
         if(I.IsOpening() && R.IsOpening() && I.W==0 && R.W==0 && I.X==R.X && I.Y<R.Bottom()+20 && I.Bottom()+20>R.Y)
             return Bad(TEXT("Keep openings at least 20 cm apart."));
         if(I.IsOpening() && R.IsOpening() && I.D==0 && R.D==0 && I.Y==R.Y && I.X<R.Right()+20 && I.Right()+20>R.X)
@@ -177,6 +227,24 @@ bool FMillSession::Check(const FMillItem& I,FString& Reason) const
     }
     if(I.IsRoom())
     {
+        // For a changed room test affected contacts, including the translated fittings.
+        const auto* Previous=Plan.Find(I.Id);
+        const bool Moving=Previous&&Previous->W==I.W&&Previous->D==I.D&&
+                          (I.X!=Previous->X||I.Y!=Previous->Y);
+        for(const auto& M:Plan.Items)if(M.bMounted)
+        {
+            const auto Face=M.WallFace();
+            const bool Host=Previous&&Inside(M,*Previous)&&Side(Face,*Previous);
+            if(Host&&Moving&&M.Z==I.Z)
+            {
+                if(M.Kind==TEXT("Vent")&&Links(Plan,Face)==3)
+                {Reason=TEXT("Detach the shared vent before moving this room.");return false;}
+                continue;
+            }
+            if((Host&&(!Inside(M,I)||!Side(Face,I)))||
+                (M.Kind==TEXT("Vent")&&TouchesWall(Face,I)&&!Side(Face,I)))
+            {Reason=TEXT("Move or detach the wall fitting before changing this room.");return false;}
+        }
         // The live drag path must stay linear even with several hundred rooms.
         // Only a wall of the changed room can invalidate an existing connection.
         const auto* Old=Plan.Find(I.Id);
@@ -225,6 +293,8 @@ void FMillSession::Use(FString Kind)
     Tool=MoveTemp(Kind); Selected=0;Turn=0;
     Say(Tool==TEXT("Select")?TEXT("Select a shape. Drag its edges or pull the height grip."):
         (Tool==TEXT("Door")||Tool==TEXT("Window")||Tool==TEXT("Gate"))?TEXT("Click a wall. Shared openings cut both rooms."):
+        Tool==TEXT("Vent")?TEXT("3D: click a wall to cut a linked vent. Shift for free placement. Plan: draw a free duct."):
+        Tool==TEXT("Ladder")?TEXT("3D: click a wall to mount. Shift for free placement."):
         Tool==TEXT("Stair")?TEXT("Drag from foot to landing or click for automatic length. R turns."):
         Tool==TEXT("Start")?TEXT("Click a clear spot on the floor to set the player start."):
         TEXT("Drag a footprint, or click for the default size. R turns. Esc selects."));
@@ -232,6 +302,11 @@ void FMillSession::Use(FString Kind)
 void FMillSession::Select(int32 Id)
 {
     Selected=Id;Tool=TEXT("Select");
+    if(Current()&&Current()->bMounted)
+    {
+        Say(Current()->Kind==TEXT("Vent")?TEXT("Linked cut. Pull Sill to change height. R flips sides. Shift-drag to detach."):
+            TEXT("Ladder mounted. Drag along the wall or Shift-drag to detach."));return;
+    }
     Say(Current()?TEXT("Drag to move. Edit dimensions in metres. Delete removes."):TEXT("Select a shape or choose a build tool."));
 }
 void FMillSession::Commit(FMillItem I)
@@ -241,6 +316,20 @@ void FMillSession::Commit(FMillItem I)
     if(!Check(I,Why)){Say(Why);return;}
     if(const auto* Preset=MillPresets().FindByPredicate([&](const auto& K){return K.Label==Tool;}))
         if(Plan.Items.Num()+1+Preset->Props.Num()>10000){Say(TEXT("Not enough space for this preset."));return;}
+    // Check the final positions of any translated attachments against neighbours.
+    if((I.IsRoom()||I.Kind==TEXT("Partition"))&&Plan.Items.ContainsByPredicate([](const auto& O){return O.bMounted;}))
+    {
+        auto Candidate=Plan;
+        if(auto* Old=Candidate.Find(I.Id))
+        {
+            if(I.IsRoom()&&Old->W==I.W&&Old->D==I.D)
+                for(auto& P:Candidate.Items)if(P.bMounted&&P.Z==I.Z&&Inside(P,*Old))
+                {P.X+=I.X-Old->X;P.Y+=I.Y-Old->Y;}
+            *Old=I;
+        }
+        else {auto Added=I;Added.Id=Candidate.NextId;Candidate.Items.Add(Added);}
+        for(const auto& M:Candidate.Items)if(M.bMounted&&!Validate(Candidate,M,Why)){Say(Why);return;}
+    }
     Remember();
     if(auto* Existing=Plan.Find(I.Id))
     {
@@ -271,6 +360,11 @@ void FMillSession::Commit(FMillItem I)
         }
     }
     Selected=I.Id;Tool=TEXT("Select");
+    if(I.bMounted)
+    {
+        Done(I.Kind==TEXT("Vent")?TEXT("Wall opening linked. Drag to slide, pull the sill up or down. Shift-drag to detach."):
+            TEXT("Ladder mounted. Drag along the wall or Shift-drag to detach."));return;
+    }
     Done(I.IsOpening() && Links(Plan,I)==3?TEXT("Shared opening linked across both rooms."):I.Name+TEXT(" updated."));
 }
 bool FMillSession::Change(FMillPlan Candidate,int32 Id,FString Text)
@@ -304,6 +398,12 @@ void FMillSession::Rotate()
         Swap(R->W,R->D);
         Change(MoveTemp(Next),I.Id,TEXT("Room rotated about its plan origin. Check connections."));return;
     }
+    if(I.bMounted)
+    {
+        // Flip around the fixed opening when both sides have a room.
+        if(I.Turn%2)I.Y+=I.Turn==1?-I.D:I.D;else I.X+=I.Turn==0?-I.W:I.W;
+        I.Turn=(I.Turn+2)%4; Commit(I);return;
+    }
     if(I.IsOpening()){Say(TEXT("Openings follow their wall."));return;}
     I.Turn=(I.Turn+1)%4;Swap(I.W,I.D);Commit(I);
 }
@@ -326,7 +426,8 @@ void FMillSession::Duplicate()
     }
     auto I=*Current();I.Id=0;
     const int32 Delta=I.IsOpening()?50:0;
-    if(I.W)I.X+=I.W+Delta;else I.Y+=I.D+Delta;
+    if(I.bMounted){if(I.Turn%2)I.X+=I.W+20;else I.Y+=I.D+20;}
+    else if(I.W)I.X+=I.W+Delta;else I.Y+=I.D+Delta;
     Commit(I);
 }
 void FMillSession::Storey(int32 At)
@@ -516,9 +617,27 @@ bool FMillSession::Load(const FString& Key,bool Backup)
     if(!ValidKey(Key))return false;
     FMillPlan Data;
     FString Body,Why;
-    if(!FFileHelper::LoadFileToString(Body,*(Directory()/(Key+(Backup?TEXT(".json.bak"):TEXT(".json"))))) ||
-       !FJsonObjectConverter::JsonObjectStringToUStruct(Body,&Data,0,0,true) ||
-       Data.Version!=2 || !Data.Floors.Contains(0)||Data.Items.Num()>10000||Data.NextId<1||Data.NextId>100000000)return false;
+    TSharedPtr<FJsonObject> Root;
+    if(!FFileHelper::LoadFileToString(Body,*(Directory()/(Key+(Backup?TEXT(".json.bak"):TEXT(".json")))))||
+       !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Root)||!Root)return false;
+    int32 Version;
+    if(!Root->TryGetNumberField(TEXT("version"),Version))return false;
+    if(Version==2)
+    {
+        // Old free ducts must never punch holes just because they touch a wall.
+        const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
+        if(!Root->TryGetArrayField(TEXT("items"),Items)||Items->Num()>10000)return false;
+        for(const auto& Value:*Items)
+        {
+            if(!Value||Value->Type!=EJson::Object)return false;
+            const auto Item=Value->AsObject();
+            Item->SetBoolField(TEXT("bMounted"),false);
+            Item->SetNumberField(TEXT("lift"),0);
+        }
+        Root->SetNumberField(TEXT("version"),3);
+    }
+    if(!FJsonObjectConverter::JsonObjectToUStruct(Root.ToSharedRef(),&Data,0,0,true)||
+       Data.Version!=3 || !Data.Floors.Contains(0)||Data.Items.Num()>10000||Data.NextId<1||Data.NextId>100000000)return false;
     TSet<int32> Seen;
     int32 StartCount=0;
     int32 Last=-100001;

@@ -4,12 +4,14 @@
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "SMillSection.h"
 #include "MillCatalog.h"
+#include "MillControls.h"
 #include "MillPresets.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SSearchBox.h"
+#include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -71,6 +73,7 @@ void Space(TSharedPtr<SHorizontalBox> Row)
     Row->AddSlot().FillWidth(1)[SNew(SSpacer)];
 }
 FString M(int32 Cm){return FString::Printf(TEXT("%.2f"),Cm/100.);}
+FString ControlsPath(){return FPaths::ProjectSavedDir()/TEXT("FactoryBuilder/Controls.ini");}
 FString LevelName(const FMillPlan& Plan,int32 Z)
 {
     int32 N=Plan.Floors.IndexOfByKey(Z)-Plan.Floors.IndexOfByKey(0);
@@ -82,6 +85,13 @@ using namespace MillUI;
 void SMillStudio::Construct(const FArguments& Args)
 {
     S=Args._Session;BuildPlan=Args._Build;FileName=S->Document.IsEmpty()?TEXT("Untitled"):S->Document;
+    Controls=MakeShared<FMillControls>();
+    if(!S->bTesting&&IFileManager::Get().FileExists(*ControlsPath()))
+    {
+        FConfigFile Ini;
+        Ini.Read(ControlsPath());
+        Controls->Load(Ini);
+    }
     auto Header=SNew(SHorizontalBox);
     Cell(Header,Tint(Label(TEXT(" TH "),13,Ground,true),Mint,FMargin(4,5)),10);
     Cell(Header,SNew(SVerticalBox)
@@ -92,6 +102,7 @@ void SMillStudio::Construct(const FArguments& Args)
     Cell(Header,Button(TEXT("Undo"),[this]{S->Undo();},0,TEXT("Undo layout change    Ctrl+Z")));
     Cell(Header,Button(TEXT("Redo"),[this]{S->Redo();},0,TEXT("Redo    Ctrl+Y")));
     Space(Header);
+    Cell(Header,Button(TEXT("Controls"),[this]{ToggleControls();},0,TEXT("Adjust 3D camera direction and sensitivity")));
     Cell(Header,Button(TEXT("Help"),[this]{Panel=EPanel::Help;Inspect();}));
     Cell(Header,Button(TEXT("Validate"),[this]{Panel=EPanel::Checks;Inspect();}));
     Cell(Header,Button(TEXT("Build 3D"),[this]{BuildPlan(false);},3,TEXT("Generate editable preview map and switch to Unreal")));
@@ -124,7 +135,7 @@ void SMillStudio::Construct(const FArguments& Args)
         +SVerticalBox::Slot().FillHeight(1)
         [SAssignNew(Views,SWidgetSwitcher)
         +SWidgetSwitcher::Slot()[SAssignNew(Canvas,SMillCanvas).Session(S)]
-        +SWidgetSwitcher::Slot()[SAssignNew(Orbit,SMillOrbit).Session(S)]]]
+        +SWidgetSwitcher::Slot()[SAssignNew(Orbit,SMillOrbit).Session(S).Controls(Controls)]]]
         +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(245)
         [Tint(SAssignNew(Scroll,SScrollBox)+SScrollBox::Slot()[SAssignNew(Inspector,SVerticalBox)],PanelBG,FMargin(12,0,8,10))]]]
         +SVerticalBox::Slot().AutoHeight()[Tint(Bar,PanelBG,FMargin(16,9))],Ground)];
@@ -149,12 +160,14 @@ void SMillStudio::FocusPlan()
 void SMillStudio::SwitchView(bool Spatial)
 {
     if(bSpatial==Spatial)return;
+    const bool KeepControls=Panel==EPanel::Controls;
     Orbit->Cancel();
     bSpatial=Spatial;
     Views->SetActiveWidgetIndex(Spatial?1:0);
     S->Say(Spatial?TEXT("3D    /    Edit the active level. Pull H to change height. Right drag to orbit."):
         TEXT("Plan    /    Top view. Tab switches to 3D."));
-    FocusPlan();
+    if(KeepControls)ToggleControls();
+    else FocusPlan();
 }
 void SMillStudio::Floors()
 {
@@ -177,11 +190,22 @@ void SMillStudio::Library()
 {
     Tools->ClearChildren();
     FString Group;
+    const auto* Selected=S->Current();
+    const FString& Active=Selected?Selected->Kind:S->Tool;
+    auto WallTool=[](const FString& Kind){return Kind==TEXT("Vent")||Kind==TEXT("Ladder");};
     auto Tool=[&](FString Category,FString Kind,FString Title,FString Icon=TEXT("ClassIcon.StaticMeshActor"))
     {
         if(!Filter.IsEmpty()&&!(Title+Kind+Category).Contains(Filter))return;
         if(Category!=Group){Line(Tools,Heading(Category));Group=Category;}
         Line(Tools,Button(Title,[this,Kind]{S->Use(Kind);FocusPlan();},S->Tool==Kind?1:0,Title,Icon),1);
+        if(bSpatial&&Kind==Active&&WallTool(Kind))
+        {
+            const bool Mounted=Selected&&Selected->bMounted;
+            const TCHAR* Tip=Mounted?TEXT("Slide along the wall. Hold Shift and drag to detach."):
+                Kind==TEXT("Vent")?TEXT("Snap to a room wall to cut an opening. Hold Shift to place freely."):
+                TEXT("Snap to a room wall. Hold Shift to place freely.");
+            Line(Tools,Tint(Label(Tip,9,Mint,false,true),Raised,FMargin(8,6)),4);
+        }
     };
     Tool(TEXT("Structure"),TEXT("Select"),TEXT("Select & move"),TEXT("Icons.Edit"));
     Tool(TEXT("Structure"),TEXT("Room"),TEXT("Draw room"),TEXT("Icons.Plus"));
@@ -189,17 +213,23 @@ void SMillStudio::Library()
     Tool(TEXT("Structure"),TEXT("Gate"),TEXT("Industrial gate"));
     Tool(TEXT("Structure"),TEXT("Window"),TEXT("Window"));
     Tool(TEXT("Structure"),TEXT("Partition"),TEXT("Interior wall"));
+    for(const auto& P:MillCatalog())
+        if(WallTool(P.Kind))Tool(P.Group,P.Kind,P.Label);
     Tool(TEXT("Access"),TEXT("Stair"),TEXT("Stairs"));
     Tool(TEXT("Access"),TEXT("Deck"),TEXT("Walkway"));
     Tool(TEXT("Access"),TEXT("Shaft"),TEXT("Shaft"));
     Tool(TEXT("Access"),TEXT("Start"),TEXT("Player start"),TEXT("Icons.Play"));
+    for(const auto& P:MillCatalog())
+        if(!WallTool(P.Kind)&&P.Group==TEXT("Access"))Tool(P.Group,P.Kind,P.Label);
     for(const auto& P:MillPresets())Tool(TEXT("Room presets"),P.Label,P.Label,TEXT("Icons.Plus"));
-    for(const auto& P:MillCatalog())Tool(P.Group,P.Kind,P.Label);
+    for(const auto& P:MillCatalog())
+        if(P.Group!=TEXT("Access"))Tool(P.Group,P.Kind,P.Label);
 }
 
 void SMillStudio::Inspect()
 {
     Inspector->ClearChildren();
+    if(Panel==EPanel::Controls){InspectControls();return;}
     if(Panel!=EPanel::Item)
     {
         Line(Inspector,Heading(TEXT("Project")));
@@ -211,7 +241,7 @@ void SMillStudio::Inspect()
     if(Panel==EPanel::Help)
     {
         Line(Inspector,Heading(TEXT("Plan and 3D")));
-        Line(Inspector,Label(TEXT("Tab switches views. In 3D, right drag orbits, middle drag pans and wheel zooms. Choose a floor, then click All to isolate it. Drag a door along its wall. Pull H to raise a room or shaft. The square at its base resizes it."),10,Ink,false,true));
+        Line(Inspector,Label(TEXT("Tab switches views. In 3D, right drag orbits, middle drag pans and wheel zooms. Open Controls to invert axes or adjust speed. Choose a floor, then click All to isolate it. Drag a door along its wall. Pull H to raise a room or shaft. The square at its base resizes it."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Explore")));
         Line(Inspector,Label(TEXT("Walk starts with unlimited stamina. F1 opens the Builder menu. G toggles God mode. R returns to the start."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Build a floor")));
@@ -219,12 +249,85 @@ void SMillStudio::Inspect()
         Line(Inspector,Heading(TEXT("Build upwards")));
         Line(Inspector,Label(TEXT("Pull the H grip to change height. Stack above roof creates the next room. Draw stairs on the lower floor from the foot to the upper landing. For 4 m rise use at least 7.1 m length. Walkways sit at the active floor height."),10,Ink,false,true));
         Line(Inspector,Heading(TEXT("Navigation")));
-        Line(Inspector,Label(TEXT("Right or middle drag   Pan\nWheel   Zoom\nF   Fit building\nEsc   Select / cancel\nR   Rotate\nCtrl+D   Duplicate\nDelete   Remove\nCtrl+Z / Y   Undo / redo"),10,Ink));
+        Line(Inspector,Label(TEXT("Middle drag   Pan\nRight drag   Pan in Plan\nWheel   Zoom\nF   Fit building\nEsc   Select / cancel\nR   Rotate\nCtrl+D   Duplicate\nDelete   Remove\nCtrl+Z / Y   Undo / redo"),10,Ink));
         Line(Inspector,Heading(TEXT("Preview")));
         Line(Inspector,Label(TEXT("Set Player start on clear ground. Walk opens a play window. Esc returns here. Build 3D switches to the Unreal viewport. Use Tools > Factory Studio to return. Save the generated map under a new name. The plan remains separate."),10,Ink,false,true));
         return;
     }
     InspectItem();
+}
+
+void SMillStudio::ToggleControls()
+{
+    Panel=Panel==EPanel::Controls?EPanel::Item:EPanel::Controls;
+    Inspect();
+    Scroll->ScrollToStart();
+    FocusPlan();
+}
+
+void SMillStudio::SaveControls()
+{
+    if(S->bTesting)return;
+    FConfigFile Ini;
+    Controls->Save(Ini);
+    const FString Path=ControlsPath();
+    IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path),true);
+    if(!Ini.Write(Path,false))S->Message=TEXT("Controls changed for this session only. Could not save preferences.");
+}
+
+void SMillStudio::InspectControls()
+{
+    Line(Inspector,Heading(TEXT("3D mouse controls")));
+    Line(Inspector,Label(TEXT("Changes apply immediately to the 3D view and are saved locally for all plans."),10,Muted,false,true),10);
+    auto Check=[this](const TCHAR* Name,bool FMillControls::* Flag)->W
+    {
+        return SNew(SCheckBox)
+            .IsChecked_Lambda([this,Flag]{return (*Controls).*Flag?ECheckBoxState::Checked:ECheckBoxState::Unchecked;})
+            .OnCheckStateChanged_Lambda([this,Flag](ECheckBoxState State){
+                (*Controls).*Flag=State==ECheckBoxState::Checked;
+                SaveControls();
+            })[Label(Name)];
+    };
+    auto CameraAction=[this](const TCHAR* Title,const TCHAR* Gesture,W Invert,float FMillControls::* Speed)
+    {
+        auto Card=SNew(SVerticalBox);
+        auto Top=SNew(SHorizontalBox);
+        Cell(Top,Label(Title,11,Mint,true));
+        Space(Top);
+        Cell(Top,Label(Gesture,9,Muted),0);
+        Line(Card,Top,9);
+        Line(Card,Invert,9);
+        Line(Card,SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("Speed"),9,Muted)]
+            +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(6,0)
+            [SNew(SSlider).SliderHandleColor(Mint)
+                .MinValue(FMillControls::MinSpeed).MaxValue(FMillControls::MaxSpeed)
+                .StepSize(.05f).MouseUsesStep(true)
+                .Value_Lambda([this,Speed]{return (*Controls).*Speed;})
+                .OnMouseCaptureBegin_Lambda([this]{bAdjustingSpeed=true;})
+                .OnMouseCaptureEnd_Lambda([this]{bAdjustingSpeed=false;SaveControls();})
+                .OnValueChanged_Lambda([this,Speed](float Value){
+                    (*Controls).*Speed=Value;
+                    if(!bAdjustingSpeed)SaveControls();
+                })]
+            +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+            [SNew(SBox).WidthOverride(39).HAlign(HAlign_Right)
+                [SNew(STextBlock).ColorAndOpacity(Ink).Text_Lambda([this,Speed]{
+                    return FText::FromString(FString::Printf(TEXT("%d%%"),FMath::RoundToInt(100.f*((*Controls).*Speed))));
+                })]],0);
+        Line(Inspector,Tint(Card,Raised,FMargin(10,9)),6);
+    };
+    CameraAction(TEXT("Orbit"),TEXT("Right drag"),
+        Pair(Check(TEXT("Invert X"),&FMillControls::bInvertOrbitX),Check(TEXT("Invert Y"),&FMillControls::bInvertOrbitY)),
+        &FMillControls::OrbitSpeed);
+    CameraAction(TEXT("Pan"),TEXT("Middle drag"),
+        Pair(Check(TEXT("Invert X"),&FMillControls::bInvertPanX),Check(TEXT("Invert Y"),&FMillControls::bInvertPanY)),
+        &FMillControls::PanSpeed);
+    CameraAction(TEXT("Zoom"),TEXT("Scroll wheel"),Check(TEXT("Invert wheel"),&FMillControls::bInvertZoom),
+        &FMillControls::ZoomSpeed);
+    Line(Inspector,Pair(Button(TEXT("Reset"),[this]{*Controls=FMillControls{};SaveControls();},0,
+            TEXT("Restore all 3D mouse directions and speeds")),
+        Button(TEXT("Done"),[this]{ToggleControls();},1)));
 }
 
 void SMillStudio::InspectItem()
@@ -258,13 +361,33 @@ void SMillStudio::InspectItem()
         {
             Number(Name,I.*Member,[this,I,Member](int32 Value)mutable{
                 if(!S->Current()||S->Selected!=I.Id)return;
-                auto Edit=*S->Current();Edit.*Member=Value;S->Commit(Edit);
+                auto Edit=*S->Current();
+                // Length changes must not pull the back of a reversed duct off the wall.
+                if(Edit.bMounted&&Edit.Turn==2&&Member==&FMillItem::W)Edit.X+=Edit.W-Value;
+                if(Edit.bMounted&&Edit.Turn==3&&Member==&FMillItem::D)Edit.Y+=Edit.D-Value;
+                Edit.*Member=Value;
+                S->Commit(Edit);
             });
         };
         if(I.W)Field(TEXT("Width"),&FMillItem::W);
         if(I.D)Field(TEXT("Depth"),&FMillItem::D);
         if(I.Kind!=TEXT("Deck"))Field(I.Kind==TEXT("Stair")?TEXT("Rise"):TEXT("Height"),&FMillItem::H);
         Field(TEXT("X"),&FMillItem::X);Field(TEXT("Y"),&FMillItem::Y);
+        if(I.bMounted)
+        {
+            const bool bVent=I.Kind==TEXT("Vent");
+            if(bVent)Field(TEXT("Sill height"),&FMillItem::Lift);
+            auto Mount=SNew(SHorizontalBox);
+            Cell(Mount,Label(bVent?TEXT("Wall cut • linked"):TEXT("Wall mounted"),9,Mint,true));
+            Space(Mount);
+            Cell(Mount,Button(TEXT("Detach"),[this,Id=I.Id]{
+                const auto* Current=S->Current();
+                if(!Current||Current->Id!=Id||!Current->bMounted)return;
+                auto Edit=*Current;
+                Edit.bMounted=false;Edit.Lift=0;S->Commit(Edit);
+            },0,bVent?TEXT("Close the wall opening and lower the vent to the floor"):TEXT("Detach from the wall")),0);
+            Line(Inspector,Mount,5);
+        }
         if(I.IsRoom())
         {
             Hint(FString::Printf(TEXT("%.1f m²    /    roof at %s m"),double(I.W)*I.D/10000.,*M(I.Top())));
@@ -286,7 +409,9 @@ void SMillStudio::InspectItem()
         else
         {
             if(I.Kind==TEXT("Stair"))Hint(TEXT("Arrow points uphill. Landing included in length. Floor opening is automatic."));
-            Line(Inspector,Pair(Button(TEXT("Turn 90°"),[this]{S->Rotate();}),Button(TEXT("Copy"),[this]{S->Duplicate();})));
+            Line(Inspector,Pair(Button(I.bMounted?TEXT("Flip side"):TEXT("Turn 90°"),[this]{S->Rotate();},
+                0,I.bMounted?TEXT("Flip to the room on the other side of the wall"):TEXT("Turn 90°")),
+                Button(TEXT("Copy"),[this]{S->Duplicate();})));
         }
         Line(Inspector,Button(TEXT("Remove"),[this]{S->Remove();}));
     }
@@ -294,7 +419,7 @@ void SMillStudio::InspectItem()
     {
         Line(Inspector,Heading(TEXT("Active tool")));
         Line(Inspector,Label(S->Tool,14,Ink,true));
-        Hint(S->Message);
+        if(!bSpatial||(S->Tool!=TEXT("Vent")&&S->Tool!=TEXT("Ladder")))Hint(S->Message);
         if(S->Tool!=TEXT("Select"))Line(Inspector,Button(TEXT("Turn 90°    /    R"),[this]{S->Rotate();}));
     }
     Line(Inspector,Heading(TEXT("Building section")));

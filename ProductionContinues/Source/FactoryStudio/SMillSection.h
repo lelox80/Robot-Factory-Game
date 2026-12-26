@@ -43,11 +43,16 @@ public:
         auto X=[&](int32 A){return 6+(Size.X-38)*(A-L)/(R-L);};
         auto Z=[&](int32 A){return Size.Y-6-(Size.Y-12)*(A-Lo)/(Hi-Lo);};
         Box({5,Z(FMath::Min(Hi,Data->Z+Data->Rise()))},{Size.X-29,Z(Data->Z)},Line.CopyWithNewOpacity(.17f),1);
-        for(auto& I:P.Items)if(Visible(I)&&(I.IsRoom()||I.Kind==TEXT("Deck")))
+        for(auto& I:P.Items)if(Visible(I)&&(I.IsRoom()||I.bMounted||I.Kind==TEXT("Deck")))
         {
             const float X1=FMath::Clamp(X(I.X),3.f,Size.X-28),X2=FMath::Clamp(X(I.Right()),3.f,Size.X-28);
-            const float A=Z(I.Z),B=Z(I.Top());
+            const float A=Z(I.BaseZ()),B=Z(I.Top());
             auto C=I.Id==Data->Selected?Active:Line;
+            if(I.bMounted)
+            {
+                Box({X1,B},{X2,A},C.CopyWithNewOpacity(.33f),3);
+                Box({X1,B},{X2,B+1},C,3);
+            }
             Box({X1,A-1},{X2,A+1},C,2);
             if(!I.IsRoom())continue;
             Box({X1,B},{X1+1,A},C,2);Box({X2-1,B},{X2,A},C,2);Box({X1,B},{X2,B+1},C,2);

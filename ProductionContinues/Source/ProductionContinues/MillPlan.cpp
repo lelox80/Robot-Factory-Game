@@ -38,11 +38,16 @@ void AMillBuilding::Build()
     auto* FloorTile=Kit(TEXT("Floor"));
     auto* DeckTile=Kit(TEXT("Deck"));
     auto* WallTile=Kit(TEXT("Wall"));
+    auto* UpperWall=Kit(TEXT("UpperWall"));
+    auto* LowerWall=Kit(TEXT("LowerWall"));
     auto* FrameTile=Kit(TEXT("Frame"));
     auto* BeamTile=Kit(TEXT("Beam"));
     auto* StepTile=Kit(TEXT("Step"));
 
     TArray<const FMillItem*> Rooms, Decks, Stairs, Cuts, Openings;
+    // Derived cuts belong to the duct. No separate IDs, stale holes or
+    // extra undo steps when a vent is moved or removed.
+    TArray<FMillItem> Ports;
     for (const FMillItem& I : Plan.Items)
     {
         if (I.IsOpening()) Openings.Add(&I);
@@ -55,14 +60,18 @@ void AMillBuilding::Build()
             Stairs.Add(&I);
             Cuts.Add(&I);
         }
-        else if (I.Kind==TEXT("Partition"))
+        else if (I.Kind==TEXT("Partition")) continue; // Built after collecting wall openings.
+        else if (I.bMounted && I.Kind==TEXT("Vent"))
         {
-            const bool AlongY=I.D>I.W;
-            Part(TEXT("Wall"),FVector(I.X+I.W*.5,I.Y+I.D*.5,I.Z+I.H*.5),
-                FVector(FMath::Max(I.W,I.D),FMath::Min(I.W,I.D),I.H),AlongY ? 90 : 0);
+            Ports.Add(I.WallFace());
+            auto Raised=I;
+            Raised.Z=I.BaseZ(); Raised.Lift=0;
+            Furnish(Raised);
         }
         else if (I.Kind!=TEXT("Start")) Furnish(I);
     }
+
+    for(const auto& Port:Ports) Openings.Add(&Port);
 
     // A landing owns its space inside the stair cut. Decks take precedence over floors,
     // then ceilings fill only the uncovered area, including partially stacked rooms.
@@ -171,16 +180,19 @@ void AMillBuilding::Build()
         }
     }
 
-    for (const FMillItem* Room : Rooms)
+    for (const FMillItem& I : Plan.Items)
     {
-        const FMillItem& I=*Room;
-        Surface(Footprint(I),I.Z,FloorTile);
+        const bool Partition=I.Kind==TEXT("Partition");
+        if(!I.IsRoom()&&!Partition)continue;
+        if(!Partition)Surface(Footprint(I),I.Z,FloorTile);
         auto Side=[&](bool AlongY, int32 Line, int32 Inward)
         {
-            const int32 A=AlongY ? I.Y : I.X+Wall, B=AlongY ? I.Bottom() : I.Right()-Wall;
-            const int32 Top=I.Top()-Slab;
+            const int32 EndGap=Partition?0:Wall;
+            const int32 A=AlongY ? I.Y : I.X+EndGap, B=AlongY ? I.Bottom() : I.Right()-EndGap;
+            const int32 Top=I.Top()-(Partition?0:Slab);
+            const int32 Thickness=Partition?FMath::Min(I.W,I.D):Wall;
             if (B<=A || Top<=I.Z) return;
-            const double Fixed=Line+Inward*Wall*.5;
+            const double Fixed=Partition?(AlongY?I.X:I.Y)+Thickness*.5:Line+Inward*Wall*.5;
             const float Yaw=AlongY ? 90 : 0;
             auto At=[&](double U,double Z){return AlongY ? FVector(Fixed,U,Z) : FVector(U,Fixed,Z);};
             TArray<FIntRect> Parts={FIntRect(A,I.Z,B,Top)}, Trim;
@@ -190,7 +202,7 @@ void AMillBuilding::Build()
             {
                 if (D->Z<=I.Z || D->Z>Top) continue;
                 const int32 Lo=AlongY ? D->X : D->Y, Hi=AlongY ? D->Right() : D->Bottom();
-                if (Lo>Fixed-Wall*.5 || Hi<Fixed+Wall*.5) continue;
+                if (Lo>Fixed-Thickness*.5 || Hi<Fixed+Thickness*.5) continue;
                 Subtract(Parts,FIntRect(AlongY ? D->Y : D->X,D->Z-Slab,
                                         AlongY ? D->Bottom() : D->Right(),D->Z));
             }
@@ -206,26 +218,39 @@ void AMillBuilding::Build()
                 Trim.Emplace(Left-12,Sill-12,Right+12,O->Top()+12);
             }
             for (const FIntRect& P : Parts)
-                Block(At(P.Min.X+P.Width()*.5,P.Min.Y+P.Height()*.5),FVector(P.Width(),Wall,P.Height()),Yaw);
+                Block(At(P.Min.X+P.Width()*.5,P.Min.Y+P.Height()*.5),FVector(P.Width(),Thickness,P.Height()),Yaw);
 
             // Carve the frame out of the remaining mesh only, never across a second opening.
             TArray<FIntRect> Frames;
             for (const FIntRect& Border : Trim) Subtract(Parts,Border,&Frames);
             for (const FIntRect& F : Frames)
                 Mesh(F.Width()>F.Height() ? BeamTile : FrameTile,
-                     At(F.Min.X+F.Width()*.5,F.Min.Y+F.Height()*.5),FVector(F.Width(),Wall,F.Height()),Yaw,false);
+                     At(F.Min.X+F.Width()*.5,F.Min.Y+F.Height()*.5),FVector(F.Width(),Thickness,F.Height()),Yaw,false);
             for (const FIntRect& P : Parts)
             {
-                const int32 Rows=FMath::Max(1,FMath::RoundToInt(P.Height()/300.));
-                const double H=double(P.Height())/Rows;
-                for (int32 N=0; N<Rows; ++N)
+                // Keep the 90 cm paint line continuous across cutouts and tall halls.
+                // Full base panels already contain both finishes. A clipped panel
+                // needs separate swatches, otherwise the band restarts above every hole.
+                for (int32 Z=P.Min.Y; Z<P.Max.Y;)
+                {
+                    const bool Full=Z==I.Z&&P.Max.Y>=I.Z+300;
+                    const bool Low=Z<I.Z+90;
+                    const int32 End=Full?Z+300:FMath::Min(P.Max.Y,Low?I.Z+90:Z+300);
+                    auto* Tile=Full?WallTile:Low?LowerWall:UpperWall;
                     for (int32 U=P.Min.X; U<P.Max.X; U+=200)
                     {
                         const double W=FMath::Min(200,P.Max.X-U);
-                        Mesh(WallTile,At(U+W*.5,P.Min.Y+(N+.5)*H),FVector(W,Wall,H),Yaw,false);
+                        Mesh(Tile?Tile:WallTile,At(U+W*.5,(Z+End)*.5),FVector(W,Thickness,End-Z),Yaw,false);
                     }
+                    Z=End;
+                }
             }
         };
+        if(Partition)
+        {
+            Side(I.D>I.W,I.D>I.W?I.X+I.W/2:I.Y+I.D/2,0);
+            continue;
+        }
         Side(true,I.X,1);
         Side(true,I.Right(),-1);
         Side(false,I.Y,1);

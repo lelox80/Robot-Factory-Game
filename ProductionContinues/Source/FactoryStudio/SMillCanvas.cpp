@@ -177,6 +177,11 @@ TOptional<FMillItem> SMillCanvas::Preview() const
         I.W = Right - I.X;
         I.D = Bottom - I.Y;
     }
+    else if (I.bMounted)
+    {
+        if(I.Turn%2) I.X+=At.X-Start.X;
+        else I.Y+=At.Y-Start.Y;
+    }
     else if (I.IsOpening())
     {
         if (I.W) I.X = At.X - I.W / 2;

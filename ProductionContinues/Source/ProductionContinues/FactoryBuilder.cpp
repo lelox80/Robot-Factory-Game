@@ -1,4 +1,5 @@
 #include "FactoryBuilder.h"
+#include "MillPlan.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -25,6 +26,16 @@ void AFactoryAssembly::OnConstruction(const FTransform& Transform)
 
 UStaticMesh* AFactoryAssembly::Kit(const TCHAR* Name)
 {
+    // The Builder variants have the Weathered UV layout. Leave placed assemblies
+    // and unmapped pieces (e.g. the person marker) on the original atlas.
+    if (IsA<AMillBuilding>() && FCString::Strcmp(Name,TEXT("Person")) != 0)
+    {
+        const FString Variant = FString::Printf(TEXT("/Game/Kits/MillWear/MW_%s.MW_%s"),Name,Name);
+        if (auto* Worn = LoadObject<UStaticMesh>(nullptr,*Variant,nullptr,LOAD_Quiet | LOAD_NoWarn))
+            return Worn;
+        if (FCString::Strcmp(Name,TEXT("UpperWall"))==0 || FCString::Strcmp(Name,TEXT("LowerWall"))==0)
+            return Kit(TEXT("Wall"));
+    }
     const FString Path = FString::Printf(TEXT("/Game/Kits/Architecture01/%s.%s"),Name,Name);
     return LoadObject<UStaticMesh>(nullptr,*Path);
 }
@@ -59,7 +70,12 @@ void AFactoryAssembly::Mesh(UStaticMesh* Source,FVector Center,FVector Dimension
     }
     const FBox Bounds = Source->GetBoundingBox();
     const FVector Scale = Dimensions / Bounds.GetSize().ComponentMax(FVector(.01));
-    const FQuat Rotation = FRotator(Pitch,Yaw,0).Quaternion();
+    // Vary the fixed concrete cracks between square slabs without splitting batches.
+    static const FName Concrete(TEXT("MW_Floor"));
+    float VisualYaw = Yaw;
+    if (Source->GetFName()==Concrete && Dimensions.X==Dimensions.Y && IsA<AMillBuilding>())
+        VisualYaw += 90.f * (GetTypeHash(Center) & 3u);
+    const FQuat Rotation = FRotator(Pitch,VisualYaw,0).Quaternion();
     Batch->AddInstance(FTransform(Rotation,Center - Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale));
     if (Solid) Block(Center,Dimensions,Yaw);
 }

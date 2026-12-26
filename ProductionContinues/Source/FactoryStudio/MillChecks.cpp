@@ -2,8 +2,11 @@
 #include "MillPresets.h"
 #include "HAL/FileManager.h"
 #include "Components/BoxComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonSerializer.h"
 
 // Invoked explicitly by the editor's -MillChecks path. Keep checks independent of
 // the open document, editor selection and any collision already in the map.
@@ -61,6 +64,29 @@ bool RunMillChecks(UWorld* World)
         IFileManager::Get().Delete(*(FMillSession::Directory()/(Key+TEXT(".json"))));
         IFileManager::Get().Delete(*(FMillSession::Directory()/(Key+TEXT(".json.bak"))));
     }
+    // Exercise the real loader with the v2 schema. Old ducts must stay freestanding.
+    auto LoadLegacy=[&]()
+    {
+        TSharedPtr<FJsonObject> Root;
+        if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Root)||!Root)return false;
+        Root->SetNumberField(TEXT("version"),2);
+        for(const auto& Value:Root->GetArrayField(TEXT("items")))
+        {
+            auto Item=Value->AsObject();
+            if(!Item||!Item->HasField(TEXT("bMounted"))||!Item->HasField(TEXT("lift")))return false;
+            Item->RemoveField(TEXT("bMounted"));
+            Item->RemoveField(TEXT("lift"));
+        }
+        FString Legacy;
+        const FString Path=FMillSession::Directory()/(Key+TEXT("-v2.json"));
+        if(!FJsonSerializer::Serialize(Root.ToSharedRef(),TJsonWriterFactory<>::Create(&Legacy))||
+           !FFileHelper::SaveStringToFile(Legacy,*Path))return false;
+        S.Blank();
+        const bool Loaded=S.Load(Key+TEXT("-v2"));
+        IFileManager::Get().Delete(*Path);
+        return Loaded&&S.Plan.Version==3&&FMillPlan::StaticStruct()->CompareScriptStruct(&Sample,&S.Plan,0);
+    };
+    Expect(LoadLegacy(),TEXT("Version 2 plans migrate to version 3 without changing the layout"));
     S.Example();
     auto Draw=[&](const TCHAR* Kind,FIntPoint A,FIntPoint B)
     {
@@ -260,6 +286,139 @@ bool RunMillChecks(UWorld* World)
         Expect(Hits(2612,1200,-392)==1 && Hits(3338,600,8)==1 && Hits(2612,1200,408)==1,
                TEXT("First treads at expected ends of each stair"));
     });
+    // Build the fixtures in wall coordinates, independent of the editor's snap calculation.
+    // Two 8 m rooms share the line X or Y = 800 on the second storey.
+    for(int32 T=0;T<4;++T)
+    {
+        const bool AlongX=T%2!=0;
+        const int32 Inward=T<2 ? 1 : -1;
+        S.Blank();
+        S.Storey(400);
+        Draw(TEXT("Room"),{0,0},{1600,1600});
+        S.Split(AlongX);
+        auto Mount=[&](const TCHAR* Kind,int32 Centre,int32 Length,int32 Width,int32 Height)
+        {
+            FMillItem I;
+            I.Name=I.Kind=Kind;I.bMounted=true;I.Turn=T;
+            I.X=Inward>0 ? 800 : 800-Length;I.Y=Centre-Width/2;I.Z=400;
+            I.W=Length;I.D=Width;I.H=Height;
+            if(AlongX){Swap(I.X,I.Y);Swap(I.W,I.D);}
+            return I;
+        };
+        auto Vent=Mount(TEXT("Vent"),400,400,150,150);
+        Vent.Lift=120;
+        auto Ladder=Mount(TEXT("Ladder"),1000,30,80,380);
+        FString Reason;
+        auto TooTall=Ladder;
+        TooTall.H=381;
+        Expect(S.Check(Ladder,Reason)&&!S.Check(TooTall,Reason),TEXT("Ladder fits up to the underside of the slab"));
+        auto TooHigh=Vent;
+        TooHigh.Lift=231;
+        Expect(S.Check(Vent,Reason)&&!S.Check(TooHigh,Reason),TEXT("Raised vent must clear the slab"));
+        auto BelowFloor=Vent;
+        BelowFloor.Lift=-1;
+        Expect(!S.Check(BelowFloor,Reason),TEXT("Vent sill cannot extend below its storey"));
+        auto Detached=Vent;
+        if(AlongX)Detached.Y+=Inward*50;else Detached.X+=Inward*50;
+        Expect(!S.Check(Detached,Reason),TEXT("Mounted vent needs a backing wall"));
+
+        const auto Conflict=Mount(TEXT("Ladder"),400,30,80,380);
+        const FIntPoint Point=AlongX ? FIntPoint(400,800) : FIntPoint(800,400);
+        S.Use(TEXT("Door"));
+        const auto Opening=S.NewItem(Point,Point);
+        S.Commit(Opening);
+        Expect(S.Current()&&S.Current()->IsOpening()&&!S.Check(Vent,Reason)&&!S.Check(Conflict,Reason),
+               TEXT("Existing door blocks mounted vent and ladder"));
+        S.Remove();
+        S.Commit(Ladder);
+        auto OnLadder=Opening;
+        if(AlongX)OnLadder.X+=600;else OnLadder.Y+=600;
+        Expect(!S.Check(OnLadder,Reason),TEXT("Mounted ladder blocks a new door"));
+        S.Commit(Vent);
+        Expect(S.Plan.Items.Num()==4&&S.Current()&&S.Current()->Kind==TEXT("Vent"),
+               TEXT("A ladder and vent can share one wall without extra opening items"));
+        Expect(!S.Check(Opening,Reason)&&!S.Check(Conflict,Reason),TEXT("Vent blocks door and ladder at its opening"));
+        auto Opposite=Vent;
+        Opposite.Turn=(T+2)%4;
+        if(AlongX)Opposite.Y-=400*Inward;else Opposite.X-=400*Inward;
+        Expect(!S.Check(Opposite,Reason),TEXT("Opposing vents cannot claim the same cut"));
+        Probe(S.Plan,[&](auto Hits)
+        {
+            auto Face=[&](int32 N,int32 U,int32 Z)
+            {
+                return AlongX ? Hits(U,800+N,Z) : Hits(800+N,U,Z);
+            };
+            for(int32 N:{-5,5})
+            {
+                Expect(Face(N,400,521)==0&&Face(N,400,595)==0&&Face(N,400,650)==0,
+                       TEXT("Raised vent clears both sides of the shared wall"));
+                Expect(Face(N,324,595)==1&&Face(N,476,595)==1&&Face(N,400,510)==1&&Face(N,400,671)==1,
+                       TEXT("Wall remains solid beside, above and below the vent"));
+                Expect(Face(N,1000,595)==1,TEXT("A mounted ladder never cuts the wall"));
+            }
+            // Only the far wall half is clear of the duct's own side and top panels.
+            Expect(Face(-5*Inward,326,595)==0&&Face(-5*Inward,474,595)==0&&
+                   Face(-5*Inward,400,519)==1&&Face(-5*Inward,400,669)==0,
+                   TEXT("Vent cut spans the full 150 cm width and height"));
+            Expect(Face(200*Inward,400,595)==0&&Face(200*Inward,400,666)==1,
+                   TEXT("Duct interior and ceiling follow the raised wall cut"));
+            Expect(Face(22*Inward,1000,595)==1&&Face(-22*Inward,1000,595)==0,
+                   TEXT("Ladder projects from the selected wall face"));
+        });
+        if(T!=0||!S.Current()||S.Current()->Kind!=TEXT("Vent"))continue;
+        const auto Mounted=S.Plan;
+        FMillPlan Reloaded;
+        FString Json;
+        Expect(FJsonObjectConverter::UStructToJsonObjectString(Mounted,Json)&&
+               FJsonObjectConverter::JsonObjectStringToUStruct(Json,&Reloaded,0,0,true)&&
+               FMillPlan::StaticStruct()->CompareScriptStruct(&Mounted,&Reloaded,0),
+               TEXT("Mounts and vent sill survive a strict JSON round trip"));
+        auto Moved=*S.Current();
+        Moved.Y+=300;
+        S.Commit(Moved);
+        Probe(S.Plan,[&](auto Hits)
+        {
+            for(int32 X:{795,805})
+                Expect(Hits(X,400,595)==1&&Hits(X,700,595)==0,TEXT("Moving a vent relocates its cut"));
+        });
+        S.Remove();
+        Probe(S.Plan,[&](auto Hits)
+        {
+            Expect(Hits(795,700,595)==1&&Hits(805,700,595)==1,TEXT("Deleting a vent seals both wall halves"));
+        });
+        S.Undo();
+        S.Undo();
+        Expect(FMillPlan::StaticStruct()->CompareScriptStruct(&Mounted,&S.Plan,0),
+               TEXT("Vent move and deletion each consume one undo step"));
+        S.Redo();
+        S.Redo();
+        Vent.bMounted=false;Vent.Lift=0;
+        S.Commit(Vent);
+        Expect(S.Current()&&S.Current()->Kind==TEXT("Vent")&&!S.Current()->bMounted,
+               TEXT("Legacy vent stays freestanding even when flush against a wall"));
+        Probe(S.Plan,[&](auto Hits)
+        {
+            Expect(Hits(795,400,475)==1&&Hits(805,400,475)==1,TEXT("Freestanding vents never cut the wall"));
+        });
+    }
+
+    S.Blank();
+    Draw(TEXT("Room"),{0,0},{1200,1200});
+    Draw(TEXT("Partition"),{600,100},{600,1100});
+    const int32 Partition=S.Selected;
+    FMillItem Port;
+    Port.Name=Port.Kind=TEXT("Vent");Port.X=610;Port.Y=325;
+    Port.W=400;Port.D=150;Port.H=150;Port.bMounted=true;Port.Lift=75;
+    S.Commit(Port);
+    Expect(S.Current()&&S.Current()->bMounted,TEXT("Vent accepts a freestanding interior wall"));
+    Probe(S.Plan,[&](auto Hits)
+    {
+        Expect(Hits(605,400,120)==0&&Hits(615,400,120)==0&&Hits(605,400,40)==1&&Hits(605,400,290)==1,
+               TEXT("Vent removes only its opening in an interior wall"));
+    });
+    S.Select(Partition);S.Remove();
+    Expect(S.Plan.Find(Partition)!=nullptr,TEXT("Removing the backing partition cannot orphan a vent"));
+
     FMillSession Large;
     Large.bTesting=true;
     Large.Plan.Floors={-400,0,400,800};

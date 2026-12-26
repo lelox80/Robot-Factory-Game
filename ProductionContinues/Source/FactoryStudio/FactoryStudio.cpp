@@ -230,7 +230,40 @@ class FFactoryStudioModule final : public IModuleInterface
                 if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
                     Snapshot(TEXT("FactoryOrbit.png"),Pixels,Size.X,Size.Y);
                 Passed&=UI->Orbit->TestGestures();
+                UI->ToggleControls();
+                ChangedView=GFrameCounter;Phase=5;return true;
+            }
+            Passed=false;Phase=3;return true;
+        case 5:
+            if(GFrameCounter<ChangedView+5)return true;
+            if(auto UI=Studio.Pin())
+            {
+                TArray<FColor> Pixels;FIntVector Size(0);
+                if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
+                    Snapshot(TEXT("FactoryControls.png"),Pixels,Size.X,Size.Y);
+                UI->ToggleControls();
+                ChangedView=GFrameCounter;Phase=6;return true;
+            }
+            Passed=false;Phase=3;return true;
+        case 6:
+            if(GFrameCounter<ChangedView+5)return true;
+            if(auto UI=Studio.Pin())
+            {
+                TArray<FColor> Pixels;FIntVector Size(0);
+                if(FSlateApplication::Get().TakeScreenshot(UI.ToSharedRef(),Pixels,Size))
+                    Snapshot(TEXT("FactoryMount.png"),Pixels,Size.X,Size.Y);
                 UI->SwitchView(false);
+                Session->Example();
+                // Put both fixtures beside the shared gate for the actual PIE walk.
+                FMillItem Ladder;
+                Ladder.Name=Ladder.Kind=TEXT("Ladder");Ladder.X=2370;Ladder.Y=480;
+                Ladder.W=30;Ladder.D=80;Ladder.H=380;Ladder.Turn=2;Ladder.bMounted=true;
+                Session->Commit(Ladder);
+                auto Vent=Ladder;
+                Vent.Name=Vent.Kind=TEXT("Vent");Vent.X=2100;Vent.Y=1100;
+                Vent.W=300;Vent.D=150;Vent.H=150;Vent.Lift=75;
+                Session->Commit(Vent);
+                Passed&=Session->Current()&&Session->Current()->Kind==TEXT("Vent")&&Session->Current()->bMounted;
             }
             else Passed=false;
             Passed&=RunMillChecks(World());
