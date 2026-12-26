@@ -1,0 +1,438 @@
+#include "MillSession.h"
+#include "MillCatalog.h"
+#include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+
+namespace
+{
+bool XY(const FMillItem& A,const FMillItem& B)
+{
+    return A.X<B.Right() && B.X<A.Right() && A.Y<B.Bottom() && B.Y<A.Bottom();
+}
+bool Inside(const FMillItem& A,const FMillItem& B)
+{
+    return A.X>=B.X && A.Y>=B.Y && A.Right()<=B.Right() && A.Bottom()<=B.Bottom();
+}
+bool Over(const FMillItem& A,const FMillItem& B)
+{
+    return A.Z<B.Top() && B.Z<A.Top();
+}
+int32 Side(const FMillItem& O,const FMillItem& R)
+{
+    if(!R.IsRoom() || O.Z<R.Z || O.Top()>R.Top()-20) return 0;
+    if(O.W==0 && O.Y>=R.Y+20 && O.Bottom()<=R.Bottom()-20)
+        return O.X==R.X ? 1 : O.X==R.Right() ? 2 : 0;
+    if(O.D==0 && O.X>=R.X+20 && O.Right()<=R.Right()-20)
+        return O.Y==R.Y ? 1 : O.Y==R.Bottom() ? 2 : 0;
+    return 0;
+}
+int32 Links(const FMillPlan& P,const FMillItem& O)
+{
+    int32 Flags=0;
+    for(const auto& R:P.Items) Flags|=Side(O,R);
+    return Flags;
+}
+bool Validate(const FMillPlan& P,const FMillItem& I,FString& Reason)
+{
+    auto Bad=[&](const TCHAR* Why){Reason=Why;return false;};
+    if(I.X< -500000||I.X>500000||I.Y< -500000||I.Y>500000||I.Z< -100000||I.Z>100000||
+       I.W<0||I.D<0||I.W>50000||I.D>50000||I.H<5||I.H>50000||I.Name.Len()>80||I.Turn<0||I.Turn>3)
+        return Bad(TEXT("Outside building limits. Check dimensions."));
+    if(I.Kind!=TEXT("Room")&&!I.IsOpening()&&I.Kind!=TEXT("Stair")&&I.Kind!=TEXT("Start")&&
+       I.Kind!=TEXT("Partition")&&I.Kind!=TEXT("Shaft")&&I.Kind!=TEXT("Deck")&&
+       !MillCatalog().ContainsByPredicate([&](const auto& K){return K.Kind==I.Kind;}))
+        return Bad(TEXT("Unsupported object type."));
+    if(!P.Floors.Contains(I.Z)) return Bad(TEXT("Choose a defined level."));
+    if(I.IsOpening())
+    {
+        if((I.W==0)==(I.D==0)||I.W+I.D<80||I.H<(I.Kind==TEXT("Window")?130:200))
+            return Bad(TEXT("Opening must be on one axis with enough clearance."));
+        if(!Links(P,I))return Bad(TEXT("Place the opening on a wall, clear of the corners."));
+    }
+    else if(I.W<10||I.D<10) return Bad(TEXT("Increase width and depth."));
+    if(I.IsRoom() && (I.W<150 || I.D<150 || I.H<240)) return Bad(TEXT("Minimum room is 1.5 x 1.5 m, 2.4 m high."));
+    if(I.Kind==TEXT("Stair"))
+    {
+        if((I.Turn%2?I.D:I.W)<I.H*1.4+150 || (I.Turn%2?I.W:I.D)<120 || I.H<50 || I.H>3000)
+            return Bad(TEXT("Stair needs 1.4 x rise + 1.5 m landing and 1.2 m width."));
+    }
+    for(const auto& R:P.Items)
+    {
+        if(R.Id==I.Id || !Over(I,R)) continue;
+        if(I.IsRoom() && R.IsRoom() && XY(I,R)) return Bad(TEXT("Room overlaps another volume, including open space above a hall."));
+        if(I.IsOpening() && R.IsOpening() && I.W==0 && R.W==0 && I.X==R.X && I.Y<R.Bottom()+20 && I.Bottom()+20>R.Y)
+            return Bad(TEXT("Keep openings at least 20 cm apart."));
+        if(I.IsOpening() && R.IsOpening() && I.D==0 && R.D==0 && I.Y==R.Y && I.X<R.Right()+20 && I.Right()+20>R.X)
+            return Bad(TEXT("Keep openings at least 20 cm apart."));
+        if(I.IsOpening() && R.IsRoom() && (I.X==R.X || I.X==R.Right() || I.Y==R.Y || I.Y==R.Bottom()) && !Side(I,R))
+        {
+            if((!I.W && (I.X==R.X||I.X==R.Right()) && I.Y<R.Bottom() && I.Bottom()>R.Y) ||
+               (!I.D && (I.Y==R.Y||I.Y==R.Bottom()) && I.X<R.Right() && I.Right()>R.X))
+                return Bad(TEXT("Opening must fit both rooms. Stay clear of edges and slabs."));
+        }
+    }
+    return true;
+}
+bool Preserve(const FMillPlan& Before,const FMillPlan& After,FString& Why)
+{
+    for(const auto& O:After.Items)
+    {
+        if(!O.IsOpening()) continue;
+        if(!Validate(After,O,Why)) return false;
+        const auto* Old=Before.Find(O.Id);
+        if(Old && Links(Before,*Old)==3 && Links(After,O)!=3)
+        {
+            Why=TEXT("This would disconnect a shared opening. Move or remove the opening first.");
+            return false;
+        }
+    }
+    return true;
+}
+void Level(FMillPlan& P,int32 Z)
+{
+    P.Floors.AddUnique(Z);
+    P.Floors.Sort();
+}
+}
+
+int32 FMillSession::Rise() const
+{
+    for(int32 Next:Plan.Floors) if(Next>=Z+240) return Next-Z;
+    return 400;
+}
+
+FMillItem FMillSession::NewItem(FIntPoint A,FIntPoint B) const
+{
+    FMillItem I;
+    I.X=A.X;I.Y=A.Y;I.Z=Z;I.Kind=Tool;I.Turn=Turn;
+    I.Name=Tool;
+    I.W=800;I.D=600;I.H=Rise();
+    const auto* Prop=MillCatalog().FindByPredicate([&](const auto& T){return T.Kind==Tool;});
+    if(Prop){I.W=Prop->W;I.D=Prop->D;I.H=Prop->H;I.Name=Prop->Label;}
+    if(Tool==TEXT("Stair")){I.W=I.H*3/2+150;I.D=200;}
+    if(Tool==TEXT("Deck")){I.W=600;I.D=200;I.H=20;}
+    if(Tool==TEXT("Shaft")){I.W=250;I.D=250;}
+    if(Tool==TEXT("Partition")){I.W=400;I.D=20;I.H-=20;}
+    if(Tool==TEXT("Start")){I.W=80;I.D=80;I.H=190;}
+    if(Turn%2) Swap(I.W,I.D);
+    if(I.IsOpening())
+    {
+        const int32 Width=Tool==TEXT("Gate")?320:160;
+        I.H=Tool==TEXT("Window")?220:Tool==TEXT("Gate")?350:240;
+        I.W=Width;I.D=0;
+        int32 Best=FMath::Max(Grid,60)+1;
+        for(const auto& R:Plan.Items) if(R.IsRoom()&&R.Z<=Z&&R.Top()>Z)
+        {
+            auto Try=[&](bool V,int32 Wall,int32 Lo,int32 Hi)
+            {
+                const int32 Dist=FMath::Abs((V?A.X:A.Y)-Wall);
+                const int32 Along=V?A.Y:A.X;
+                if(Dist>=Best||Along<Lo||Along>Hi||Hi-Lo<Width+40) return;
+                Best=Dist;
+                const int32 S=FMath::Clamp(Along-Width/2,Lo+20,Hi-Width-20);
+                I.X=V?Wall:S;I.Y=V?S:Wall;
+                I.W=V?0:Width;I.D=V?Width:0;
+            };
+            Try(true,R.X,R.Y,R.Bottom());Try(true,R.Right(),R.Y,R.Bottom());
+            Try(false,R.Y,R.X,R.Right());Try(false,R.Bottom(),R.X,R.Right());
+        }
+        return I;
+    }
+    if(A!=B && Tool!=TEXT("Start"))
+    {
+        I.X=FMath::Min(A.X,B.X);I.Y=FMath::Min(A.Y,B.Y);
+        const int32 DX=FMath::Abs(A.X-B.X),DY=FMath::Abs(A.Y-B.Y);
+        if(Tool==TEXT("Partition")||Tool==TEXT("Belt")||Tool==TEXT("Vent")||Tool==TEXT("Stair"))
+        {
+            const int32 Width=Turn%2?I.W:I.D;
+            I.Turn=DX>=DY ? (B.X>A.X?0:2) : (B.Y>A.Y?1:3);
+            I.W=DX>=DY?DX:Width;I.D=DX>=DY?Width:DY;
+            if(DX>=DY) I.Y=A.Y;else I.X=A.X;
+        }
+        else {I.W=DX;I.D=DY;}
+    }
+    else if(Tool==TEXT("Start") || Prop){I.X-=I.W/2;I.Y-=I.D/2;}
+    return I;
+}
+
+bool FMillSession::Check(const FMillItem& I,FString& Reason) const
+{
+    if(!Validate(Plan,I,Reason))return false;
+    if(I.IsRoom()||I.IsOpening())
+    {
+        FMillPlan Temp=Plan;
+        if(auto* Old=Temp.Find(I.Id))*Old=I;else Temp.Items.Add(I);
+        return Preserve(Plan,Temp,Reason);
+    }
+    return true;
+}
+bool FMillSession::ValidChange(const FMillPlan& Candidate,FString& Reason) const
+{
+    for(const auto& I:Candidate.Items) if(!Validate(Candidate,I,Reason))return false;
+    return Preserve(Plan,Candidate,Reason);
+}
+void FMillSession::Remember()
+{
+    if(Past.Num()>=75)Past.RemoveAt(0);
+    Past.Add({Plan,Z,Selected}); Future.Reset();
+}
+void FMillSession::Done(FString Text)
+{
+    if(!bTesting && !Save(TEXT("_Recovery"),false))Text=TEXT("Recovery save failed. Check free disk space.");
+    Say(MoveTemp(Text));
+}
+void FMillSession::Restore(TArray<FState>& From,TArray<FState>& To)
+{
+    if(From.IsEmpty())return;
+    To.Add({Plan,Z,Selected});
+    auto Prev=From.Pop();Plan=MoveTemp(Prev.Data);Selected=Prev.Selection;Z=Prev.Level;
+    Done(TEXT("Restored previous layout."));
+}
+void FMillSession::Undo(){Restore(Past,Future);}
+void FMillSession::Redo(){Restore(Future,Past);}
+void FMillSession::Use(FString Kind)
+{
+    Tool=MoveTemp(Kind); Selected=0;Turn=0;
+    Say(Tool==TEXT("Select")?TEXT("Select a shape. Drag its edges or pull the height grip."):
+        (Tool==TEXT("Door")||Tool==TEXT("Window")||Tool==TEXT("Gate"))?TEXT("Click a wall. Shared openings cut both rooms."):
+        Tool==TEXT("Stair")?TEXT("Drag from foot to landing or click for automatic length. R turns."):
+        Tool==TEXT("Start")?TEXT("Click a clear spot on the floor to set the player start."):
+        TEXT("Drag a footprint, or click for the default size. R turns. Esc selects."));
+}
+void FMillSession::Select(int32 Id)
+{
+    Selected=Id;Tool=TEXT("Select");
+    Say(Current()?TEXT("Drag to move. Edit dimensions in metres. Delete removes."):TEXT("Select a shape or choose a build tool."));
+}
+void FMillSession::Commit(FMillItem I)
+{
+    if(I.Kind==TEXT("Start"))for(const auto& R:Plan.Items)if(R.Kind==I.Kind)I.Id=R.Id;
+    FString Why;
+    if(!Check(I,Why)){Say(Why);return;}
+    Remember();
+    if(auto* Existing=Plan.Find(I.Id))*Existing=I;
+    else {I.Id=Plan.NextId++; Plan.Items.Add(I);}
+    Selected=I.Id;Tool=TEXT("Select");
+    Done(I.IsOpening() && Links(Plan,I)==3?TEXT("Shared opening linked across both rooms."):I.Name+TEXT(" updated."));
+}
+bool FMillSession::Change(FMillPlan Candidate,int32 Id,FString Text)
+{
+    FString Why;
+    if(!ValidChange(Candidate,Why)){Say(Why);return false;}
+    Remember();Plan=MoveTemp(Candidate);Selected=Id;Tool=TEXT("Select");
+    if(Current()) Z=Current()->Z;
+    Done(MoveTemp(Text));return true;
+}
+void FMillSession::Remove()
+{
+    if(!Current())return;
+    FMillPlan Next=Plan;
+    Next.Items.RemoveAll([&](const FMillItem& I){return I.Id==Selected;});
+    Change(MoveTemp(Next),0,TEXT("Removed. Ctrl+Z to undo."));
+}
+void FMillSession::Rotate()
+{
+    if(!Current()){Turn=(Turn+1)%4;Say(FString::Printf(TEXT("Placement rotation: %d degrees"),Turn*90));return;}
+    auto I=*Current();
+    if(I.IsOpening()){Say(TEXT("Openings follow their wall."));return;}
+    I.Turn=(I.Turn+1)%4;Swap(I.W,I.D);Commit(I);
+}
+void FMillSession::Duplicate()
+{
+    if(!Current()||Current()->Kind==TEXT("Start")) return;
+    auto I=*Current();I.Id=0;
+    const int32 Delta=I.IsOpening()?50:0;
+    if(I.W)I.X+=I.W+Delta;else I.Y+=I.D+Delta;
+    Commit(I);
+}
+void FMillSession::Storey(int32 At)
+{
+    if(At< -100000||At>100000){Say(TEXT("Outside level limits."));return;}
+    if(!Plan.Floors.Contains(At)){Remember();Level(Plan,At);}
+    Z=At;Selected=0;Tool=TEXT("Select");Done(TEXT("Active floor changed. Hatched rooms continue from below."));
+}
+void FMillSession::Stack()
+{
+    if(!Current()||!Current()->IsRoom())return;
+    auto I=*Current();I.Id=Plan.NextId;I.Z=I.Top();I.H=400;
+    FMillPlan Next=Plan; Level(Next,I.Z);
+    for(int32 F:Next.Floors)if(F>=I.Z+240){I.H=F-I.Z;break;}
+    Next.NextId++; Next.Items.Add(I);
+    Change(MoveTemp(Next),I.Id,TEXT("Room added above the roof. Add stairs to connect it."));
+}
+void FMillSession::Split(bool Horizontal)
+{
+    if(!Current()||!Current()->IsRoom())return;
+    FMillPlan Next=Plan;auto& A=*Next.Find(Selected);auto B=A;
+    if(Horizontal){A.D=(A.D/2/Grid)*Grid;B.Y+=A.D;B.D-=A.D;}
+    else {A.W=(A.W/2/Grid)*Grid;B.X+=A.W;B.W-=A.W;}
+    B.Id=Next.NextId++;Next.Items.Add(B);
+    Change(MoveTemp(Next),B.Id,TEXT("Room divided. Add a door to join the two spaces."));
+}
+void FMillSession::Join()
+{
+    if(!Current()||!Current()->IsRoom()) return;
+    auto A=*Current();
+    for(const auto& B:Plan.Items)
+    {
+        if(!B.IsRoom()||B.Z!=A.Z||B.H!=A.H) continue;
+        bool X=A.Y==B.Y&&A.D==B.D&&(A.Right()==B.X||B.Right()==A.X);
+        bool Y=A.X==B.X&&A.W==B.W&&(A.Bottom()==B.Y||B.Bottom()==A.Y);
+        if(!X&&!Y)continue;
+        FMillPlan Next=Plan;
+        Next.Items.RemoveAll([&](const FMillItem& I){return I.Id==B.Id||(I.IsOpening()&&Side(I,A)&&Side(I,B));});
+        if(X){A.X=FMath::Min(A.X,B.X);A.W+=B.W;}else{A.Y=FMath::Min(A.Y,B.Y);A.D+=B.D;}
+        *Next.Find(A.Id)=A;
+        Change(MoveTemp(Next),A.Id,TEXT("Joined the first full-edge neighbour. Internal openings removed."));return;
+    }
+    Say(TEXT("Needs an equal-height room along one full edge."));
+}
+void FMillSession::ToggleRoofs(){Remember();Plan.bRoofs=!Plan.bRoofs;Done(Plan.bRoofs?TEXT("Roofs on."):TEXT("Cutaway enabled. Upper floors stay solid."));}
+void FMillSession::Blank()
+{
+    Remember();Plan=FMillPlan();Z=0;Selected=0;Tool=TEXT("Room");Done(TEXT("Drag to draw the first room. Ctrl+Z restores the last plan."));
+}
+void FMillSession::Example()
+{
+    Remember();Plan=FMillPlan();Plan.Floors={-400,0,400,800};
+    auto Add=[&](const TCHAR* K,const TCHAR* N,int32 X,int32 Y,int32 Z0,int32 W,int32 D,int32 H,int32 R=0)
+    {
+        FMillItem I;I.Kind=K;I.Name=N;I.Id=Plan.NextId++;I.X=X;I.Y=Y;I.Z=Z0;I.W=W;I.D=D;I.H=H;I.Turn=R;Plan.Items.Add(I);
+    };
+    Add(TEXT("Room"),TEXT("Press hall"),0,0,0,2400,1600,1200);
+    Add(TEXT("Room"),TEXT("Workshop"),2400,400,0,1200,1000,400);
+    Add(TEXT("Room"),TEXT("Control"),2400,400,400,1200,1000,400);
+    Add(TEXT("Room"),TEXT("Crane service"),2400,400,800,1200,1000,400);
+    Add(TEXT("Room"),TEXT("Pumps"),2400,400,-400,1200,1000,400);
+    Add(TEXT("Room"),TEXT("Maintenance"),0,900,-400,2400,500,400);
+    Add(TEXT("Gate"),TEXT("Workshop gate"),2400,640,0,0,320,350);
+    Add(TEXT("Door"),TEXT("Service door"),2400,1080,-400,0,160,240);
+    Add(TEXT("Door"),TEXT("Gallery access"),2400,720,400,0,160,240);
+    Add(TEXT("Door"),TEXT("Crane access"),2400,720,800,0,160,240);
+    Add(TEXT("Deck"),TEXT("Gallery"),2000,400,400,400,1000,20);
+    Add(TEXT("Deck"),TEXT("Crane bridge"),0,650,800,2400,300,20);
+    Add(TEXT("Stair"),TEXT("Pump stairs"),2600,1100,-400,750,200,400);
+    Add(TEXT("Stair"),TEXT("Office stairs"),2600,500,0,750,200,400,2);
+    Add(TEXT("Stair"),TEXT("Bridge stairs"),2600,1100,400,750,200,400);
+    Add(TEXT("Press"),TEXT("Hydraulic press"),250,200,0,450,350,580);
+    Add(TEXT("Press"),TEXT("Hydraulic press"),1050,200,0,450,350,580);
+    Add(TEXT("Belt"),TEXT("Line 03"),200,1100,0,1500,150,100);
+    Add(TEXT("Console"),TEXT("Console"),3100,790,400,300,100,130);
+    Add(TEXT("Pump"),TEXT("Pump"),2900,530,-400,300,200,180);
+    Add(TEXT("Vent"),TEXT("Air duct"),200,950,-400,1050,150,150);
+    Add(TEXT("Start"),TEXT("Start"),1950,760,0,80,80,190);
+    Z=0;Selected=1;Tool=TEXT("Select");Done(TEXT("Foundry sample   /   Drag a room edge or pull its height grip."));
+}
+
+TArray<FMillIssue> FMillSession::Issues() const
+{
+    TArray<FMillIssue> Out;
+    auto Flag=[&](const FMillItem& I,const TCHAR* Why){Out.Add({I.Id,I.Name+TEXT("  /  ")+Why});};
+    bool Start=false;
+    for(const auto& I:Plan.Items)
+    {
+        FString Why;
+        if(!Validate(Plan,I,Why)){Flag(I,*Why);continue;}
+        if(I.IsRoom())
+        {
+            bool Connected=false;
+            for(const auto& O:Plan.Items)
+            {
+                if(O.IsOpening()&&O.Kind!=TEXT("Window")&&Side(O,I)&&Links(Plan,O)==3) Connected=true;
+                if(O.Kind==TEXT("Stair") && Inside(O,I) && (O.Z==I.Z||O.Top()==I.Z)) Connected=true;
+            }
+            if(!Connected && Plan.Items.Num()>1) Flag(I,TEXT("No linked entrance"));
+            continue;
+        }
+        if(I.Kind==TEXT("Start"))Start=true;
+        if(I.IsOpening()&&I.Kind==TEXT("Window"))continue;
+        bool Supported=false,Landing=false;
+        for(const auto& R:Plan.Items)
+        {
+            if(R.Id==I.Id)continue;
+            if(R.IsRoom()||R.Kind==TEXT("Deck"))
+            {
+                if(R.Z==I.Z&&(I.IsOpening()?Side(I,R)!=0||Inside(I,R):Inside(I,R)))Supported=true;
+                if(R.Z==I.Top()&&XY(I,R))Landing=true;
+                if(R.IsRoom() && R.Z==I.Z && Inside(I,R) && I.Top()>R.Top()-20 && I.Kind!=TEXT("Stair")&&I.Kind!=TEXT("Shaft"))
+                    Flag(I,TEXT("Intersects ceiling"));
+            }
+            if((I.IsOpening()||I.Kind==TEXT("Start")) && !R.IsRoom()&&!R.IsOpening()&&R.Kind!=TEXT("Deck")&&R.Kind!=TEXT("Start")&&Over(I,R))
+            {
+                auto Buffer=I;Buffer.X-=45;Buffer.Y-=45;Buffer.W+=90;Buffer.D+=90;
+                if(XY(Buffer,R))Flag(I,TEXT("Check clearance"));
+            }
+        }
+        if(!Supported && I.Kind!=TEXT("Deck")&&I.Kind!=TEXT("Shaft"))Flag(I,TEXT("Check floor support"));
+        if(I.Kind==TEXT("Stair")&&!Landing)Flag(I,TEXT("No upper room or deck"));
+        if(I.Kind==TEXT("Shaft"))Flag(I,TEXT("Open shaft: check guard rails"));
+    }
+    if(!Start)Out.Add({0,TEXT("Set a player start before walking")});
+    return Out;
+}
+FString FMillSession::Directory(){return FPaths::ProjectSavedDir()/TEXT("FactoryBuilder/Plans");}
+bool FMillSession::ValidKey(const FString& Key)
+{
+    if(Key.IsEmpty()||Key.Len()>64||Key!=Key.TrimStartAndEnd())return false;
+    for(TCHAR C:Key) if(!FChar::IsAlnum(C)&&C!='_'&&C!='-'&&C!=' ')return false;
+    return true;
+}
+TArray<FString> FMillSession::Documents()
+{
+    TArray<FString> Result;
+    IFileManager::Get().FindFiles(Result,*(Directory()/TEXT("*.json")),true,false);
+    for(FString& F:Result)F=FPaths::GetBaseFilename(F);
+    Result.RemoveAll([](const FString& S){return S.StartsWith(TEXT("_"));});Result.Sort();return Result;
+}
+bool FMillSession::Save(const FString& Key,bool bBackup) const
+{
+    if(!ValidKey(Key))return false;
+    FString Body;
+    if(!FJsonObjectConverter::UStructToJsonObjectString(Plan,Body))return false;
+    auto& Files=IFileManager::Get();
+    const FString Root=Directory(),Path=Root/(Key+TEXT(".json")),Temp=Path+TEXT(".tmp");
+    Files.MakeDirectory(*Root,true);
+    if(!FFileHelper::SaveStringToFile(Body,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))return false;
+    if(bBackup&&Files.FileExists(*Path)&&Files.Copy(*(Path+TEXT(".bak")),*Path)!=COPY_OK)return false;
+    return Files.Move(*Path,*Temp,true);
+}
+bool FMillSession::Load(const FString& Key)
+{
+    if(!ValidKey(Key))return false;
+    FMillPlan Data;
+    FString Body,Why;
+    if(!FFileHelper::LoadFileToString(Body,*(Directory()/(Key+TEXT(".json")))) ||
+       !FJsonObjectConverter::JsonObjectStringToUStruct(Body,&Data,0,0,true) ||
+       Data.Version!=2 || !Data.Floors.Contains(0)||Data.Items.Num()>10000||Data.NextId<1||Data.NextId>100000000)return false;
+    TSet<int32> Seen;
+    int32 StartCount=0;
+    int32 Last=-100001;
+    for(auto F:Data.Floors){if(F<=Last||F>100000)return false;Last=F;}
+    for(const auto& I:Data.Items)
+    {
+        if(I.Id<=0||I.Id>=Data.NextId||Seen.Contains(I.Id)||!Validate(Data,I,Why))return false;
+        if(I.Kind==TEXT("Start")&&++StartCount>1)return false;
+        Seen.Add(I.Id);
+    }
+    Remember();Plan=MoveTemp(Data);Z=0;Selected=0;Tool=TEXT("Select");
+    if(Key!=TEXT("_Recovery"))Document=Key;
+    Done(TEXT("Opened ")+Key);return true;
+}
+void FMillSession::Recover()
+{
+    if(!Load(TEXT("_Recovery")))
+    {
+        const FString File=Directory()/TEXT("_Recovery.json");
+        if(IFileManager::Get().FileExists(*File))
+        {
+            const FString BadFile=Directory()/TEXT("Recovery-")+FGuid::NewGuid().ToString()+TEXT(".bak");
+            if(!IFileManager::Get().Copy(*BadFile,*File))Message=TEXT("Unreadable recovery preserved as a backup. Open a named plan.");
+            else {bTesting=true;Message=TEXT("Unreadable recovery. Auto-save paused to avoid overwriting it.");}
+            return;
+        }
+        Example();
+    }
+    Past.Reset();Future.Reset();
+}

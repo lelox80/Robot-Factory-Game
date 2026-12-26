@@ -143,12 +143,12 @@ void FWorkerRig::LowPose(double Crawl, double Amplitude)
         const double Swing = sin(Phase)*Side;
         const double Contact = 1.-2.*FMath::Acos(FMath::Clamp(cos(Phase)*Side,-1.,1.))/UE_DOUBLE_PI;
         const double Step = (Swing >= 0 ? Contact : cos(Phase)*Side)*Amplitude;
-        const double Up = FMath::Max(0.,-Swing)*Amplitude;
+        const double FootLift = FMath::Max(0.,-Swing)*Amplitude;
         Pose[A].SetLocation(Center + FVector(0,Side*10,-2.5));
-        FVector Ankle(Mix(0,-118),Side*Mix(14,17),Mix(8.35,15)+Up*Mix(8,5));
+        FVector Ankle(Mix(0,-118),Side*Mix(14,17),Mix(8.35,15)+FootLift*Mix(8,5));
         Ankle += Travel*Mix(29.5,11)*Step;
         Chain(A,B,C,Ankle,FVector(1-1.6*Crawl,Side*Mix(.17,1.35),-Crawl));
-        Pose[C].SetRotation(FRotator(Mix(-8*Up,-125),Side*10,0).Quaternion()*Bones[C].Rest.GetRotation());
+        Pose[C].SetRotation(FRotator(Mix(-8*FootLift,-125),Side*10,0).Quaternion()*Bones[C].Rest.GetRotation());
 
         A=Joint(TEXT("upperarm")); B=Joint(TEXT("lowerarm")); C=Joint(TEXT("hand"));
         const double Lift = FMath::Max(0.,Swing)*Amplitude;

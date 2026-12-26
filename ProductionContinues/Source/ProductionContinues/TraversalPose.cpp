@@ -51,8 +51,8 @@ void FWorkerRig::TraversePose(double Shift)
             const double Plant=LowView ? Smooth(T,Lead?.37:.56,Lead?.69:.91) :
                 Smooth(T,Lead?(Pull?.46:.12):(Pull?.67:.46),Lead?(Pull?.70:.47):.90);
             const double Lift=sin(UE_DOUBLE_PI*Plant);
-            double Wall=FMath::Min(Edge.X-29.,-6.);
-            FVector Before(Wall,Side*13,10+((Lead?28:12)*Traverse.Weight()));
+            double WallOffset=FMath::Min(Edge.X-29.,-6.);
+            FVector Before(WallOffset,Side*13,10+((Lead?28:12)*Traverse.Weight()));
             FVector After(Edge.X+19+Side*6,Side*12,Edge.Z+9);
             Ankle=FMath::Lerp(Before,After,Smooth(Plant,.34,1));
             Ankle.Z=FMath::Lerp(Before.Z,After.Z,Smooth(Plant,0,.62))+Lift*18;

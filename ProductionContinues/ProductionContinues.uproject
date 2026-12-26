@@ -4,7 +4,8 @@
   "Category": "",
   "Description": "",
   "Modules": [
-    { "Name": "ProductionContinues", "Type": "Runtime", "LoadingPhase": "Default" }
+    { "Name": "ProductionContinues", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "FactoryStudio", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
   ],
   "Plugins": [
     {
