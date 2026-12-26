@@ -6,6 +6,9 @@
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#if WITH_EDITOR
+#include "ImageUtils.h"
+#endif
 
 void FArrival::SetupNight()
 {
@@ -111,6 +114,63 @@ bool FArrival::SetYardFinish(int32 Index)
 void FArrival::FinishReviewStep()
 {
     ++ReviewFrame;
+#if WITH_EDITOR
+    // Optional art captures, opt-in and editor only. Keep the sources outside cooked content.
+    static const bool Canopy = FParse::Param(FCommandLine::Get(), TEXT("CanopyReview"));
+    static const bool PlateTest = FParse::Param(FCommandLine::Get(), TEXT("GatePlateReview"));
+    if (Canopy || PlateTest)
+    {
+        auto Capture = [](const FString &Name) {
+            FScreenshotRequest::RequestScreenshot(Name, false, false);
+        };
+        if (ReviewFrame == 1) Expect(FApp::CanEverRender(), TEXT("rendered art review"));
+        if (Canopy)
+        {
+            // Look from the existing arrival position along the drive and towards both fences.
+            if (ReviewFrame == 2) Player->SetControlRotation({20,-102,0});
+            if (ReviewFrame == 98) Capture(TEXT("Tree-Road"));
+            if (ReviewFrame == 104) Player->SetControlRotation({21,-50,0});
+            if (ReviewFrame == 166) Capture(TEXT("Tree-Fence"));
+            if (ReviewFrame == 171) Player->SetControlRotation({22,66,0});
+            if (ReviewFrame == 232) Capture(TEXT("Tree-Yard"));
+            if (ReviewFrame == 238) Player->SetControlRotation({28,149,0});
+            if (ReviewFrame == 302) Capture(TEXT("Tree-Sky"));
+        }
+        if (ReviewFrame == 312 && !PlateTest) FinishTest();
+        if (!PlateTest || ReviewFrame < 315) return;
+        const int32 Pass = (ReviewFrame-315)/112;
+        const int32 TickInPass = (ReviewFrame-315)%112;
+        if (Pass >= 3)
+        {
+            FinishTest();
+            return;
+        }
+        static const TCHAR *Names[] = {TEXT("Original"), TEXT("Q42"), TEXT("Q14")};
+        const FString Id = Names[Pass];
+        auto *GateMesh = Part("Gate")->GetStaticMeshComponent();
+        if (TickInPass == 0)
+        {
+            auto *Tex = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectSavedDir()/TEXT("GatePlates")/(Id+TEXT(".png")));
+            if (!Tex || Tex->GetSizeX()!=2048 || Tex->GetSizeY()!=1024)
+            {
+                Expect(false, TEXT("gate colour plate must be 2048 by 1024"));
+                FinishTest();
+                return;
+            }
+            Tex->Filter = TF_Nearest;
+            Tex->UpdateResource();
+            auto *MID = GateMesh->CreateDynamicMaterialInstance(0);
+            MID->SetTextureParameterValue(TEXT("Yard albedo"),Tex);
+            Expect(MID->K2_GetTextureParameterValue(TEXT("Yard albedo"))==Tex, TEXT("single gate plate bound"));
+            Place(Part("Gate")->GetActorLocation()+FVector(-288,-18,100),3.5);
+            Player->SetControlRotation({-4,3.5,0});
+        }
+        if (TickInPass == 47) Capture(TEXT("Gate-")+Id);
+        if (TickInPass == 54) Place(Part("Gate")->GetActorLocation()+FVector(-116,-33,100),0);
+        if (TickInPass == 103) Capture(TEXT("Detail-")+Id);
+        return;
+    }
+#endif
     const int32 Slot = (ReviewFrame-1)/182;
     const int32 Frame = (ReviewFrame-1)%182;
     auto Shot = [this](const TCHAR *Name) {
