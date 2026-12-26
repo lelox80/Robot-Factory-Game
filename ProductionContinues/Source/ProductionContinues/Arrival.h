@@ -40,6 +40,10 @@ class FArrival final : public FFactoryGame
     int32 ReviewFrame = 0;
     bool bReview = false;
     void ReviewStep();
+    int32 YardFinish = 0;
+    bool bFinishReview = false;
+    bool SetYardFinish(int32 Index);
+    void FinishReviewStep();
 #endif
     enum class EGate
     {

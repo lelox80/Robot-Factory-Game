@@ -34,6 +34,9 @@ bool FArrival::Setup()
         {TEXT("Graphics"), EKeys::Seven, TEXT("Fisheye"), "fisheye"},
         {TEXT("Graphics"), EKeys::Zero, TEXT("Volumetrics"), "lighting"},
         {TEXT("Night study"), EKeys::L, TEXT("Flashlight"), "torch"},
+#if !UE_BUILD_SHIPPING
+        {TEXT("Night study"), EKeys::Home, TEXT("Yard finish"), "yardFinish"},
+#endif
         {TEXT("Night study"), EKeys::F7, TEXT("Staff corridor"), "ViewStaff"},
         {TEXT("Night study"), EKeys::F8, TEXT("Press floor"), "ViewPress"},
         {TEXT("Night study"), EKeys::F9, TEXT("Factory aisle"), "ViewAisle"},
@@ -75,6 +78,10 @@ bool FArrival::Setup()
     Player->SetControlRotation({11, -5, 0});
 #if !UE_BUILD_SHIPPING
     bReview = FParse::Param(FCommandLine::Get(), TEXT("NightReview"));
+    bFinishReview = FParse::Param(FCommandLine::Get(), TEXT("FinishReview"));
+    int32 Finish = 0;
+    if (!bFinishReview && FParse::Value(FCommandLine::Get(), TEXT("YardFinish="), Finish))
+        SetYardFinish(Finish);
     FString Target;
     if (FParse::Value(FCommandLine::Get(), TEXT("NightView="), Target))
         Visit(FName(*(FString(TEXT("View")) + Target)));
@@ -298,6 +305,13 @@ void FArrival::Weather(double Dt, FVector Pos)
 }
 void FArrival::Action(FName Command)
 {
+#if !UE_BUILD_SHIPPING
+    if (Command == "yardFinish")
+    {
+        SetYardFinish((YardFinish+1)%4);
+        return;
+    }
+#endif
     if (Worker.Action(Command)) return;
     if (Command.ToString().StartsWith(TEXT("practice")))
     {
@@ -367,7 +381,8 @@ void FArrival::Action(FName Command)
 void FArrival::Play(double Dt)
 {
 #if !UE_BUILD_SHIPPING
-    if (bReview) ReviewStep();
+    if (bFinishReview) FinishReviewStep();
+    else if (bReview) ReviewStep();
 #endif
     BindStorage();
     if (Worker.Rig.Third)

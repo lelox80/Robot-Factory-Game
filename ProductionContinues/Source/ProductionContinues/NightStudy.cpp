@@ -2,6 +2,10 @@
 #include "Components/SpotLightComponent.h"
 #include "NightDust.h"
 #include "UnrealClient.h"
+#include "Engine/Texture2D.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 void FArrival::SetupNight()
 {
@@ -31,6 +35,13 @@ void FArrival::SetupNight()
 
 FString FArrival::MenuValue(FName Command) const
 {
+#if !UE_BUILD_SHIPPING
+    if (Command == "yardFinish")
+    {
+        static const TCHAR *Names[] = { TEXT("Original"), TEXT("A Lime"), TEXT("B Umber"), TEXT("C Soot") };
+        return Names[YardFinish];
+    }
+#endif
     if (Command == "torch") return Torch.IsValid() && Torch->IsVisible() ? TEXT("On") : TEXT("Off");
     return Worker.Value(Command);
 }
@@ -52,6 +63,114 @@ void FArrival::Visit(FName Anchor)
 }
 
 #if !UE_BUILD_SHIPPING
+
+// Compare the outdoor colour plates on demand. Share one instance per Storm finish.
+// Interior materials, trim UVs, RMC and normals keep their authored values.
+bool FArrival::SetYardFinish(int32 Index)
+{
+    static const TCHAR *Plates[] = { TEXT(""), TEXT("Lime"), TEXT("Umber"), TEXT("Soot") };
+    if (Index < 0 || Index >= static_cast<int32>(UE_ARRAY_COUNT(Plates))) return false;
+    auto *Plate = Index ? Asset<UTexture2D>(FString(TEXT("/Game/Kits/Weathered/T_Yard")) + Plates[Index]) : nullptr;
+    if (Index && !Plate) return false;
+
+    TMap<UMaterialInterface*,UMaterialInterface*> Choices;
+    for (const TCHAR *Suffix : {TEXT("Paint"), TEXT("Yard"), TEXT("Paving"), TEXT("Water")})
+    {
+        auto *Parent = Asset<UMaterialInterface>(FString(TEXT("/Game/Kits/Storm/MI_Storm_")) + Suffix);
+        if (!Parent) return false;
+        UMaterialInterface *Target = Parent;
+        if (Plate)
+        {
+            auto *Preview = UMaterialInstanceDynamic::Create(Parent, World);
+            Preview->SetTextureParameterValue(TEXT("Yard albedo"), Plate);
+            if (Preview->K2_GetTextureParameterValue(TEXT("Yard albedo")) != Plate) return false;
+            Target = Preview;
+        }
+        Choices.Add(Parent, Target);
+    }
+
+    int32 Count = 0;
+    for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+    {
+        auto *Comp = It->GetStaticMeshComponent();
+        if (!Comp || !Comp->GetStaticMesh()) continue;
+        auto *Current = Comp->GetMaterial(0);
+        auto *Prev = Cast<UMaterialInstanceDynamic>(Current);
+        if (auto *Swap = Choices.Find(Prev ? Prev->Parent.Get() : Current))
+        {
+            Comp->SetMaterial(0,*Swap);
+            ++Count;
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("Yard finish %d on %d exterior components"), Index, Count);
+    if (!Count) return false;
+    YardFinish = Index;
+    return true;
+}
+
+void FArrival::FinishReviewStep()
+{
+    ++ReviewFrame;
+    const int32 Slot = (ReviewFrame-1)/182;
+    const int32 Frame = (ReviewFrame-1)%182;
+    auto Shot = [this](const TCHAR *Name) {
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Finish-%d-%s"), YardFinish, Name), false, false);
+    };
+    if (Slot < 4)
+    {
+        if (Frame == 0)
+        {
+            if (Slot != 0) Action("yardFinish");
+            Expect(YardFinish == Slot, TEXT("yard finish selected"));
+            if (Slot > 0) Action("reset");
+        }
+        if (Frame == 77) Shot(TEXT("Gate"));
+        if (Frame == 84)
+        {
+            const FVector Center = Part("Gate")->GetActorLocation();
+            Place(Center+FVector(-486,-70,100),6);
+            Player->SetControlRotation({2,6,0});
+        }
+        if (Frame == 128) Shot(TEXT("Paint"));
+        if (Frame == 133) Action("call");
+        if (Frame == 174) Shot(TEXT("Call"));
+        return;
+    }
+    if (Frame == 0)
+    {
+        Pressed.Add(EKeys::Home);
+        Navigate();
+        Pressed.Reset();
+        Expect(YardFinish == 0 && Rows[Selected].Action=="yardFinish", TEXT("Home restores original exterior"));
+        Action("reset");
+    }
+    if (Frame == 5 || Frame == 85)
+    {
+        bool Found = false;
+        for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+        {
+            UStaticMesh *Mesh = It->GetStaticMeshComponent()->GetStaticMesh();
+            if (!Mesh || Mesh->GetPathName() != TEXT("/Game/Arrival/Works/Car.Car")) continue;
+            const auto Pose = It->GetActorTransform();
+            const auto Center = Pose.TransformPosition(FVector(0,0,85));
+            const auto At = Pose.TransformPosition(FVector(Frame == 5 ? -425 : 402, 320, 100));
+            const auto Aim = (Center - (At + FVector(0,0,66))).Rotation();
+            Place(At,Aim.Yaw);
+            Player->SetControlRotation(Aim);
+            Found = true;
+            break;
+        }
+        Expect(Found, TEXT("arrival estate present"));
+    }
+    if (Frame == 72) Shot(TEXT("Rear"));
+    if (Frame == 149) Shot(TEXT("Front"));
+    if (Frame == 170)
+    {
+        UE_LOG(LogTemp, Display, TEXT("Finish review finished"));
+        FinishTest();
+    }
+}
+
 void FArrival::ReviewStep()
 {
     ++ReviewFrame;
