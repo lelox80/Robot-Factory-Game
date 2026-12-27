@@ -81,6 +81,8 @@ assert len(pool)>1100
 cube=assets.load_asset('/Engine/BasicShapes/Cube')
 exterior=set('Bay Shell Galleries Stack Tower Cyclones Crown Bridge Portal Gate Cover Camera Fence Birch Approach Asphalt Markings Water Car Planters Linen Crates'.split())
 changed={}
+dedicated={'Car':'/Game/Kits/Estate/M_Estate', 'Birch':'/Game/Kits/Birch/M_Birch'}
+retained=set()
 skies=0
 for a in pool:
     if not isinstance(a,u.StaticMeshActor): continue
@@ -103,12 +105,15 @@ for a in pool:
         continue
     if name not in exterior or not model.get_path_name().startswith(works): continue
     mat=c.get_material(0)
+    if name in dedicated and mat and mat.get_path_name().split('.')[0]==dedicated[name]:
+        retained.add(name)
+        continue
     if not mat or mat.get_path_name() not in overrides: continue
     a.modify()
     c.modify()
     c.set_material(0,overrides[mat.get_path_name()])
     changed[name]=changed.get(name,0)+1
-assert skies==1 and {'Gate','Portal','Car','Crown','Asphalt','Tower','Water'}<=changed.keys(),(skies,changed)
+assert skies==1 and {'Gate','Portal','Car','Crown','Asphalt','Tower','Water'} <= (changed.keys()|retained),(skies,changed)
 assert levels.save_current_level()
 u.EditorLoadingAndSavingUtils.save_dirty_packages(True,True)
 u.log('STORM MAP READY '+str((skies,sum(changed.values()),changed)))

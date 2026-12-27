@@ -54,6 +54,8 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     void Update(double Dt);
 #if !UE_BUILD_SHIPPING
     virtual void TestFrame(int Frame) = 0;
+    void TestRetroControls(int Step);
+    void RetroShots(int Step);
     void Expect(bool Passed, const TCHAR *Check);
     void FinishTest();
     int TestStep = 0;
@@ -110,6 +112,7 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     double StanceSpeed = 430.;
     virtual FString MenuValue(FName Command) const { return TEXT("›"); }
     void SetLens(int Mode);
+    const TCHAR *RetroFilterName() const;
     void SetupVitals();
     void UpdateVitals(double Dt);
     void RestoreVitals();
@@ -164,6 +167,9 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     double HoldTime = -1, StandingHeight = 0, EyeDrop = 0, StepDistance = 0;
     bool bLeftStep = false;
     UMaterialInterface *Lenses[3] = {};
+    TStrongObjectPtr<class UMaterialInstanceDynamic> RetroFX;
+    int RetroFilter = 0;
+    void SetRetroFilter(int Mode);
     void ChangeStance(Factory::EGait Desired);
     class UTextureRenderTarget2D *PanelTarget(FName Name);
     TMap<FName, TStrongObjectPtr<UObject>> Targets;

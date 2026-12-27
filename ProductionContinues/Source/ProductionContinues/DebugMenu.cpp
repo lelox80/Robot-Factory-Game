@@ -28,6 +28,8 @@ TSharedRef<STextBlock> Label(const FString &Text, int Size, FLinearColor Color, 
 FString Value(const FFactoryGame &Game, FName Action)
 {
     if (Action == "fast") return Game.bFast ? TEXT("2×") : TEXT("1×");
+    if (Action == "retro") return Game.RetroFilterName();
+    if (Action == "retroOff") return TEXT("›");
     if (Action == "fisheye") return Game.Lens == 0 ? TEXT("Off") : Game.Lens == 1 ? TEXT("Original") : TEXT("Inverted");
     if (Action == "noise") return Game.bNoise ? TEXT("On") : TEXT("Off");
     if (Action == "vision") return Game.bVision ? TEXT("On") : TEXT("Off");
@@ -114,7 +116,7 @@ class SFactoryMenu final : public SCompoundWidget
                 + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Label(Row.Label, 13, Pale)]
                 + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Status]
                 + SHorizontalBox::Slot().AutoWidth().Padding(12, 0, 0, 0).VAlign(VAlign_Center)
-                [SNew(SBox).WidthOverride(36).HAlign(HAlign_Right)[Label(Row.Key.GetDisplayName().ToString(), 10, Quiet)]]);
+                [SNew(SBox).MinDesiredWidth(36).HAlign(HAlign_Right)[Label(Row.Key.GetDisplayName().ToString(), 10, Quiet)]]);
             Entries.Add(Entry);
             Values.Add(Status);
             Actions->AddSlot()[SNew(SBox).HeightOverride(46).Padding(0, 0, 4, 4)[Entry]];

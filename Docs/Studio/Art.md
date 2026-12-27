@@ -4,13 +4,15 @@
 
 ## Gate 03 working brief
 
-- Give the industrial shapes a PS1 influence through low polygon counts and clear, faceted silhouettes. Use subtly visible texels on nearby painted metal and concrete. Keep the final image at full resolution and leave global pixel filters out for now.
+- Give the industrial shapes a PS1 influence through low polygon counts and clear, faceted silhouettes. Use subtly visible texels on nearby painted metal and concrete. Keep the default image at full resolution.
 - Keep the approach cold and unwelcoming. Pair modern volumetric fog, fine rain and selective lighting with earthy surfaces. Show years of neglect through localized corrosion, chipped paint and runoff. The factory still operates. Preserve the cleaner prologue as a separate reference until the director decides how much wear belongs in each period.
-- Keep the damp brown grime, rust and worn paint visible at arm's length. Keep the unpowered intercom dark and its yellow cable legible. Reserve C · Soot for future individual accents. The approved treatment is baked into the texture. Keep the comparison controls, screen filters, replacement car and foliage trials separate.
+- Keep the damp brown grime, rust and worn paint visible at arm's length. Keep the unpowered intercom dark and its yellow cable legible. Reserve C · Soot for future individual accents. The approved treatment is baked into the texture. Keep the comparison controls and alternative finishes in the art trial.
+- The director approved the 165 autumn birches and the red estate with the corrected front lamps. The birches use a two-sided masked material. The newly arrived car has its own paint and glass. Keep both kits independent of the yard finish when updating the storm materials.
+- Keep retro filters off at startup. In a development build, open F1 → Graphics → Retro filter. F cycles through 15-bit dither, 288p + dither, Composite CRT and Off. End removes the effect without changing the lens. These settings last for the current session only.
 
 ## Rebuilding the gate materials
 
-The three Storm instances for Yard, Paving and Water override `Yard albedo` with `T_GateUmberQ84`. Keep the parent defaults on Chalk. Of 128 atlas cells, 86 use the weathered finish and 42 retain the original artwork. Six of those original cells are shared with the existing birches, so parts of the fence, approach, markings and planters also keep their original finish.
+The three Storm instances for Yard, Paving and Water override `Yard albedo` with `T_GateUmberQ84`. Keep the parent defaults on Chalk. Of 128 atlas cells, 86 use the weathered finish and 42 retain the original artwork. Keep the six cells previously shared with the old birches unchanged to preserve the approved fence, approach, markings and planters.
 
 1. Run `pwsh -File Tools/GateAtlas.ps1` from the repository root. This combines the approved Q84 source and the shared Chalk cells in the project's Saved directory.
 2. Run `UnrealEditor-Cmd.exe "<absolute path to ProductionContinues.uproject>" -run=pythonscript -script="<absolute path to Tools/ImportGateFinish.py>" -unattended -nullrhi` with Unreal Engine 5.9.
