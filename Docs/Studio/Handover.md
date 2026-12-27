@@ -1,4 +1,6 @@
-# THALOS One handover · 2026-12-25
+# THALOS One handover · 2026-12-27
+
+- **Gate 03** — The director approved B · Umber with Q84 for the weathered exterior. The finish is active by default on main. See [Art direction](Art.md) for reproduction and the shared atlas exceptions. The replacement car, masked birches, optional filters and comparison menu remain in the separate art trial. Factory Builder development continues separately.
 
 - **Working method** — Follow [Branches](Branches.md). One permanent checkout and one Git Manager. For concurrent branches, register temporary linked worktrees in Studio HQ. Check for leftovers at intake and verify removal after integration before closing the task. Use `test/<topic>` for trials. Review and push changed work every 30 minutes during active development and before switching or handing off. Report the verified GitHub commit in Studio HQ. Resume older work from GitHub with LFS. Retired local studies are historical references only.
 - **Branch review** — The Factory Builder, Workshop and Level 01 integration branches are already included in the accepted v0.1.0 baseline. Their branch names and the two workflow test branches were removed locally and on GitHub after verification against main at 65901d9. Keep milestone tags. Start new tasks from current main. Retire completed topic branches after verified integration and worktree cleanup. Wiki v0.14 records the workflow.

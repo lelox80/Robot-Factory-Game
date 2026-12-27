@@ -1,12 +1,20 @@
 # THALOS One art direction
 
-**Status — Gate 03 material studies in review.** The director has set a direction for the entrance. The final reference and its implementation in Unreal are still open.
+**Gate 03 exterior finish approved on 27 December 2026.** The director chose B · Umber (Umbra) with JPEG quality 84 and 4:4:4 sampling for the weathered gate and yard surfaces. Use the in-game gate as the reference for this finish. The rest of the factory still needs its own review.
 
 ## Gate 03 working brief
 
 - Give the industrial shapes a PS1 influence through low polygon counts and clear, faceted silhouettes. Use subtly visible texels on nearby painted metal and concrete. Keep the final image at full resolution and leave global pixel filters out for now.
 - Keep the approach cold and unwelcoming. Pair modern volumetric fog, fine rain and selective lighting with earthy surfaces. Show years of neglect through localized corrosion, chipped paint and runoff. The factory still operates. Preserve the cleaner prologue as a separate reference until the director decides how much wear belongs in each period.
-- Compare the three weathering studies in the private wiki with the same view in Unreal. Keep the unpowered intercom dark and its yellow cable legible against worn materials. Ask the director to choose the balance of pale paint, damp olive and iron oxide before applying it elsewhere. No concept is an accepted in-game reference yet.
+- Keep the damp brown grime, rust and worn paint visible at arm's length. Keep the unpowered intercom dark and its yellow cable legible. Reserve C · Soot for future individual accents. The approved treatment is baked into the texture. Keep the comparison controls, screen filters, replacement car and foliage trials separate.
+
+## Rebuilding the gate materials
+
+The three Storm instances for Yard, Paving and Water override `Yard albedo` with `T_GateUmberQ84`. Keep the parent defaults on Chalk. Of 128 atlas cells, 86 use the weathered finish and 42 retain the original artwork. Six of those original cells are shared with the existing birches, so parts of the fence, approach, markings and planters also keep their original finish.
+
+1. Run `pwsh -File Tools/GateAtlas.ps1` from the repository root. This combines the approved Q84 source and the shared Chalk cells in the project's Saved directory.
+2. Run `UnrealEditor-Cmd.exe "<absolute path to ProductionContinues.uproject>" -run=pythonscript -script="<absolute path to Tools/ImportGateFinish.py>" -unattended -nullrhi` with Unreal Engine 5.9.
+3. Run the same command again with `-VerifyGateFinish` and check for `GATE FINISH PASSED`. Check the gate from the player start in THALOS and compare it with the approved capture in the private wiki.
 
 ## Report to the director
 
