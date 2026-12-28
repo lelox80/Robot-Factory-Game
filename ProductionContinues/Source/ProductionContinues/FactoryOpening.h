@@ -3,6 +3,7 @@
 #include "WorkerMovement.h"
 #include "Stations.h"
 #include "OpeningLamp.h"
+#include "OpeningHands.h"
 #include "OpeningSentinel.h"
 #include "OpeningHUD.h"
 #include "OpeningRecovery.h"
@@ -28,12 +29,13 @@ class FFactoryOpening final : public FFactoryGame
     void IntroReview();
     void AimThrow();
     void TransferTest(int Frame,bool Wait);
-    int Leg=0, LastArrival=0, ClearFrame=0, CrossFrame=0;
+    int Leg=0, LastArrival=0, ClearFrame=0, CrossFrame=0, InsideFrame=0;
     bool JumpIssued=false;
     int ShotFrame=0;
 #endif
   private:
     FWorkerMovement Worker;
+    FOpeningHands Hands;
     FHideouts Hideouts;
     FOpeningLamp Lamp;
     FOpeningSentinel Units[4];
@@ -42,7 +44,14 @@ class FFactoryOpening final : public FFactoryGame
     TWeakObjectPtr<class UTextRenderComponent> PanelLabel;
     bool LookingAtScreen=false, Unbraced=false, Revealed=false, Transfer=false;
     double TransferTime=0;
-    bool ReadingSlip=false, RadioMuted=false;
+    bool ReadingSlip=false, RadioMuted=true;
+    bool AnnexOpen=false, Sealing=false;
+    double SwingDoor=0, LeverTime=-1, LastSwing=-1, LastLever=-1;
+    double Interlock=0;
+    void UpdateAccess(double Dt);
+    FString DoorAction(bool Press);
+    void MoveAccess();
+    void CheckAccess(int Frame);
     TWeakObjectPtr<class UAudioComponent> Radio;
     void UpdateStaffRoom(double Dt);
     void Runoff();

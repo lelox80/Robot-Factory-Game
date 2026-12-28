@@ -104,7 +104,7 @@ FString FFactoryOpening::Entrance(bool Press,double Dt)
         Charge=0;
         return true;
     };
-    if (!Cabinet && Feet().X<Pos("Personnel").X && Facing("FuseCover",197,.58))
+    if (SwingDoor>=1. && !Cabinet && Feet().X<Pos("Personnel").X && Facing("FuseCover",197,.58))
     {
         if (Press)
         {
@@ -205,9 +205,10 @@ void FFactoryOpening::Recharge(double Dt)
 
 void FFactoryOpening::ShowHUD(const FString& Hint,double Dt,bool Suppressed)
 {
-    Hide("Aim",(!Field.bHeld && !LookingAtScreen) || Suppressed || Worker.Rig.Third);
+    Hide("Aim",true); // Draw the small sight in viewport space, even with camera offsets.
     Hide("Hint",true);
     // Let the reader speak for itself. Keep the fallback for a player facing the shutter.
     const bool ReadingPanel=Hint==TEXT("No power") && Facing("DoorPanel",185,.8);
-    HUD.Draw(ReadingPanel ? FString() : Hint,Hold,LastReserve/SprintCapacity,Health,Dt,Suppressed,ReadingSlip);
+    HUD.Draw(ReadingPanel ? FString() : Hint,Hold,LastReserve/SprintCapacity,Health,Dt,Suppressed,ReadingSlip,
+             Dead<=0 && !Hideouts.bHidden && Hideouts.Transition<0 && !Worker.Rig.Third);
 }

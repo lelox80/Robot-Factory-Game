@@ -52,31 +52,24 @@ def freight_pair(prefix,x,mid,span,height):
 
 split(66,-4,28,16,16,4.42,0,3.72)
 freight_pair('Seal',65.66,16,4.21,3.70)
-# Stand back from the moving leaves. The gate can be seen over the low local control.
-for y in (14.02,14.57):
-    box((62.76,y,.64),(.18,.12,1.28),iron)
-    box((62.76,y,.09),(.52,.25,.18),'M_Steel')
-box((62.73,14.295,.96),(.29,.92,1.22),'M_Steel')
-box((62.536,14.295,1.491),(.13,.89,.24),iron,False)
-sign('OPEN',(62.451,14.295,1.49),180,.146,amber)
-# Recessed push-button station. No electrical service cabinet at the gate.
-box((62.535,14.295,1.043),(.127,.826,.600),dp_steel,False)
-box((62.448,14.295,1.043),(.063,.681,.494),iron,False)
-for y in (13.921,14.669):
-    box((62.476,y,1.015),(.138,.072,.67),dp_hazard,False)
-    for z in (.825,1.24):
-        mesh('/Engine/BasicShapes/Cylinder',(62.396,y,z),scale=(.042,.042,.019),material=iron,pitch=90)
-for d,x,w,m in ((.332,62.396,.052,dp_steel),(.276,62.348,.066,dp_trim),(.226,62.312,.029,dp_buff)):
-    mesh('/Engine/BasicShapes/Cylinder',(x,14.295,1.065),scale=(d,d,w),material=m,pitch=90)
-mesh('/Engine/BasicShapes/Cylinder',(62.251,14.295,1.065),180,(.194,.194,.113),False,'HoldControl',dp_hazard,pitch=90)
-for y in (14.018,14.572):
-    box((62.408,y,1.063),(.028,.035,.28),dp_steel,False)
-    for i in range(3):box((62.377,y,.984+.08*i),(.038,.044,.027),dp_buff,False)
-box((62.549,14.295,1.631),(.44,1,.081),dp_steel,False)
-for y in (13.859,14.731):box((62.555,y,1.521),(.355,.068,.15),iron,False)
-for i in range(4):box((62.563,14.295,.48+i*.048),(.058,.647,.022),iron,False)
-point((61.64,14.38,1.96),amber,1.31,3.8)
-box((64.29,14.02,.024),(3.02,.12,.046),iron,False)
+# Bolt the station to the fixed steel pocket on the left jamb. Its back
+# touches the pocket skin at X=65.306, clear of the moving leaf behind it.
+box((65.226,13.21,1.25),(.16,.68,1.04),dp_steel)
+box((65.12,13.21,1.25),(.052,.605,.976),iron,False)
+box((65.07,13.21,1.164),(.048,.48,.514),dp_steel,False)
+sign('OPEN',(65.079,13.21,1.571),180,.119,amber)
+for y in (12.938,13.482):
+    for z in (.818,1.686):
+        mesh('/Engine/BasicShapes/Cylinder',(65.086,y,z),scale=(.034,.034,.022),material=dp_steel,pitch=90)
+    box((65.072,y,1.18),(.077,.043,.55),dp_hazard,False)
+for d,x,w,m in ((.346,65.042,.029,iron),(.284,65.016,.031,dp_buff)):
+    mesh('/Engine/BasicShapes/Cylinder',(x,13.21,1.18),scale=(d,d,w),material=m,pitch=90)
+mesh('/Engine/BasicShapes/Cylinder',(64.97,13.21,1.18),180,(.194,.194,.113),False,'HoldControl',dp_hazard,pitch=90)
+box((65.156,13.21,1.789),(.30,.70,.043),dp_steel,False)
+for z in (.815,.858):box((65.085,13.21,z),(.024,.37,.017),dp_steel,False)
+dp_pipe((65.24,13.21,1.79),(65.24,13.21,3.8),.048,iron)
+for z in (2.07,3.43):box((65.24,13.21,z),(.14,.11,.061),dp_steel,False)
+point((64.29,13.54,2.14),amber,1.31,3.8)
 mark('Vent',(65.62,16,.20))
 # Translucent eddies along each pressure jet. Resting planes are hidden.
 for i in range(10):
@@ -84,7 +77,7 @@ for i in range(10):
               material='/Game/Kits/Entry/M_Vapour')
     puff.static_mesh_component.set_cast_shadow(False)
     puff.set_actor_hidden_in_game(True)
-mark('ControlStand',(61.12,14.9,0))
+mark('ControlStand',(63.45,13.6,0))
 for y in (14.2,17.8):
     box((65.37,y,.12),(.30,.25,.22),'M_Steel',False)
     mesh('/Engine/BasicShapes/Cylinder',(65.19,y,.12),scale=(.14,.14,.12),material=iron,pitch=90)
@@ -152,69 +145,69 @@ def dock(x,y,face):
         box((x+.28*cos(a)-side*sin(a),y+.28*sin(a)+side*cos(a),.013),
             (.17,.048,.007),dp_hazard,False,face)
 
-def rank(start,end,face,count,damage=None):
-    # Damage is assigned to individual slots, including the first units
-    # revealed at a corner. Other ranks keep their factory alignment.
-    for i in range(count):
-        t=i/(count-1)
-        x,y=(a+(b-a)*t for a,b in zip(start,end))
-        sentry(x,y,face,*(damage or {}).get(i,()))
+# Identical docking pitches across the entire floor. An empty berth has
+# exactly the same plate as an occupied one. Each rank has several gaps
+# left by previous withdrawals, so no single lane runs from gate to desk.
+# Each entry lists the vacant slot numbers in that rank, south to north.
+vacancies=[
+    (6,11),    (6,9,11),  (8,11),    (5,8,12), (5,8,12),
+    (8,11),    (6,8,11),  (6,8,12),  (6,10,12),(7,10,12),
+    (7,10),    (6,10,12), (6,10,12), (5,10),   (5,9,12),
+    (6,9,12),  (6,9,11),  (5,9,11),  (5,9,12), (7,12),
+]
+# Lean and turn about the neck socket, with selected missing actuators.
+damage={
+    (0,10):(-16,23), (0,12):(32,-17,'LeftForeArm'), (1,8):(4,-31),
+    (1,12):(0,0,'RightArm'), (2,7):(-34,18), (2,10):(-8,28),
+    (3,9):(21,37,'LeftArm'), (4,7):(-23,-14), (4,11):(-9,48),
+    (5,6):(0,0,'LeftForeArm'), (5,9):(-37,-24), (6,7):(13,-36),
+    (7,9):(6,23), (8,8):(-27,19,'RightForeArm'), (8,11):(17,-41),
+    (9,9):(-22,-11), (10,6):(30,-16), (10,11):(0,0,'LeftArm'),
+    (11,3):(-17,7), (11,9):(8,-12,'RightArm'), (12,11):(-4,-35),
+    (13,9):(28,21), (14,8):(13,8,'RightArm'), (15,10):(-31,27),
+    (16,8):(4,24), (16,12):(-17,15,'LeftForeArm'), (17,10):(29,-32),
+    (18,6):(-14,4), (18,10):(15,26), (19,5):(-26,15,'LeftArm'),
+}
+for col,empty in enumerate(vacancies):
+    face=0 if col%2 else 180
+    x=68.4+col*2
+    # The first full rank beyond the freight rack extends to the live unit.
+    # Leave only its dock here. Guard0 supplies the articulated body.
+    first=0 if col==11 else (3 if col>11 else 4)
+    for slot in range(first,14):
+        y=4.35+slot*1.06
+        if slot in empty or (col,slot)==(11,0):
+            dock(x,y,face)
+        else:
+            sentry(x,y,face,*damage.get((col,slot),()))
+path(0,[(90.4,4.35,0),(99.1,5.05,0),(106,3,0),(116,3,0),(121.5,3,0),
+        (128,3,3),(134,3,6),(136,3,6),(140,3,6)])
 
-# Opposing banks leave 1.4 m clear. The freight racks close the perimeter
-# shortcuts, while the openings themselves are edged entirely by Type As.
-rank((68,14.98),(73.33,14.98),90,6,{2:(-16,23),5:(32,-17,'LeftForeArm')})
-rank((68,17.02),(75.37,17.02),-90,8,{1:(4,-31),4:(0,0,'RightArm')})
-rank((73.33,10.98),(73.33,13.98),0,4)
-rank((75.37,13.02),(75.37,16.02),180,4,{1:(-34,18),3:(-8,28)})
-rank((73.33,9.98),(81.77,9.98),90,9,{1:(21,37,'LeftArm'),6:(-23,-14)})
-rank((75.37,12.02),(79.73,12.02),-90,5,{2:(-9,48)})
-rank((79.73,13.08),(79.73,17.36),0,5,{2:(0,0,'LeftForeArm')})
-rank((81.77,11.05),(81.77,16.38),180,6,{0:(-37,-24),4:(13,-36)})
-rank((79.73,18.42),(95.99,18.42),-90,16,{1:(6,23),7:(-27,19,'RightForeArm'),13:(17,-41)})
-rank((82.78,16.38),(94.01,16.38),90,12,{2:(-22,-11),6:(30,-16),10:(0,0,'LeftArm')})
-rank((94.01,14.98),(104.43,14.98),90,11,{4:(-4,-35),9:(28,21)})
-rank((95.99,17.02),(106.47,17.02),-90,11,{2:(13,8,'RightArm'),8:(-31,27)})
-rank((104.43,7.56),(104.43,13.92),0,7,{1:(4,24),5:(-17,15,'LeftForeArm')})
-rank((106.47,8.46),(106.47,15.95),180,8,{2:(29,-32),6:(-14,4)})
-
-# The live unit occupies the end slot of this bank, one place beyond its
-# neighbour. Same floor plate, no duplicate inactive body or static blocker.
-rank((90.4,5.45),(90.4,15.32),0,10,{2:(-17,7),7:(8,-12,'RightArm')})
-rank((91.48,7.56),(103.35,7.56),-90,12,{1:(15,26),7:(-26,15,'LeftArm')})
-dock(90.4,4.35,0)
-path(0,[(90.4,4.35,0),(99.1,5.05,0),(106,3,0),(116,3,0),(121.5,3,0),(128,3,3),(134.5,3,6),(136,3,6)])
-
-# Close the shallow offset between rows with real steel stops. Occupied
-# spaces behind the ranks should not look like alternate pedestrian routes.
-for x,y in ((94.01,15.68),(95.99,17.72)):
-    box((x,y,.58),(.17,.17,1.16),iron)
-    for z in (.86,1.04):box((x,y,z),(.18,.18,.08),dp_hazard,False)
-for x,y in ((67,14.8),(67,17.2),(107.43,17.02),(107.43,8.46)):
-    mesh('Cargo',(x,y,0),scale=(.57,.96,1),solid=True)
+# Freight racks run along the two outside edges of the stock. They close
+# perimeter shortcuts without steering the player through the inventory.
 for x in (68.5,71,73.5,80.8,83.3,90.4,92.9,95.4,97.9,100.4,102.9,105.4):
     for y in (-1.25,22.64,24.09):
         mesh('Cargo',(x,y,0),solid=True)
         if y!=22.64:mesh('Cargo',(x,y,1.16),solid=True)
-for x,lo,hi in ((77.55,-4,9.44),(77.55,12.56,28),(87.44,-4,15.84),(87.44,18.96,28)):
+for y,hi in ((6.78,89.83),(19.94,107.82)):
+    lo=66.18
     length=hi-lo
     n=ceil(length/2.5)
     for k in range(n):
-        y=lo+(k+.5)*length/n
+        x=lo+(k+.5)*length/n
         for z in (.15,1.42):
-            mesh('Cargo',(x,y,z),90,((length/n-.17)/1.6,1.72,1))
-            box((x,y,z-.09),(1.96,length/n,.16),iron,False)
+            mesh('Cargo',(x,y,z),scale=((length/n-.17)/1.6,1.72,1))
+            box((x,y,z-.09),(length/n,1.96,.16),iron,False)
         for side in (-.97,.97):
-            box((x+side,y-length/(2*n),1.53),(.09,.09,3.06),'M_Steel',False)
-            box((x+side,y,2.8),(.09,length/n,.14),'M_Steel',False)
-    block((x,(lo+hi)*.5,1.4),(2,length,2.8))
-    for side in (-.97,.97):box((x+side,hi,1.53),(.09,.09,3.06),'M_Steel',False)
-    end=hi if lo<0 else lo
-    box((x,end,2.53),(1.89,.08,.105),dp_hazard,False)
-    point((x,end+(.28 if lo<0 else -.28),2.42),amber,.73,3.2)
-for x in (70,74.35,80.75,90.4,95,101,105.45):
+            box((x-length/(2*n),y+side,1.53),(.09,.09,3.06),'M_Steel',False)
+            box((x,y+side,2.8),(length/n,.09,.14),'M_Steel',False)
+    block(((lo+hi)*.5,y,1.4),(length,2,2.8))
+    for side in (-.97,.97):box((hi,y+side,1.53),(.09,.09,3.06),'M_Steel',False)
+for x in (70,76,82,88,94,100,106):
     box((x,12,3.56),(.065,27,.09),iron,False)
     for y in (-1,11,25):box((x,y,8.8),(.023,.023,10.4),iron,False)
-hold_turns=[(74.35,16),(74.35,11),(80.75,11),(80.75,17.4),(95,17.4),(95,16),(105.45,16)]
+hold_turns=[(73.4,16.01),(73.4,12.83),(83.4,12.83),(83.4,14.95),
+            (95.4,14.95),(95.4,13.89),(105.45,13.89)]
 for i,(x,y) in enumerate(hold_turns):
     mark('Aisle%d'%i,(x,y,0))
 for x in (73,87,101):
@@ -285,19 +278,20 @@ mark('Refuge',(140,3,6))
 zone('00 System/Traversal checks')
 for index,(x,y,z,action) in enumerate([
     (-3.19,0,0,'Brace'),(-2.61,0,0,'Cart'),(-3,-2.12,0,''),(-1.43,-2.12,0,'Check'),
-    (-1.43,-9.20,0,''),(-7.01,-9.20,0,''),(-7.01,-15.65,.035,''),(-1.377,-15.65,.035,''),
+    (-1.43,-9.20,0,''),(-7.01,-9.20,0,''),(-7.01,-10.65,0,'Annex'),(-7.01,-15.65,.035,''),(-1.377,-15.65,.035,''),
     (-1.377,-17.35,.035,'Fuse'),(-1.377,-15.65,.035,''),(-7.01,-15.65,.035,''),(-7.01,-9.20,0,''),
     (-1.43,-9.20,0,''),(-1.43,-2.12,0,'Shutter'),(-2.2,0,0,'Porch'),
     (3,-1,0,''),(1.54,0,0,''),(1.54,3.95,0,''),(1.54,0,0,''),(-4.14,0,0,''),
     (-8.6,2.1,0,'Approach'),(-8.6,3.75,0,'Collect'),(-8.6,5.4,0,'Cast'),
-    (-4.09,5.4,0,'Climb'),(-2.39,8.05,4,'Jump'),(-2.4,13.18,4,'Climb'),
-    (-.87,14.73,8,'Roof'),(-.87,12,8,''),(2,12,8,''),(36,12,8,'Fall'),
+    (-4.09,5.4,0,'Climb'),(-2.25,8.00,4,'Jump'),(-2.60,16.01,4,'Climb'),
+    (-1.32,17.74,9.16,''),(-1.32,15.94,9.16,''),(-.83,15.22,9.16,''),(-.83,12,9.16,''),
+    (2.15,12,8,'Roof'),(36,12,8,'Fall'),
     (36,16,0,''),(47.4,16,0,''),(47.4,17.68,0,''),(50.5,17.68,0,''),
     (50.5,10.15,3.2,''),(50.5,5.45,3.2,'Use'),(52.62,7.36,3.2,'Use'),
     (50.5,8,3.2,''),(50.5,10.15,3.2,''),(50.5,17.68,0,''),
-    (52.78,17.68,0,''),(52.78,16,0,''),(60.35,16,0,''),(61.12,14.9,0,'Gate'),(61.12,16,0,''),
+    (52.78,17.68,0,''),(52.78,16,0,''),(60.35,16,0,''),(63.45,13.6,0,'Gate'),(63.45,16,0,''),
     *((x,y,0,'') for x,y in hold_turns),
-    (105.44,5.53,0,'Console'),(106,3,0,''),(121.5,3,0,''),(135,3,6,''),
+    (105.44,5.53,0,'Console'),(106,3,0,''),(121.5,3,0,''),(135,3,6,''),(139.39,3.69,6,'Seal'),(140,3,6,''),
     (148.25,3,6,''),(148.25,10.5,6,''),(162.4,10.5,0,''),
     (164.2,10.5,0,''),(164.2,5.9,0,''),(192.5,5.9,0,''),
     (193.58,6.5,0,''),(205.1,6.5,3.5,''),(205.1,3.2,3.5,'Use'),

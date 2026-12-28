@@ -455,24 +455,99 @@ dp_plate(dp_in(45.642,10.462,1.171),(.343,.242,.011),dp_buff,11)
 dp_plate(dp_in(46.575,1.326,1.406),(1.72,.046,.16),dp_trim)
 sign('016    /    HOLD',dp_in(46.575,1.36,1.406),90,.118,white)
 
-# The seat is parked at the dark tube. All three live screens have
-# an unobstructed view at 1.10 m. A second seat was pushed aside.
+# Two side tables give each operator writing space beside the high CRT
+# console. Keep both tower faces, their leads and the paper trays
+# below the view through the office windows.
+def dp_return(x,side,end):
+    def at(u,v,z):
+        return dp_in(x+u*side,v,z)
+
+    mid=(4.8+end)*.5
+    depth=end-4.8
+    block(at(0,mid,.39),(.65,depth,.78))
+    dp_plate(at(0,mid,.746),(.65,depth,.068),dp_buff)
+    dp_plate(at(0,mid,.732),(.662,depth+.012,.021),dp_oxide)
+    dp_plate(at(0,mid,.682),(.60,depth-.08,.06),dp_trim)
+    for u in (-.26,.26):
+        for v in (4.88,end-.08):
+            dp_plate(at(u,v,.33),(.045,.045,.66))
+            dp_plate(at(u,v,.03),(.056,.056,.06),dp_trim)
+        dp_plate(at(u,mid,.217),(.033,depth-.14,.035))
+    # A beige tower with paired drives, a vent grille and a recessed switch.
+    block(at(.10,5.17,1.015),(.248,.477,.47))
+    dp_plate(at(.10,5.17,1.015),(.248,.477,.47),dp_buff)
+    dp_plate(at(.10,5.414,1.014),(.219,.017,.441),dp_trim)
+    for h in (1.121,1.186):
+        dp_plate(at(.10,5.427,h),(.195,.019,.055),dp_buff)
+        dp_plate(at(.117,5.438,h+.006),(.134,.006,.011),dp_trim)
+    for i in range(6):
+        dp_plate(at(.10,5.426,.835+i*.023),(.19,.012,.009),dp_buff)
+    dp_pipe(at(.159,5.415,1.016),at(.159,5.44,1.016),.038,dp_buff)
+    dp_plate(at(.049,5.427,1.017),(.036,.012,.012),dp_hazard)
+    # Separate power and data leads leave the back plate. One drops to
+    # a floor socket, the other loops onto the terminal's rear casing.
+    dp_plate(at(.147,4.87,.074),(.108,.102,.148),dp_trim)
+    for path_pts,mat in (
+        ((at(.15,4.94,.97),at(.15,4.859,.95),at(.147,4.867,.781),
+          at(.147,4.87,.145)),dp_trim),
+        ((at(.05,4.94,1.16),at(.05,4.819,1.139),at(.197,4.679,.916),
+          at(.307,4.505,.883),at(.307,4.221,1.248),at(1.09 if side>0 else .60,4.219,1.32)),dp_oxide)):
+        for a,b in zip(path_pts,path_pts[1:]):
+            dp_pipe(a,b,.018,mat)
+    dp_pipe(at(.147,4.87,.781),at(.147,4.87,.79),.059,dp_trim)
+    # The check sheet is clipped to a fibreboard pad. One operator has
+    # put the pencil back in the tin, the other left it across the lines.
+    dp_plate(at(.049,5.793,.789),(.337,.264,.018),dp_oxide)
+    dp_plate(at(.049,5.793,.802),(.302,.235,.009),dp_buff)
+    dp_plate(at(-.097,5.793,.811),(.039,.094,.015))
+    for j in range(7):
+        dp_plate(at(-.044+j*.029,5.797,.808),(.005,.135+.019*(j%3),.002),dp_trim)
+    for j in range(3):
+        dp_plate(at(-.044+j*.029,5.706,.808),(.011,.013,.002),dp_oxide)
+    dp_pipe(at(-.168,5.471,.781),at(-.168,5.471,.89),.097,dp_oxide)
+    dp_pipe(at(-.168,5.471,.89),at(-.168,5.471,.894),.082,dp_trim)
+    for j in (-1,0,1):
+        dp_pipe(at(-.168+j*.021,5.471,.89),at(-.168+j*.044,5.457,.982-j*.017),
+                .012,dp_buff if j else dp_hazard)
+    if side>0:
+        dp_pipe(at(.067,5.719,.814),at(.175,5.859,.814),.012,dp_hazard)
+    else:
+        for i in range(3):
+            dp_plate(at(.026,6.238,.792+i*.03),(.382,.301,.024),dp_trim)
+            dp_plate(at(.026,6.232,.807+i*.03),(.357,.279,.006),dp_buff)
+            dp_plate(at(.223,6.149+i*.065,.802+i*.03),(.05,.041,.013),dp_oxide)
+
+
+dp_return(43.86,1,6.084)
+dp_return(49.17,-1,6.59)
+
+
+# The typists' chairs are pushed aside, leaving the screens reachable.
 def dp_seat(x,y,a):
     c,s=cos(radians(a)),sin(radians(a))
     def at(i,j,k):
         return dp_in(x+i*c-j*s,y+i*s+j*c,k)
-    for i in (-1,1):
-        for j in (-1,1):
-            dp_plate(at(i*.186,j*.21,.233),(.033,.033,.466),dp_trim,a)
-        dp_plate(at(.186,i*.21,.685),(.035,.035,.491),dp_trim,a)
-    dp_plate(at(0,0,.47),(.526,.502,.061),dp_oxide,a)
-    dp_plate(at(.186,0,.831),(.058,.493,.251),dp_oxide,a)
-    block(at(0,0,.246),(.523,.5,.492),a)
-    block(at(.186,0,.709),(.058,.493,.493),a)
+    dp_pipe(at(0,0,.079),at(0,0,.28),.091,dp_trim)
+    dp_pipe(at(0,0,.28),at(0,0,.462),.057)
+    for j in range(5):
+        t=radians(72*j)
+        i,k=.248*cos(t),.248*sin(t)
+        dp_pipe(at(0,0,.146),at(i,k,.069),.043)
+        dp_pipe(at(i,k,.003),at(i,k,.071),.068,dp_trim)
+    dp_plate(at(0,0,.451),(.474,.484,.063),dp_trim,a)
+    dp_plate(at(0,0,.508),(.47,.48,.058),dp_oxide,a)
+    for j in (-.13,.13):
+        dp_plate(at(.212,j,.72),(.033,.035,.559),dp_trim,a)
+    dp_plate(at(.183,0,.923),(.095,.49,.332),dp_oxide,a)
+    dp_plate(at(.239,0,.93),(.021,.455,.289),dp_trim,a)
+    dp_plate(at(.252,0,.853),(.118,.008,.047),dp_buff,a)
+    block(at(0,0,.268),(.505,.5,.536),a)
+    block(at(.19,0,.814),(.112,.49,.552),a)
 
 
-dp_seat(48.937,5.17,79)
-dp_seat(46.049,8.887,-129)
+dp_seat(44.152,7.276,68)
+dp_seat(48.314,5.285,64)
+dp_seat(45.65,9.573,-77)
 for x,y,a in ((48.093,5.339,29),(47.83,5.661,95),(47.40,6.246,37),(46.425,8.094,122)):
     dp_plate(dp_in(x,y,.009),(.201,.303,.009),dp_buff,a)
     for k in range(4):

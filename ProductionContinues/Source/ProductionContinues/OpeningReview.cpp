@@ -34,7 +34,7 @@ void FFactoryOpening::IntroReview()
     auto Shot=[](const TCHAR* Name){
         FScreenshotRequest::RequestScreenshot(FString(TEXT("Intro-"))+Name+TEXT(".png"),true,false);
     };
-    if(Frame>=101 && Frame<147) Held.Add(EKeys::E);
+    if((Frame>=101 && Frame<132) || (Frame>=2610 && Frame<2652)) Held.Add(EKeys::E);
     if(Frame>=212 && Frame<260) Held.Add(EKeys::E);
     if(Frame>=939 && Frame<967 && Field.bHeld)
     {
@@ -46,13 +46,16 @@ void FFactoryOpening::IntroReview()
     case 45: Shot(TEXT("Gate"));break;
     case 48: Player->SetControlRotation({4,180,0});break;
     case 74: Shot(TEXT("Road"));break;
-    case 77: if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch"); Look(Pos("CheckBrace")+FVector(-102,0,0),{-12,0,0});break;
+    case 77: if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch"); Look(Pos("CheckBrace"),{-12,0,0});break;
     case 97: Shot(TEXT("Cart"));break;
-    case 119: Shot(TEXT("Push"));break;
+    case 112: Shot(TEXT("Reach"));break;
+    case 123: Shot(TEXT("Grip"));break;
+    case 131: Shot(TEXT("Push"));break;
+    case 136: Shot(TEXT("Release"));break;
     case 148: Look(FVector(-157,-212,0),{-5,0,0});break;
     case 160: Pressed.Add(EKeys::E);break;
     case 171: Shot(TEXT("Door"));break;
-    case 175: Look(Pos("CheckFuse"),{-7,0,0});break;
+    case 175: AnnexOpen=true; SwingDoor=1.; Look(Pos("CheckFuse"),{-7,0,0});break;
     case 186: Shot(TEXT("Cabinet"));break;
     case 187: Pressed.Add(EKeys::E);break;
     case 231: Shot(TEXT("Breaker"));break;
@@ -66,9 +69,9 @@ void FFactoryOpening::IntroReview()
     case 375: Shot(TEXT("Walkway"));break;
     case 379: Look(Pos("Snap"),{-7,0,0});break;
     case 446: Shot(TEXT("Impact"));break;
-    case 501: Shot(TEXT("Blink"));break;
-    case 553: Shot(TEXT("Waking"));break;
-    case 707: Shot(TEXT("Dispatch"));break;
+    case 546: Shot(TEXT("Blink"));break;
+    case 598: Shot(TEXT("Waking"));break;
+    case 706: Shot(TEXT("Dispatch"));break;
     case 710: JumpTo(1);Look(FVector(327,-31,0),{-9,37,0});break;
     case 737: Shot(TEXT("Timekeeper"));break;
     case 740: JumpTo(2);Look(Pos("Top1"),{-12,194,0});break;
@@ -95,17 +98,18 @@ void FFactoryOpening::IntroReview()
     case 1135: Shot(TEXT("Blocked")); break;
     case 1139: JumpTo(3); Look(FVector(4690,2450,0),{8,165,0});break;
     case 1174: Shot(TEXT("Packing"));break;
-    case 1177: Look(FVector(4678,772,320),{-9,-89,0});break;
+    case 1177: Look(FVector(4678,820,320),{-15,-89,0});break;
     case 1208: Shot(TEXT("Shift"));break;
     case 1211: Look(Pos("ShiftScreen0")+FVector(0,98,-145),{-15,-90,0});break;
     case 1223: Player->SetControlRotation((Pos("ShiftScreen0")-FVector(0,0,14)-Eye).Rotation());break;
     case 1243: Shot(TEXT("Roster"));break;
     case 1244: Pressed.Add(EKeys::LeftMouseButton);break;
     case 1261: Shot(TEXT("Names"));break;
-    case 1265: JumpTo(4); Look(Pos("ControlStand"),{-7,-2,0});break;
+    case 1265: JumpTo(4); Look(Pos("ControlStand"),{-12,9,0});break;
     case 1297: Shot(TEXT("Seal"));break;
+    case 1298: Player->SetControlRotation((Pos("HoldControl")-Eye).Rotation());break;
     case 1299: Pressed.Add(EKeys::E);break;
-    case 1316: Player->SetControlRotation({-4,9,0});break;
+    case 1316: Player->SetControlRotation({-4,42,0});break;
     case 1363: Shot(TEXT("Vent"));break;
     case 1411: Shot(TEXT("Parting"));break;
     case 1481: Shot(TEXT("Reveal"));break;
@@ -152,7 +156,72 @@ void FFactoryOpening::IntroReview()
     case 2280: Player->SetControlRotation({-4,-35,0});break;
     case 2465: Shot(TEXT("Seam"));break;
     case 2537: Shot(TEXT("Clearance"));break;
-    case 2540: UE_LOG(LogTemp,Display,TEXT("Opening intro review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    case 2540: JumpTo(0);break;
+    case 2545:
+        if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
+        Look(Pos("CheckCart"),{-11,0,0});Unbraced=true;Unpin=1.;break;
+    case 2604: Shot(TEXT("Load"));break;
+    case 2626: Shot(TEXT("CartReach"));break;
+    case 2640: Shot(TEXT("CartGrip"));break;
+    case 2652: Shot(TEXT("CartPush"));break;
+    case 2660: Shot(TEXT("CartRelease"));break;
+    case 2683: Shot(TEXT("Cleared"));break;
+    case 2705: JumpTo(0);Look(Pos("FuseRoom")+FVector(0,160,0),{-8,-90,0});break;
+    case 2735: Shot(TEXT("Annex"));break;
+    case 2738: Pressed.Add(EKeys::E); break;
+    case 2758: Shot(TEXT("Swing"));break;
+    case 2796: Shot(TEXT("OpenAnnex"));break;
+    case 2800: JumpTo(1);Look(Pos("InnerPivot")+FVector(-84,-20,-113.4),{-21,6,0});break;
+    case 2830: Shot(TEXT("Lever"));break;
+    case 2833: Pressed.Add(EKeys::E);break;
+    case 2844: Shot(TEXT("LeverDown"));break;
+    case 2868: Shot(TEXT("LeverUp"));break;
+    case 2871: JumpTo(2);Look(Pos("Top1"),{-16,-36,0});break;
+    case 2900: Shot(TEXT("Roof"));break;
+    case 2903: Look(Pos("RoofCorner"),{-26,-76,0});break;
+    case 2937: Shot(TEXT("Ledge"));break;
+    case 2940: Look(Pos("Sill"),{-41,-118,0});break;
+    case 2975: Shot(TEXT("Abyss"));break;
+    case 2978: Look(Pos("Breach"),{-29,0,0});break;
+    case 3012: Shot(TEXT("Breach"));break;
+    case 3015: Look(Pos("Start2"),{-19,-35,0});break;
+    case 3050: Shot(TEXT("Twist"));break;
+    case 3053: JumpTo(5);Look(Pos("Aisle3"),{-5,12,0});break;
+    case 3093: Shot(TEXT("Ranks"));break;
+    case 3096: Look(Pos("Aisle4"),{-5,-90,0});break;
+    case 3132: Shot(TEXT("Channel"));break;
+    case 3135: JumpTo(5);ReleaseUnit();Look(Pos("FireStand"),{-7,153,0});break;
+    case 3179: Shot(TEXT("Return"));break;
+    case 3182: Player->SetControlRotation((Pos("FireSwitch")-Eye).Rotation());break;
+    case 3205: Shot(TEXT("Button"));break;
+    case 3207: Pressed.Add(EKeys::E);break;
+    case 3210: Player->SetControlRotation({6,172,0});break;
+    case 3233: Shot(TEXT("Sealing"));break;
+    case 3268: Shot(TEXT("Shut"));break;
+    case 3271: Player->SetControlRotation({2,0,0});break;
+    case 3317: Shot(TEXT("Exit"));break;
+    case 3321: JumpTo(0);RailDown=true;Drop=1.;Look(Pos("RoofCorner"),{-24,-78,0});break;
+    case 3357: Shot(TEXT("NoPowerLedge"));break;
+    case 3360: Look(Pos("Breach"),{-21,0,0});break;
+    case 3397: Shot(TEXT("NoPowerBreach"));break;
+    case 3401: JumpTo(3);Look(FVector(4770,666,320),{-27,-37,0});break;
+    case 3431: Shot(TEXT("Desk"));break;
+    case 3435: UE_LOG(LogTemp,Display,TEXT("Opening intro review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    }
+    // Optional short, real-time sequences for checking contact and spring return.
+    // Preserve the named shots when both requests fall on the same frame.
+    static const bool Motion=FParse::Param(FCommandLine::Get(),TEXT("OpeningMotionReview"));
+    if (Motion && !FScreenshotRequest::IsScreenshotRequested())
+    {
+        const auto During=[Frame](int First,int Last,int Step){
+            return Frame>=First && Frame<=Last && (Frame-First)%Step==0;
+        };
+        if (During(91,146,3) ||
+            During(2599,2690,3) ||
+            During(2730,2795,3) ||
+            During(2823,2872,2) ||
+            During(3204,3269,3))
+            Shot(*FString::Printf(TEXT("Frame%d"),Frame));
     }
 }
 #endif

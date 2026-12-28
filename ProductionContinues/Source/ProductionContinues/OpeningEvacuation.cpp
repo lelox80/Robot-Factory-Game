@@ -85,7 +85,26 @@ void FFactoryOpening::TransferTest(int Frame,bool Wait)
             Expect(Frame>=267 && Frame<=297 && Awake && Health==100,TEXT("Late opening for a real player capsule"));
         }
     }
-    if (Frame>=52 && Transfer && !Safe)
+    const bool Hesitate=FParse::Param(FCommandLine::Get(),TEXT("OpeningHesitate"));
+    if (!InsideFrame && P.X>=Pos("FireStand").X-28.)
+    {
+        InsideFrame=Frame;
+        UE_LOG(LogTemp,Display,TEXT("Inside fire lobby after %.2f s, enemy %.2f m behind"),(Frame-16)/45.,Range*.01);
+        Expect(!Safe && !Sealing && Checkpoint==5 && Seal==0. && Interlock==0. && Health==100,
+               TEXT("Passing the stair threshold gives no automatic safety"));
+    }
+    if (Hesitate && InsideFrame && (Frame-InsideFrame)%45==0)
+        UE_LOG(LogTemp,Display,TEXT("Lobby pursuit %.2f s at %s distance %.2f m chase %d"),
+            (Frame-InsideFrame)/45.,*Units[0].Position().ToString(),Range*.01,int(Units[0].IsChasing()));
+    if (InsideFrame)
+    {
+        Player->SetControlRotation((Pos("FireSwitch")-Eye).Rotation());
+        if (!Hesitate && Frame==InsideFrame+12) Pressed.Add(EKeys::E);
+        if (!Hesitate && Frame==InsideFrame+25)
+            Expect(Sealing && Seal>0. && Seal<1. && !Safe && Checkpoint==5 && Interlock==0.,
+                   TEXT("Interior switch closes shutter before safety"));
+    }
+    else if (Frame>=52 && Transfer && !Safe)
     {
         if (!Leg && FVector::Dist2D(P,Pos("Route0_2"))<24) ++Leg;
         const FName Route=Indexed(TEXT("Route0_"),FMath::Min(2+Leg,7));
@@ -97,7 +116,7 @@ void FFactoryOpening::TransferTest(int Frame,bool Wait)
         }
         FVector Goal=Pos(Route);
         if (Leg && P.X>=Goal.X-25.) ++Leg;
-        if (Leg>=6) Goal=Pos("Refuge");
+        if (Leg>=6) Goal=Pos("FireStand");
         if (!Wait || !Leg)
         {
             FVector Dir=(Goal-P).GetSafeNormal2D();
@@ -113,13 +132,29 @@ void FFactoryOpening::TransferTest(int Frame,bool Wait)
             (Frame-16)/45.,Range*.01,Health);
         Expect(ClearFrame && Range>85. && Range<640. && Health==100 && bLethal && Units[0].IsChasing(),TEXT("Cross the gap with a live pursuer"));
     }
-    if (Safe || Health<100 || Frame>=860)
+    if ((Safe && Interlock==1.) || Health<100 || Frame>=1100)
     {
         UE_LOG(LogTemp,Display,TEXT("Transfer result %.2f s after click, HP %d, position %s"),
                (Frame-16)/45.,Health,*P.ToString());
         if (Wait) Expect(ClearFrame && Health==64 && Frame>ClearFrame && Frame-ClearFrame<76 && !CrossFrame,
                          TEXT("Waiting at the exit costs a hit after the gate clears"));
-        else Expect(Safe && Health==100 && CrossFrame && bLethal,TEXT("Sprint through the fire door with damage on"));
+        else if (Hesitate)
+        {
+            Expect(InsideFrame && Health==64 && P.X>Pos("FireDoor").X && !Safe && Checkpoint==5 && bLethal,
+                   TEXT("Waiting inside the lobby allows a real strike"));
+            Action("retry");
+            Expect(!Safe && !Sealing && !Awake && Seal==0. && Checkpoint==5 && Health==100 && !Transfer,
+                   TEXT("Retry after hesitating restores the transfer desk"));
+        }
+        else
+        {
+            Expect(InsideFrame && Safe && Health==100 && CrossFrame && bLethal && Seal==1. && Checkpoint==6 &&
+                   Part("FireDoor")->GetActorLocation().Equals(Pos("FireDoor"),.1) && Interlock==1.,
+                   TEXT("Inside button locks out the pursuer and releases the exit"));
+            Action("retry");
+            Expect(Safe && Checkpoint==6 && Seal==1. && Interlock==1. && !Units[0].IsChasing(),
+                   TEXT("Retry in Dispatch Control keeps stair isolated"));
+        }
         FinishTest();
     }
 }

@@ -10,6 +10,7 @@ stop = '/Game/Factory/M_Stop'
 field = '/Game/Kits/Field/'
 cylinder = '/Engine/BasicShapes/Cylinder'
 patina = '/Game/Kits/Reclaim/M_Patina'
+jamb = '/Game/Kits/Hardware/M_Jamb'
 
 
 def tube_run(points, diameter=.044, mat=matte):
@@ -39,7 +40,12 @@ wall(0, 1.6, 0, 2.45, 0, 28)
 wall(0, 2.45, 0, 4.77, 0, 1.06)
 wall(0, 2.45, 0, 4.77, 2.71, 25.29)
 wall(0, 4.77, 0, 8, 0, 28)
-split(0, 8, 24, 28, 12, 3.6, 8, 3.5)
+# Only the bottom of the clerestory has been torn away. Masonry closes
+# the old exit at bridge height. The coping forms the last step above it.
+wall(0, 8, 0, 10.96, 0, 28)
+wall(0, 13.09, 0, 24, 0, 28)
+wall(0, 10.96, 0, 13.09, 0, 9.16)
+wall(0, 10.96, 0, 13.09, 11.84, 16.16)
 for y in (-23, -12, -1.6, 1.6, 8.5, 16.9, 22.9):
     for level in range(5):
         if level == 0 and y in (-1.6, 1.6):
@@ -55,8 +61,16 @@ for y in range(-21, 23, 6):
     for z in (18, 24):
         mesh('UtilityRun', (-.9, y, z), 180)
     for z in (11.8, 20.2):
-        small((-.18, y, z), (.22, 5.68, 1.96), iron)
+        if z==11.8 and y in (9,15):
+            lo,hi=(6.16,10.96) if y==9 else (13.09,17.84)
+            small((-.18,(lo+hi)/2,z),(.22,hi-lo,1.96),iron)
+            edge=(10.96,11.84) if y==9 else (12.16,13.09)
+            small((-.18,sum(edge)/2,12.31),(.22,edge[1]-edge[0],.94),iron)
+        else:
+            small((-.18, y, z), (.22, 5.68, 1.96), iron)
         for k in range(8):
+            if z==11.8 and (y,k)==(9,7):
+                continue
             if z == 11.8 and (y,k) in broken_lights:
                 # The broken pane is fitted in the recess in OpeningReclaim.
                 continue
@@ -84,12 +98,12 @@ for y in (-2.62, -1.5, -.43, .43, 1.5, 2.62):
     small((-1.59, y, 3.69), (3.07, .08, .13))
 small((-3.12, 0, 3.84), (.16, 6.59, .34), iron)
 for y in (-1.6, 1.6):
-    box((0, y, 1.55), (.46, .2, 3.1))
+    box((0, y, 1.55), (.46, .2, 3.1),jamb)
     small((-.265, y, 1.55), (.073, .16, 3.1), iron)
     for z in (.24, .77, 1.32, 1.87, 2.42, 2.97):
         small((-.305, y, z), (.028, .042, .042), pale)
-box((0, 0, 3.26), (.64, 3.63, .32))
-box((0, 0, 1.55), (.19, 3.15, 3.1), matte, True, key='Personnel')
+box((0, 0, 3.26), (.64, 3.63, .32),jamb)
+box((0, 0, 1.55), (.19, 3.15, 3.1), '/Game/Kits/Hardware/M_Leaf', True, key='Personnel')
 mesh('Trolley', (-1.10, 0, .01), 90, (1.65, 1.19, 1.1), True, key='Obstruction')
 # A heavy bin jams the casters. Behind it a pair of bins has been cinched
 # onto the cart and braced with strips torn from a shutter. All six parts
@@ -202,32 +216,10 @@ floor(0,12,-8,5,0)
 floor(0,12,-8,5,4.4,'M_Steel')
 for y in (-8,5):
     wall(0,y,12,y,0,4.2)
-# Locked fire door. The perforation passes through both the frame and
-# the leaf; a separate collision slab prevents crawling or vaulting through.
+# OpeningBreak fits the locked door, hardware and collision in this opening.
 wall(12,-8,12,.421,0,4.2)
 wall(12,1.859,12,5,0,4.2)
 wall(12,.421,12,1.859,2.45,1.75)
-block((12,1.14,1.224),(.154,1.44,2.448))
-small((11.981,1.14,.663),(.134,1.34,1.31))
-small((11.981,1.14,2.128),(.134,1.34,.496))
-for y in (.676,1.604):
-    small((11.981,y,1.599),(.134,.412,.562))
-for y in (.428,1.852):
-    small((11.916,y,1.226),(.253,.126,2.452),iron)
-    small((11.793,y,1.225),(.03,.064,2.406),pale)
-small((11.916,1.14,2.431),(.249,1.553,.126),iron)
-for z in (1.31,1.896):
-    small((11.901,1.14,z),(.122,.623,.059),iron)
-for y in (.862,1.418):
-    small((11.901,y,1.603),(.122,.058,.614),iron)
-for y in (.997,1.282):
-    small((12.023,y,1.605),(.018,.012,.558),iron)
-for z in (.267,1.329,2.146):
-    tube_run([(11.824,.539,z-.075),(11.824,.539,z+.075)],.056,iron)
-small((11.893,1.638,1.093),(.063,.132,.304),iron)
-tube_run([(11.86,1.627,1.134),(11.749,1.627,1.134),(11.749,1.39,1.134)],.031,pale)
-small((11.883,1.14,.197),(.064,1.227,.282),iron)
-mark('InnerDoor',(11.925,1.14,1.61),180)
 # Beyond the glass a fallen load bears against the jamb. Leave a narrow
 # glimpse of the continuation on the left of the top crate.
 floor(12,16,-.72,3,0)
@@ -271,9 +263,9 @@ zone('02 Personnel/Timekeeper')
 box((6.3,2.5,.51),(.24,4.8,1.02))
 box((6.3,2.5,3.59),(.24,4.8,1.24))
 for y in (.16,1.43,3.4,4.83):
-    box((6.3,y,1.99),(.152,.091,1.99))
+    box((6.3,y,1.99),(.152,.091,1.99),jamb)
 for z in (2.43,2.94):
-    box((6.3,2.5,z),(.134,4.8,.079))
+    box((6.3,2.5,z),(.134,4.8,.079),jamb)
 block((6.3,2.5,1.98),(.1,4.71,1.9))
 box((6.43,2.5,1.04),(.89,4.76,.084))
 mesh('/Game/Kits/ShiftDesk/DeskPhone',(6.63,3.45,1.089))
@@ -382,9 +374,9 @@ stage(1,(4,-1,0),10)
 zone('02 Personnel/Watch window')
 # A former hatch frames the escape rail. There is no remote ladder switch.
 for y in (2.47,3.16,4.74):
-    box((0,y,1.885),(.246,.066,1.65))
+    box((0,y,1.885),(.246,.066,1.65),jamb)
 for z in (1.076,2.38,2.692):
-    box((0,3.61,z),(.234,2.29,.062))
+    box((0,3.61,z),(.234,2.29,.062),jamb)
 block((0,3.61,1.885),(.086,2.29,1.65))
 box((.171,3.61,.948),(.572,2.58,.116))
 mark('BoothWindow',(.49,3.95,1.10))
@@ -414,17 +406,20 @@ for side in (-1,1):
     small((-3.20,y,3.91),(.32,.156,.176),iron)
 mark('Climb0',(-4.09,5.4,0))
 mark('Top0',(-2.33,5.4,4))
-# Fixed second flight. The bottom section stays bolted to the upper landing.
-mesh(service+'Guide',(-2.45,13.97,5.94),90,material=patina)
-mesh(service+'Ladder',(-2.45,13.82,4.04),90,material=patina)
-block((-2.45,13.86,5.31),(.91,.12,2.54))
-mark('Climb1',(-2.45,13.15,4),90)
-mark('Top1',(-2.45,14.73,8),90)
-for x in (-2.94,-1.96):
-    for z in (4.11,6.31,7.85):
-        small((x,13.91,z),(.13,.38,.103),iron)
+# The fixed flight rises between two intakes to the actual air plant roof.
+mesh(service+'Guide',(-2.60,16.76,6.45),90,(1,1,1.22),material=patina)
+mesh(service+'Ladder',(-2.60,16.61,4.04),90,(1,1,1.16),material=patina)
+block((-2.60,16.68,6.56),(.91,.14,5.12))
+mark('Climb1',(-2.60,16.01,4),90)
+mark('Top1',(-2.60,17.74,9.16),90)
+for x in (-3.09,-2.11):
+    for z in (4.11,6.31,8.52):
+        small((x,16.78,z),(.13,.52,.103),iron)
+    tube_run([(x,16.73,8.94),(x,16.73,9.68),(x,16.89,9.84),
+              (x,17.11,9.84),(x,17.25,9.70),(x,17.25,9.16)],.062,patina)
+    small((x,17.25,9.178),(.17,.18,.036),iron)
 point((-4.08,5.28,3.08),cold,.32,3.13)
-point((-2.54,12.97,6.32),cold,.98,4.4)
+point((-2.54,15.77,6.32),cold,.98,4.4)
 
 zone('01 Yard/Spalled concrete')
 # Crumbled wheel stops beside the lane, with loose chunks for repeat attempts.
@@ -435,7 +430,7 @@ for i,(x,y) in enumerate(((-7.48,3.75),(-5.84,7.57),(-12.29,3.86))):
 mesh(service+'LooseStone',(-5.25,2.21,.096),63,(1.33,1.41,1.11),key='Stone3')
 point((-7.55,3.34,1.21),amber,.96,3.31)
 zone('03 Facade/Fire escape')
-for lo,hi in ((4.3,8.5),(9.72,16)):
+for lo,hi in ((4.3,8),(9.72,16.92)):
     floor(-3.16,-.1,lo,hi,4,matte)
     rail(-3.12,max(6.42,lo),-3.12,min(14.55,hi),4)
     for y in (lo+.19,hi-.19):
@@ -446,16 +441,16 @@ for lo,hi in ((4.3,8.5),(9.72,16)):
 # Low tread back onto the stair from the adjacent fan-house roof.
 box((-3.42,15.28,3.763),(.51,1.39,.166),matte)
 # The hanging bay came down unevenly. Bent metal remains below the tread
-# plane and off the capsule channel. Preserve the full 1.22 m jump.
+# plane and off the capsule channel. Leave 1.72 m between solid treads.
 for i,(x,length,angle) in enumerate(((-2.951,.65,68),(-2.624,.93,82),
         (-2.299,1.159,76),(-1.973,.762,66),(-1.642,.481,54),
         (-1.316,.337,36),(-.987,.171,44),(-.664,.862,77),(-.342,.741,65))):
     half=length*.5
     dy=half*cos(radians(angle))
     dz=half*sin(radians(angle))
-    small((x,8.483+dy,3.926-dz),(length,.31,.095),matte,90,-angle)
-    small((x,8.475+dy,3.959-dz),(length,.032,.066),iron,90,-angle)
-    small((x,8.479+2*dy,3.923-2*dz),(.068,.257,.056),pale,90,-angle)
+    small((x,7.983+dy,3.926-dz),(length,.31,.095),matte,90,-angle)
+    small((x,7.975+dy,3.959-dz),(length,.032,.066),iron,90,-angle)
+    small((x,7.979+2*dy,3.923-2*dz),(.068,.257,.056),pale,90,-angle)
 
 # At eye level the torn wearing plate must interrupt the straight edge.
 # Project each lip from its fasteners; keep the centre of the landing clear.
@@ -480,8 +475,8 @@ for x,length,width,tilt,yaw in (
         torn_plate(end,yaw+5,-36 if x>-.5 else -18,.226,width*.96)
     elif x<-2.4:
         torn_plate(end,yaw,-78,.38 if x<-2.7 else .166,width*.93,iron)
-for x,y,width,length,tilt,yaw in ((-.62,8.35,.49,.502,-21,81),(-1.09,8.422,.24,.209,-32,94),
-        (-2.11,8.386,.217,.28,-13,82),(-2.637,8.13,.37,.796,13,112),(-3.009,8.31,.148,.428,31,86)):
+for x,y,width,length,tilt,yaw in ((-.62,7.85,.49,.502,-21,81),(-1.09,7.922,.24,.209,-32,94),
+        (-2.11,7.886,.217,.28,-13,82),(-2.637,7.63,.37,.796,13,112),(-3.009,7.81,.148,.428,31,86)):
     torn_plate((x,y,3.976),yaw,tilt,length,width)
 # The top rail was dragged inwards, back on itself, with one baluster still attached.
 tube_run([(-3.126,9.791,5.013),(-3.021,9.474,4.997),(-2.829,9.199,4.858),
@@ -501,15 +496,15 @@ for x,y,a in ((-2.441,10.14,8),(-1.085,10.018,-26),(-1.13,9.877,36),(-.907,10.41
     small((x,y,4.024),(.031,.035,.021),pale,a)
 
 for x in (-2.91,-.611):
-    tube_run([(x,8.28,3.762),(x,8.843,3.435),(x+.07,9.07,2.184),
-              (x+.18,8.618,1.728)],.108,iron)
+    tube_run([(x,7.78,3.762),(x,8.343,3.435),(x+.07,8.57,2.184),
+              (x+.18,8.118,1.728)],.108,iron)
     tube_run([(x,9.873,3.739),(x-.11,9.511,3.521),(x+.017,9.33,3.083)],.107)
 # The outer handrail twisted out with its last post. Keep its silhouette
 # outside the running lane even where it bends back towards the parapet.
 for z in (4.549,5.013):
-    tube_run([(-3.13,8.387,z),(-3.24,8.668,z-.059),(-3.394,8.864,z-.53),
-              (-3.504,8.814,z-1.024),(-3.658,8.518,z-1.55)],.054,iron)
-tube_run([(-3.72,8.598,3.411),(-3.504,8.814,3.071),(-3.449,8.22,2.817)],.056)
+    tube_run([(-3.13,7.887,z),(-3.24,8.168,z-.059),(-3.394,8.364,z-.53),
+              (-3.504,8.314,z-1.024),(-3.658,8.018,z-1.55)],.054,iron)
+tube_run([(-3.72,8.098,3.411),(-3.504,8.314,3.071),(-3.449,7.72,2.817)],.056)
 tube_run([(-.353,7.88,4.113),(-.36,8.456,3.828),(-.433,8.948,2.88),
           (-.51,9.224,2.833),(-.46,9.788,3.833)],.039,ochre)
 for x,y,a in ((-3.49,8.677,17),(-2.277,8.811,-21),(-3.15,9.13,-38)):
@@ -525,16 +520,70 @@ for a,b in (((-.38,7.74,7.92),(-.79,8.37,7.606)),
             ((-.72,8.862,7.178),(-.938,8.789,6.601))):
     tube_run([a,b],.087,iron)
 rail(-3.14,4.34,-.38,4.34,4)
-floor(-3.91,-.1,13.99,16.4,8,matte)
-floor(-1.54,-.1,10.38,13.99,8,matte)
-rail(-3.88,14,-3.88,16.4,8)
-rail(-3.85,16.35,-.3,16.35,8)
-rail(-1.54,10.48,-1.54,13.91,8)
-for y in (14.21,16.04):
-    small((-1.99,y,7.672),(3.86,.18,.27))
-    small((-1.98,y,6.69),(4.05,.14,.196),pitch=-27)
-for y in (11.32,14.19):
-    small((-.828,y,7.635),(1.524,.139,.256))
+
+# The sheeted return around the corner pier narrows to a bare cornice.
+# It ends at the ripped window. No upper gallery crosses the void below.
+zone('03 Facade/Air plant coping')
+mark('RoofTurn',(-1.32,17.74,9.16),-90)
+mark('RoofCorner',(-1.32,15.94,9.16),-90)
+mark('Sill',(-.83,15.22,9.16),-90)
+mark('Breach',(-.83,12,9.16))
+mark('BreachLip',(.10,12,9.16))
+floor(-1.86,-.1,15.66,16.90,9.16,matte)
+floor(-1.32,-.1,11.22,15.66,9.16,matte)
+block((-.44,16.9,10.25),(.86,.90,2.18))
+for x,a,b in ((-1.86,15.66,16.90),(-1.32,11.22,15.66)):
+    small((x,(a+b)/2,9.074),(.064,b-a,.204),patina)
+    small((x+.073,(a+b)/2,9.164),(.121,b-a,.011),iron)
+    for y in (a+.094,b-.174):
+        for dx in (.06,.116):
+            small((x+dx,y,9.177),(.024,.024,.021),patina)
+for y in (11.375,13.32,15.414,16.51):
+    reach=1.69 if y>15.66 else 1.18
+    small((-.1-reach/2,y,8.885),(reach,.119,.162),iron)
+    tube_run([(-.121,y,8.087),(-reach,y,8.876)],.095,patina)
+    small((-.14,y,8.257),(.11,.193,.883),patina)
+for y in (11.91,13.36,14.27,15.65,16.59):
+    small((-.711,y,9.165),(1.16,.038,.012),patina)
+for y in (13.58,15.71):
+    small((-.134,y,9.31),(.08,.825,.32),patina)
+# A strip of flashing curls off the last bracket into the rain.
+for x,length,angle in ((-1.17,.71,-68),(-.84,.32,-34),(-.49,.47,-51),(-.23,.186,-27)):
+    torn_plate((x,11.268,9.115),-90,angle,length,.176 if x>-.3 else .316,patina)
+for y,tilt,length in ((10.987,45,.335),(11.237,66,.234),(11.54,76,.28),
+                      (11.818,42,.108),(12.085,35,.204),(12.87,74,.586)):
+    torn_plate((-.122,y,11.877),180,-tilt,length,.244,iron)
+# A mullion has been pulled out of the left reveal, the glazing on the
+# right still hangs from its head rail. Keep the middle of the sill bare.
+tube_run([(-.345,10.966,12.61),(-.345,10.966,10.607),(-.507,11.03,10.151),
+          (-.426,11.171,9.678),(-.22,11.08,9.344)],.068,patina)
+tube_run([(-.338,10.61,10.836),(-.379,10.995,10.733),(-.56,11.232,10.151)],.053,iron)
+for y,z,w,h,ang in ((11.065,9.45,.31,.61,7),(11.028,9.992,.204,.48,-25),
+                    (12.998,9.316,.28,.349,12),(12.957,11.441,.278,.879,6)):
+    small((-.031,y,z),(.23,w,h),pale,0,ang)
+for x,y,a in ((-.413,11.481,-23),(-.628,11.4,22),(-.276,12.59,39),(-.493,12.85,65)):
+    small((x,y,9.184),(.174,.089,.058),pale,a,7)
+    small((x-.097,y+.073,9.173),(.063,.074,.028),iron,a-18)
+
+# The first rail bay inside is missing in OpeningYard. Its left stringer
+# and tread edge have folded down. The buckled top tube is still tied to
+# both uprights, keeping the undercroft inaccessible from the landing.
+zone('03 Facade/Sheared bridge edge')
+for x,length,tilt in ((.226,1.067,-72),(.541,.736,-63),(.86,.541,-44),
+                      (1.174,.687,-58),(1.491,.404,-35),(1.804,.231,-27)):
+    torn_plate((x,11.04,7.935),-90,tilt,length,.31,matte)
+tube_run([(.124,10.945,6.83),(.546,10.642,6.95),(1.486,10.69,7.397),
+          (2.064,10.967,7.848)],.155,iron)
+tube_run([(.114,10.97,9.08),(.613,10.976,8.984),(1.032,10.854,8.906),
+          (1.453,10.998,9.028),(2.024,10.96,9.043)],.076,patina)
+tube_run([(.142,10.97,8.556),(.376,10.96,8.382),(.418,10.775,7.924),
+          (.649,10.612,7.507),(.587,10.653,6.969)],.056,patina)
+tube_run([(2.016,10.961,8.544),(1.383,10.955,8.373),(1.162,10.815,8.002),
+          (1.216,10.763,7.508)],.061,patina)
+for x in (.141,1.987):
+    small((x,10.96,8.513),(.085,.096,1.096),iron)
+block((1.05,10.96,8.49),(1.9,.095,.98))
+zone('03 Facade/Fire escape')
 mesh('RibPanel',(-.117,12.11,.02),180)
 mesh('UtilityRun',(-.146,12.26,4.82),180)
 for y in (10.13,16.55):
@@ -542,6 +591,9 @@ for y in (10.13,16.55):
 small((-2.041,10,11.419),(3.95,.148,.166))
 lamp((-3.12,10,11.1),cold,3.56,13,31,-39,-64,True)
 point((-1,12,9.75),amber,1.69,6)
+zone('01 Yard/Storm')
+# Open sky above the wet roof, independent of the switch-house circuit.
+point((-3.19,14.55,11.53),(.38,.51,.64),.59,8.6)
 stage(2,(1,12,8),0)
 
 # Interior and exterior dressing share the surface and trim helpers above.

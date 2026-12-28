@@ -22,7 +22,7 @@ public:
     }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D(1,1); }
     FString Key, Label;
-    bool Reading=false;
+    bool Reading=false, Sight=false;
     FSlateBrush Slip;
     TStrongObjectPtr<UTexture2D> Sheet;
     double Alpha=0, Reserve=1, StaminaAlpha=0, Hold=-1;
@@ -90,6 +90,15 @@ public:
             FSlateDrawElement::MakeText(Out,Layer+4,Geo(W*.5-53,Y+Height+13,200,30),
                 FString(TEXT("E    Put down")),Face,ESlateDrawEffect::None,Paper);
             return Layer+4;
+        }
+        if (Sight)
+        {
+            // Centre on the final viewport, unaffected by camera lean, scene resolution or TAA.
+            const double X=W*.5, Y=H*.5;
+            Box(1,X-3,Y-2,6,4,Ink,.60);
+            Box(1,X-2,Y-3,4,6,Ink,.60);
+            Box(2,X-2,Y-1,4,2,Paper,.94);
+            Box(2,X-1,Y-2,2,4,Paper,.94);
         }
         if (Alpha>0 && !Label.IsEmpty())
         {
@@ -160,11 +169,12 @@ void FOpeningHUD::Attach(UWorld* World)
         Viewport->AddViewportWidgetContent(Prompt.ToSharedRef(),15);
     }
 }
-void FOpeningHUD::Draw(const FString& Hint,double Hold,double Reserve,int Health,double Dt,bool Suppressed,bool Reading)
+void FOpeningHUD::Draw(const FString& Hint,double Hold,double Reserve,int Health,double Dt,bool Suppressed,bool Reading,bool Sight)
 {
     if (Prompt.IsValid())
     {
         Prompt->Reading=Reading && !Suppressed;
+        Prompt->Sight=Sight && !Suppressed && !Reading;
         Prompt->Update(Hint,Hold,Reserve,Health,Dt,Suppressed);
     }
 }

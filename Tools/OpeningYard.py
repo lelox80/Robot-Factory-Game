@@ -60,10 +60,12 @@ floor(0,26,9.6,14.4,14,'M_Steel')
 floor(0,26,9.6,14.4,5.3,'M_Steel')
 for x in range(1,34,2):
     mesh(service+'Deck200',(x,12,8))
-    for y in [10.96,13.04]:mesh(service+'Rail200',(x,y,8))
+    for y in [10.96,13.04]:
+        if x>1 or y>12:mesh(service+'Rail200',(x,y,8))
 block((17,12,7.88),(34,2,.24))
 for y in [10.96,13.04]:
-    block((17,y,8.65),(34,.1,1.3))
+    start=2 if y<12 else 0  # bent first section belongs to the breach
+    block(((34+start)/2,y,8.65),(34-start,.1,1.3))
     for x in range(3,34,5):box((x,y,10.9),(.075,.075,6.2),iron,False)
 for x in [3,9,15,21]:
     mesh('UtilityRun',(x,9.72,9.6),90)

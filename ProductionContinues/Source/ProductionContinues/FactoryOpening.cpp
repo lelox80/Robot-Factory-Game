@@ -23,13 +23,14 @@ bool FFactoryOpening::Setup()
                   "Obstruction","DoorPanel","BreakerHandle","EntrancePower","Personnel","BoothWindow","Latch","SlideRail","RailHit","Stone0",
                   "Brake","Shoe0","Shoe1","BreakSpill",
                   "FuseCover","CoverHinge","CoverGrip","CoverPlate","Bolt0","Bolt1","Bolt2","Snap","Brittle","DropZone","Leaf",
+                  "FuseHinge","FuseLeaf","InnerPivot","InnerHandle","FireSwitch","FireStand","Interlock","RoofTurn","RoofCorner","Sill","Breach","BreachLip",
                   "Phone","BypassSwitch","Bypass","FireDoor","Refuge","InnerDoor","Brace","BraceEnd","FuseRoom",
                   "HoldControl","Vent","SealL","SealR","TransferL","TransferR","SealLStop","SealRStop",
                   "TransferLStop","TransferRStop","ControlStand","CheckApproach","CheckPorch","CheckCollect","CheckCast",
                   "Blackout","Fuse","Hoist","CargoLift","Clear","Outside","Landing"}) ||
         !RequireSeries(TEXT("Rill"),18) || !RequireSeries(TEXT("Runoff"),3) ||
         !RequireSeries(TEXT("Steam"),10) || !RequireSeries(TEXT("Relay"),3) || !RequireSeries(TEXT("ShiftScreen"),3) ||
-        !RequireSeries(TEXT("TransferScreen"),2) || !RequireSeries(TEXT("Barricade"),1) ||
+        !RequireSeries(TEXT("TransferScreen"),2) || !RequireSeries(TEXT("Barricade"),4) ||
         !RequireSeries(TEXT("Drops"),4) || !RequireSeries(TEXT("Spatter"),5) ||
         !RequireSeries(TEXT("Top"),2) || !RequireSeries(TEXT("Climb"),2) ||
         !RequireSeries(TEXT("Start"),9) || !RequireSeries(TEXT("Guard"),4)) return false;
@@ -147,6 +148,7 @@ void FFactoryOpening::GridPower(bool Power)
 }
 void FFactoryOpening::JumpTo(int N,bool Retry)
 {
+    Hands.Reset();
     if (Recovery.Active()) { Recovery.Reset(*this); ReleaseRecovery(); }
     if (Hideouts.bHidden) Hideouts.Leave();
     if (Climbing>=0) Player->SetIgnoreMoveInput(false);
@@ -162,7 +164,7 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     // Deliberate F1 jumps still provide deterministic starting states.
     if (!Retry || N==0)
     {
-        Unbraced=Cabinet=Entry=Pushed=Powered=PanelTried=N>=1;
+        AnnexOpen=Unbraced=Cabinet=Entry=Pushed=Powered=PanelTried=N>=1;
         RailDown=N>=2;
     }
     else if (Drop>=0) RailDown=true;
@@ -174,7 +176,11 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     VentTime=-1;
     TransferTime=0;
     ReadingSlip=false;
-    if (!Retry || !N) RadioMuted=false;
+    if (!Retry || !N) RadioMuted=true;
+    SwingDoor=AnnexOpen?1.:0.;
+    LeverTime=-1;
+    Sealing=false;
+    Interlock=N>=6?1.:0.;
     if (Radio.IsValid()) { Radio->Stop(); Radio.Reset(); }
     Viewed=0;
     LookingAtScreen=false;
@@ -237,6 +243,7 @@ void FFactoryOpening::Fixtures()
     Travel("Obstruction",Drift);
     for (FName Name:Barricade) Travel(Name,Drift);
     Travel("BreakerHandle",FVector(0,0,36*Smooth(Breaker)));
+    MoveAccess();
     MoveHardware();
     const FName Status=Entry?"OPEN":Powered?"READY":PanelTried?"NO POWER":"OFF";
     if (Status!=DisplayState && PanelLabel.IsValid())
@@ -348,12 +355,12 @@ void FFactoryOpening::Climb(double Dt)
     {
         Movement->SetMovementMode(MOVE_Walking);
         Player->SetIgnoreMoveInput(false);
-        if (Climbing==1) Checkpoint=2;
         Climbing=-1;
     }
 }
 FString FFactoryOpening::Use(bool Press,double Dt)
 {
+    if (FString Prompt=DoorAction(Press); !Prompt.IsEmpty()) return Prompt;
     if (!Entry)
     {
         FString Front=Entrance(Press,Dt);
@@ -374,11 +381,6 @@ FString FFactoryOpening::Use(bool Press,double Dt)
     {
         if (Press) { RadioMuted=!RadioMuted; Sound("Relay",.19f,1.31f); }
         return RadioMuted ? TEXT("E   Turn on radio") : TEXT("E   Turn off radio");
-    }
-    if (Entry && Facing("InnerDoor",180,.75))
-    {
-        if (Press) Sound("Rattle",.32f,.73f);
-        return TEXT("Blocked from the other side");
     }
     if (FString Screen=UseConsole(); LookingAtScreen) return Screen;
     if (!ReadPhone && Near("Phone"))
@@ -474,12 +476,7 @@ void FFactoryOpening::Advance(double Dt)
     }
     if (Entry) Inc(Door,2.2);
     if (Open) Inc(Shutter,2.3);
-    if (Safe && Seal<1.)
-    {
-        // An immediate retreat must not strand the player on the wrong side of the door.
-        if (P.X<Pos("FireDoor").X+Pawn->GetSimpleCollisionRadius()+20) Seal=0;
-        else Inc(Seal,1.15);
-    }
+    UpdateAccess(Dt);
     if (Hoisting && Lift<1)
     {
         Inc(Lift,4.6);
@@ -529,13 +526,6 @@ void FFactoryOpening::Advance(double Dt)
         }
     }
     if (Open && !Transfer && Near("Start4",340)) Checkpoint=4;
-    if (Awake && !Safe && (Near("Refuge",152) || P.X>=Pos("Refuge").X))
-    {
-        Safe=true;
-        Checkpoint=6;
-        Units[0].Stop();
-        Sound("Slide",.55f);
-    }
     if (Safe && !Dark && Near("Start7",425)) Checkpoint=7;
     if (Safe && !Dark && P.X>Pos("Start7").X-430 && P.Z<Pos("Blackout").Z+145)
     {
@@ -582,8 +572,13 @@ void FFactoryOpening::Play(double Dt)
         if(Dead>.65 && Hit(EKeys::R)) JumpTo(Checkpoint,true);
         return;
     }
-    if (bOpen) { ShowHUD({},Dt,true); return; }
-    if (Worker.Rig.Third)
+    if (bOpen)
+    {
+        if (Hands.Active()) { Hands.Reset(); Charge=0; HeldTask=NAME_None; }
+        ShowHUD({},Dt,true);
+        return;
+    }
+    if (Worker.Rig.Third || Hands.Active())
     {
         Eye=Camera->GetComponentLocation();
         View=Player->GetControlRotation();
@@ -676,7 +671,15 @@ void FFactoryOpening::Play(double Dt)
                     Hint=ConsoleHint;
                 }
             }
-            if (Hint.IsEmpty() && !LookingAtScreen && !Field.Busy()) Hint=Use(Hit(EKeys::E),Dt);
+            if (Awake && !Safe && (Field.Busy() || Flying))
+            {
+                // A thrown item may still be in flight when the runner reaches the button.
+                const bool Press=Hit(EKeys::E);
+                const FString SwitchHint=DoorAction(Press);
+                if (!SwitchHint.IsEmpty()) Hint=SwitchHint;
+                if (Press && Sealing && Field.bHeld) Field.PutBack();
+            }
+            else if (Hint.IsEmpty() && !LookingAtScreen && !Field.Busy()) Hint=Use(Hit(EKeys::E),Dt);
         }
     }
     if (Hint.IsEmpty() && Time<NoticeUntil && !Concealed) Hint=Message;
@@ -688,6 +691,8 @@ void FFactoryOpening::Play(double Dt)
         HeldTask=NAME_None;
         if(!Powered) Breaker=FMath::Max(0.,Breaker-Dt*4.);
     }
+    Hands.Update(*this,Dt,HeldTask,Charge,Unbraced,Unpin,Pushed,Push,
+                 !Concealed && !Worker.Rig.Third && !Worker.Rig.Traverse.Active() && Climbing<0);
     ShowHUD(Hint,Dt,Worker.Rig.Traverse.Active());
 }
 #if !UE_BUILD_SHIPPING
@@ -714,11 +719,23 @@ void FFactoryOpening::AudioTest(int Frame)
         Expect(LocalSounds.Num()==7+int(Sounds.Contains("Radio")) && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
                TEXT("Opening kit and exterior rain playing"));
         UAudioMixerBlueprintLibrary::StartRecordingOutput(World,50.f);break;
-    case 301: JumpTo(1);break;
+    case 301:
+        JumpTo(1);
+        Visit(Pos("Radio")+FVector(-95,0,Pos("Start1").Z-Pos("Radio").Z));
+        break;
+    case 307: Player->SetControlRotation((Pos("Radio")-Eye).Rotation());break;
+    case 315:
+        Expect(Powered && RadioMuted && !Radio.IsValid(),TEXT("Restoring power leaves the radio silent"));
+        Pressed.Add(EKeys::E);break;
     case 338:
     {
         Expect(WeatherMix>.95,TEXT("Staff room screens the rain"));
         if (Sounds.Contains("Radio")) Expect(Radio.IsValid() && Radio->IsPlaying(),TEXT("Diegetic radio at the timekeeper window"));
+        Pressed.Add(EKeys::E);break;
+    }
+    case 344:
+    {
+        Expect(RadioMuted && !Radio.IsValid(),TEXT("Switching the radio off stops playback"));
         const auto Window=Pos("BoothWindow");
         Visit(FVector(Window.X+105.,Window.Y,Pos("Start1").Z));
         break;
@@ -784,6 +801,13 @@ void FFactoryOpening::WalkTest()
     const FVector Offset=Pos(Key)-Feet();
     auto* Destination=Part(Key);
     const bool InRange=Offset.Size2D()<17 && FMath::Abs(Offset.Z)<23;
+    if (Destination->ActorHasTag("TapRoof") && Movement->IsFalling() &&
+        Feet().Z<Pos("BreachLip").Z-38. && !CrossFrame)
+    {
+        CrossFrame=TestStep;
+        UE_LOG(LogTemp,Display,TEXT("Dropping inside the breach at %s with vertical velocity %.1f"),
+               *Feet().ToString(),Movement->Velocity.Z);
+    }
     if (Destination->ActorHasTag("TapFall") && (Fallen || InRange))
     {
         if (!OnBelt) return;
@@ -792,6 +816,7 @@ void FFactoryOpening::WalkTest()
     {
         const auto Direction=Offset.GetSafeNormal2D();
         Player->SetControlRotation(Direction.Rotation());
+        if (Transfer && !Safe && Feet().X>Pos("TransferL").X-28.) Held.Add(EKeys::LeftShift);
         Pawn->AddMovementInput(Direction,1.f);
         return;
     }
@@ -809,6 +834,24 @@ void FFactoryOpening::WalkTest()
         Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());
         if (!Transfer) Pressed.Add(EKeys::LeftMouseButton);
         return;
+    }
+    if (Destination->ActorHasTag("TapAnnex"))
+    {
+        if (!AnnexOpen)
+        {
+            Player->SetControlRotation((Pos("FuseLeaf")-Eye).Rotation());
+            Pressed.Add(EKeys::E);
+        }
+        if (SwingDoor<1.) return;
+    }
+    if (Destination->ActorHasTag("TapSeal"))
+    {
+        if (!Safe && !Sealing)
+        {
+            Player->SetControlRotation((Pos("FireSwitch")-Eye).Rotation());
+            Pressed.Add(EKeys::E);
+        }
+        if (Interlock<1.) return;
     }
     if ((Destination->ActorHasTag("TapGate") && (Try("HoldControl",Revealed,false) || Split<.94)) ||
         (Destination->ActorHasTag("TapBrace") && (Try("Brace",Unbraced,true) || Unpin<1)) ||
@@ -829,6 +872,10 @@ void FFactoryOpening::WalkTest()
         if (!AtLadder(Index)) return;
         Pressed.Add(EKeys::E);
     }
+    if (Destination->ActorHasTag("TapRoof") && (Movement->IsFalling() || Checkpoint!=2)) return;
+    if (Destination->ActorHasTag("TapRoof"))
+        Expect(CrossFrame && Checkpoint==2 && !Fallen && !Recovery.Active() && Health==100,
+               TEXT("Short physical drop lands on the bridge without triggering the main impact"));
     if (Shortcut && Destination->ActorHasTag("TapRoof"))
     {
         Expect(!Entry && !Powered && !Cabinet && !Pushed && !PanelTried && RailDown && JumpIssued && !Field.Busy() &&
@@ -859,9 +906,10 @@ void FFactoryOpening::WalkTest()
 }
 void FFactoryOpening::TestFrame(int Frame)
 {
+    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAccessTest"))) { CheckAccess(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningThrough")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningEscape"))) { WalkTest(); return; }
-    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningDash")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningWait")))
+    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningHesitate")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningDash")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningWait")))
     { TransferTest(Frame,FParse::Param(FCommandLine::Get(),TEXT("OpeningWait")));return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningContact")))
     {
@@ -905,7 +953,7 @@ void FFactoryOpening::TestFrame(int Frame)
         Stand("Brace",-116,0,0); break;
     case 69: Expect(Unbraced && Unpin==1 && !Pushed && !Entry,TEXT("Separate obstruction clears first"));
         Stand("Obstruction",-145,0,0);break;
-    case 111: Stand("FuseCover",-138,0,0);break;
+    case 111: Hands.Reset();AnnexOpen=true;SwingDoor=1.;Stand("FuseCover",-138,0,0);break;
     case 114: Expect(!Cabinet && Breaker==0,TEXT("Holding E cannot operate a covered fuse"));break;
     case 117: Pressed.Add(EKeys::E);break;
     case 122: Expect(Pushed && !Entry && Cabinet && Lid>0 && Lid<1,TEXT("Cart clear and cabinet swinging open"));break;
@@ -941,7 +989,9 @@ void FFactoryOpening::TestFrame(int Frame)
     case 823: Pressed.Add(EKeys::E);break;
     case 831: Expect(!Open && Recovery.Active() && !CanOpenMenu(),TEXT("No actions while unconscious"));break;
     case 924: Expect(Recovery.Active() && Health==18,TEXT("Slow recovery retains injury"));break;
-    case 1104:
+    case 1095:
+        Expect(Recovery.Active(),TEXT("Extra second of darkness keeps recovery active"));break;
+    case 1137:
         Expect(!Recovery.Active() && !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored() && Health==18,
             TEXT("Regain full control after impact"));
         JumpTo(3);
@@ -954,144 +1004,147 @@ void FFactoryOpening::TestFrame(int Frame)
                 break;
             }
         break;
-    case 1109: Pressed.Add(EKeys::E);break;
-    case 1111:
+    case 1142: Pressed.Add(EKeys::E);break;
+    case 1144:
         Expect(Health==100 && Field.Kits.ContainsByPredicate([this](FName Name){return Part(Name)->IsHidden();}),
                TEXT("First aid after the fall restores full health"));
         Stand("BypassSwitch",-110,Pos("OfficeTop").Z,0);break;
-    case 1112: Pressed.Add(EKeys::E);break;
-    case 1113: Expect(Open,TEXT("Bypass released")); JumpTo(4);Visit("ControlStand");break;
-    case 1116: Player->SetControlRotation((Pos("HoldControl")+FVector(0,0,42)-Eye).Rotation());break;
-    case 1119: Pressed.Add(EKeys::E);break;
-    case 1131: Expect(Revealed && Split==0 && !Awake,TEXT("Seal vents before reveal"));break;
-    case 1169:
+    case 1145: Pressed.Add(EKeys::E);break;
+    case 1146: Expect(Open,TEXT("Bypass released")); JumpTo(4);Visit("ControlStand");break;
+    case 1149: Player->SetControlRotation((Pos("HoldControl")+FVector(0,0,42)-Eye).Rotation());break;
+    case 1152: Pressed.Add(EKeys::E);break;
+    case 1164: Expect(Revealed && Split==0 && !Awake,TEXT("Seal vents before reveal"));break;
+    case 1202:
         Expect(Split>0 && Split<1 && Part("SealL")->GetActorLocation().Y<Pos("SealL").Y &&
             Part("SealR")->GetActorLocation().Y>Pos("SealR").Y,TEXT("Storage doors part in opposite directions"));
         break;
-    case 1294:
+    case 1327:
         Expect(Split==1 && !Transfer && !Awake,TEXT("Dormant storage fully visible"));
         JumpTo(3);
         break;
-    case 1295: Place(Pos("ShiftScreen0")+FVector(0,110,StandingHalfHeight+4-145),-90);break;
-    case 1299: Player->SetControlRotation((Pos("ShiftScreen0")-FVector(0,0,14)-Eye).Rotation());break;
-    case 1303: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 1306:
+    case 1328: Place(Pos("ShiftScreen0")+FVector(0,110,StandingHalfHeight+4-145),-90);break;
+    case 1332: Player->SetControlRotation((Pos("ShiftScreen0")-FVector(0,0,14)-Eye).Rotation());break;
+    case 1336: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 1339:
         Expect((Viewed&1) && !Open,TEXT("Clickable shift roster independent of bypass"));
         JumpTo(5);break;
-    case 1309: Player->SetControlRotation((Pos("TransferScreen0")-Eye).Rotation());break;
-    case 1313: Pressed.Add(EKeys::LeftMouseButton);Pressed.Add(EKeys::E);break;
-    case 1316:
+    case 1342: Player->SetControlRotation((Pos("TransferScreen0")-Eye).Rotation());break;
+    case 1346: Pressed.Add(EKeys::LeftMouseButton);Pressed.Add(EKeys::E);break;
+    case 1349:
         Expect(!Transfer && !Awake,TEXT("Neither E nor click outside button can trigger alarm"));
         Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());break;
-    case 1320: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 1323: Expect(Transfer && !Awake && ExitTravel>0,TEXT("Terminal starts the transfer gate before alarm"));break;
-    case 1367:
+    case 1353: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 1356: Expect(Transfer && !Awake && ExitTravel>0,TEXT("Terminal starts the transfer gate before alarm"));break;
+    case 1400:
         Expect(Awake && Units[0].IsWaking() && Units[0].HasSearchlight() &&
             FVector::Dist2D(Feet(),Units[0].Position())>1400,TEXT("Wake light across the aisle, time to turn"));
         JumpTo(5,true);
         Expect(!Transfer && ExitTravel==0 && !Awake && !Units[0].HasSearchlight() && Split==1,
                TEXT("Retry during alert restores transfer desk and sleeping unit"));break;
-    case 1371: Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());break;
-    case 1376: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 1486: Expect(Units[0].IsWaking() && FVector::Dist2D(Units[0].Position(),Pos("Guard0"))<1,
+    case 1404: Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());break;
+    case 1409: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 1519: Expect(Units[0].IsWaking() && FVector::Dist2D(Units[0].Position(),Pos("Guard0"))<1,
         TEXT("Robot stays put through the warning"));break;
-    case 1537: Expect(Units[0].IsChasing() && FVector::Dist2D(Units[0].Position(),Pos("Guard0"))>55,
+    case 1570: Expect(Units[0].IsChasing() && FVector::Dist2D(Units[0].Position(),Pos("Guard0"))>55,
         TEXT("First unit advances after warning"));Visit("Refuge");break;
-    case 1539: Expect(Safe,TEXT("Fire door isolates the pursuit")); Visit("Blackout");break;
-    case 1581: Expect(Dark && !Fuse && Units[1].HasSearchlight(),TEXT("High bay blackout and searchlights"));Visit("Fuse");break;
-    case 1582: Pressed.Add(EKeys::E);break;
-    case 1584: Expect(Fuse,TEXT("Optional circuit reset"));JumpTo(8);break;
-    case 1587: Pressed.Add(EKeys::E);break;
-    case 1588: Expect(Hoisting,TEXT("Crane engaged"));break;
-    case 1808:
+    case 1572:
+        Expect(!Safe && !Sealing && Seal==0 && Checkpoint==5,TEXT("Inside the lobby the pursuit is still live"));
+        JumpTo(6);
+        Visit("Blackout");break;
+    case 1614: Expect(Dark && !Fuse && Units[1].HasSearchlight(),TEXT("High bay blackout and searchlights"));Visit("Fuse");break;
+    case 1615: Pressed.Add(EKeys::E);break;
+    case 1617: Expect(Fuse,TEXT("Optional circuit reset"));JumpTo(8);break;
+    case 1620: Pressed.Add(EKeys::E);break;
+    case 1621: Expect(Hoisting,TEXT("Crane engaged"));break;
+    case 1841:
         Expect(Lift==1 && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+550,TEXT("Gate S4 clear"));
         for(int I=1;I<=3;++I) Expect(FVector::Dist2D(Units[I].Position(),Pos(Indexed(TEXT("Guard"),I)))>35,TEXT("Patrol moving"));
         Visit("Clear");break;
-    case 1811:
+    case 1844:
         Expect(Clear,TEXT("Staff return"));
         Seal=0;Fixtures();CheckOpeningRoute(*this);
         JumpTo(0);break;
-    case 1814:
+    case 1847:
         Expect(!Fallen && !Dark && !Awake && !Hoisting && !Clear && Health==100,TEXT("Clean restart"));
         Expect(!Unbraced && !Revealed && !Transfer && LastBus==0 && !Powered && !Pushed && !PanelTried && Breaker==0 && !Cabinet && Lid==0 && !RailDown && Drop<0 &&
                !Part("Stone0")->IsHidden(),TEXT("Reset supply, cabinet, ladder and stone"));
         if(Meter.IsValid()) Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn),0.);
         if(Recovering.IsValid()) Recovering->SetPropertyValue_InContainer(Pawn,true);
         Worker.Action("torch");break;
-    case 1818: Player->SetControlRotation({0,75,0});break;
-    case 1821: Expect(Lamp.LagDegrees()>.05 && Lamp.LagDegrees()<=11.01,TEXT("Bounded flashlight response"));break;
-    case 1856:
+    case 1851: Player->SetControlRotation({0,75,0});break;
+    case 1854: Expect(Lamp.LagDegrees()>.05 && Lamp.LagDegrees()<=11.01,TEXT("Bounded flashlight response"));break;
+    case 1889:
         Expect(Lamp.LagDegrees()<.1,TEXT("Beam settles on centre"));
         break;
-    case 1956:
+    case 1989:
         Expect(LastReserve>=6.49 && !bExhausted,TEXT("Recover full sprint in under 3.2 seconds"));
         Hurt(100);break;
-    case 1997: Pressed.Add(EKeys::R);break;
-    case 2003:
+    case 2030: Pressed.Add(EKeys::R);break;
+    case 2036:
         Expect(!HasDied() && Health==100 && Near("Start0"),TEXT("Death and retry"));
         Expect(Meter.IsValid() && Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))==6.5
                && !bExhausted,TEXT("Full sprint reserve after retry"));
         Visit("CheckCollect");break;
-    case 2006: Player->SetControlRotation((Pos("Stone0")-Eye).Rotation());break;
-    case 2010: Pressed.Add(EKeys::E);break;
-    case 2013: Player->SetControlRotation({-20,180,0});break;
-    case 2018: Held.Add(EKeys::RightMouseButton); Pressed.Add(EKeys::LeftMouseButton);break;
-    case 2021: Expect(!Field.Flight.IsEmpty(),TEXT("Miss leaves hand"));break;
-    case 2117:
+    case 2039: Player->SetControlRotation((Pos("Stone0")-Eye).Rotation());break;
+    case 2043: Pressed.Add(EKeys::E);break;
+    case 2046: Player->SetControlRotation({-20,180,0});break;
+    case 2051: Held.Add(EKeys::RightMouseButton); Pressed.Add(EKeys::LeftMouseButton);break;
+    case 2054: Expect(!Field.Flight.IsEmpty(),TEXT("Miss leaves hand"));break;
+    case 2150:
         Expect(!RailDown && Drop<0 && !Field.Busy() && !Part("Stone0")->IsHidden() &&
                Part("Stone0")->GetActorLocation().Equals(Pos("Stone0"),.1),TEXT("Miss returns stone and keeps ladder raised"));
         Visit("Climb0");break;
-    case 2122: Pressed.Add(EKeys::E);break;
-    case 2127:
+    case 2155: Pressed.Add(EKeys::E);break;
+    case 2160:
         Expect(Climbing<0 && !RailDown,TEXT("E alone cannot lower the fire escape"));
         JumpTo(2);
         Stand("BreakSpill",-115,Pos("Start1").Z,0);break;
-    case 2132: Player->SetControlRotation((Pos("BreakSpill")-Eye).Rotation());break;
-    case 2137: Pressed.Add(EKeys::E);break;
-    case 2140:
+    case 2165: Player->SetControlRotation((Pos("BreakSpill")-Eye).Rotation());break;
+    case 2170: Pressed.Add(EKeys::E);break;
+    case 2173:
         Expect(Field.bHeld && Field.Throwables[Field.Item].Name=="BreakSpill",TEXT("Overturned cup is reachable"));
         Visit("Climb0");break;
-    case 2145: Pressed.Add(EKeys::E);break;
-    case 2149:
+    case 2178: Pressed.Add(EKeys::E);break;
+    case 2182:
         Expect(!Field.Busy() && Climbing==0 && Part("BreakSpill")->GetActorLocation().Equals(Pos("BreakSpill"),.1),
                TEXT("Climb even with hands full"));
         JumpTo(0);
         Expect(!Player->IsMoveInputIgnored() && !RailDown,TEXT("Reset during climb"));
         JumpTo(3);Place(Pos("ShiftScreen1")+FVector(0,110,StandingHalfHeight+4-145),-90);break;
-    case 2154: Player->SetControlRotation((Pos("ShiftScreen1")-FVector(0,0,14)-Eye).Rotation()); break;
-    case 2159: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 2162:
+    case 2187: Player->SetControlRotation((Pos("ShiftScreen1")-FVector(0,0,14)-Eye).Rotation()); break;
+    case 2192: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 2195:
         Expect((Viewed&2) && !Open,TEXT("Missed call page on the second CRT"));
         Place(Pos("ShiftScreen2")+FVector(0,110,StandingHalfHeight+4-145),-90);break;
-    case 2166: Player->SetControlRotation((Pos("ShiftScreen2")-FVector(0,0,14)-Eye).Rotation());break;
-    case 2171: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 2174:
+    case 2199: Player->SetControlRotation((Pos("ShiftScreen2")-FVector(0,0,14)-Eye).Rotation());break;
+    case 2204: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 2207:
         Expect(Open && Shutter>0,TEXT("Third CRT opens the bypass without touching the wall switch"));
         JumpTo(5);Place(Pos("TransferScreen1")+FVector(-110,0,StandingHalfHeight+4-145),0);break;
-    case 2179:
+    case 2212:
         Field.PickUp(0);
         Player->SetControlRotation((Pos("TransferScreen1")-FVector(0,0,14)-Eye).Rotation());break;
-    case 2184: Pressed.Add(EKeys::LeftMouseButton);break;
-    case 2188:
+    case 2217: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 2221:
         Expect((Viewed&16) && !Field.Busy() && !Transfer && !Awake,TEXT("Held item stowed, manifest safe to inspect"));
         JumpTo(1);Stand("Farewell",-108,Pos("Start1").Z,0);break;
-    case 2192: Player->SetControlRotation((Pos("Farewell")-Eye).Rotation());break;
-    case 2196: Pressed.Add(EKeys::E);break;
-    case 2199: Expect(ReadingSlip,TEXT("Evacuation note readable at the clock window"));Pressed.Add(EKeys::E);break;
-    case 2203:
+    case 2225: Player->SetControlRotation((Pos("Farewell")-Eye).Rotation());break;
+    case 2229: Pressed.Add(EKeys::E);break;
+    case 2232: Expect(ReadingSlip,TEXT("Evacuation note readable at the clock window"));Pressed.Add(EKeys::E);break;
+    case 2236:
         Expect(!ReadingSlip,TEXT("Put down note"));Stand("Radio",-95,Pos("Start1").Z,0);break;
-    case 2206: Player->SetControlRotation((Pos("Radio")-Eye).Rotation());break;
-    case 2209: Pressed.Add(EKeys::E);break;
-    case 2213:
-        Expect(RadioMuted==Sounds.Contains("Radio"),TEXT("Radio switch respects optional recording"));
+    case 2239: Player->SetControlRotation((Pos("Radio")-Eye).Rotation());break;
+    case 2242: Pressed.Add(EKeys::E);break;
+    case 2246:
+        Expect(RadioMuted!=Sounds.Contains("Radio"),TEXT("Radio switch respects optional recording"));
         JumpTo(6);
         Stand("FireDoor",Pawn->GetSimpleCollisionRadius()+15,Pos("Start6").Z,180);
         break;
-    case 2217:
+    case 2250:
         Expect(Seal==1 && Part("FireDoor")->GetActorLocation().Equals(Pos("FireDoor"),.1),
                TEXT("Closed fire door stays shut from inside dispatch control"));
         JumpTo(0);
-        Expect(!RadioMuted && !ReadingSlip && !Powered,TEXT("Cold restart resets the booth"));
+        Expect(RadioMuted && !ReadingSlip && !Powered,TEXT("Cold restart resets the booth"));
         FinishTest();break;
     }
 }

@@ -192,7 +192,7 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     const FVector OfficeTurn(Window.X,Outside.Y,Window.Z);
     const FVector Call=Panel("DoorPanel",Outside.Z);
     Q.Route(TEXT("Cable around the corner and into the electrical room"),
-        {Start[0],Call,Q.Mark("Walk4"),Q.Mark("Walk5"),Q.Mark("Walk6"),Q.Mark("Walk7"),Q.Mark("CheckFuse")});
+        {Start[0],Call,Q.Mark("Walk4"),Q.Mark("Walk5"),Q.Mark("Walk6"),Q.Mark("Walk7"),Q.Mark("Walk8"),Q.Mark("CheckFuse")});
     Q.Route(TEXT("Staff room and return to the fire escape"),
             {Q.Mark("CheckPorch"),Outside,Start[1],OfficeTurn,Window,OfficeTurn,Outside,{Base.X,Outside.Y,Base.Z},Base});
     Q.Route(TEXT("Independent approach to the throw"),
@@ -201,8 +201,11 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     Q.Air("Top0","Climb1");
     Q.Air("Climb1","Top1",true);
     const FVector Upper = Q.Mark("Top1");
-    const double Corner = Outside.X-25.;
-    Q.Route(TEXT("Roof landing into bridge"),{Upper,{Corner,Upper.Y,Upper.Z},{Corner,Start[2].Y,Upper.Z},Start[2]});
+    Q.Route(TEXT("Vent roof and narrow ledge"),{Upper,Q.Mark("RoofTurn"),Q.Mark("RoofCorner"),Q.Mark("Sill"),Q.Mark("Breach")});
+    const FVector Lip=Q.Mark("BreachLip"), Above(Start[2].X,Start[2].Y,Lip.Z);
+    Q.Begin(Lip);
+    Q.Report(TEXT("Drop through the breach onto the damaged bridge"),
+             Q.Sweep(Q.Mark("Breach"),Lip) && Q.Sweep(Lip,Above) && Q.Sweep(Above,Start[2]));
     Q.Air("Start2","Snap");
     Q.Air("Snap","DropZone");
     Q.Route(TEXT("Packing conveyor landing"),{Q.Mark("DropZone"),Start[3]});

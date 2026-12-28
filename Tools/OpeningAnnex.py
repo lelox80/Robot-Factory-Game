@@ -2,6 +2,9 @@
 The west wall of the main building closes the east end of each wing.
 """
 jacket = '/Game/Kits/Entry/M_Cable'
+jamb = '/Game/Kits/Hardware/M_Jamb'
+leaf = '/Game/Kits/Hardware/M_Leaf'
+nickel = '/Game/Kits/Hardware/M_Lever'
 
 
 def trim(p, size, mat='M_Steel', yaw=0, pitch=0):
@@ -128,24 +131,41 @@ trim((-8.03,-11.706,3.54),(.23,.693,.154))
 lamp((-8.03,-11.553,3.226),cold,2.45,8.3,46,3,-54)
 point((-5.46,-11.447,3.16),cold,.66,5.94)
 
-# A narrow personnel hatch behind the old unloading bay. The surviving
+# The service door behind the old unloading bay. The surviving
 # ceramic plate carries the same lightning mark as the interior cabinet.
 zone('01 Yard/Switch house - service entrance')
 mark('FuseRoom',(-7.01,-11.92,0),-90)
 for x in (-8.215,-5.805):
-    box((x,-11.937,1.46),(.132,.411,2.92),iron)
-    trim((x,-11.716,1.46),(.082,.042,2.92),'M_Steel')
+    box((x,-11.937,1.46),(.132,.411,2.92),jamb)
+    trim((x,-11.716,1.46),(.082,.042,2.92),leaf)
     for z in (.312,1.424,2.654):
-        trim((x,-11.69,z),(.031,.027,.031),paper)
-trim((-7.01,-11.873,2.934),(2.553,.288,.114),iron)
+        trim((x,-11.69,z),(.031,.027,.031),nickel)
+trim((-7.01,-11.923,2.934),(2.553,.393,.114),jamb)
 trim((-7.01,-11.843,.037),(2.272,.584,.038),iron)
-# The inner leaf was left at an angle. Its main face and cross braces
-# are visible from opposite sides on arrival and on the way back out.
-box((-8.463,-13.213,1.448),(.091,2.274,2.824),'M_Steel',True,-11)
+# Closed at rest. The hinge is on the interior reveal. Its negative yaw
+# carries the leaf and both grips inboard, clear of the threshold.
+hinge=mark('FuseHinge',(-8.13,-12.111,1.46))
 for z in (.317,1.582,2.553):
-    trim((-8.399,-13.218,z),(.052,2.156,.098),iron,-11)
-    trim((-8.528,-13.206,z),(.052,2.156,.098),iron,-11)
-trim((-8.588,-14.12,1.243),(.18,.044,.219),jacket,-11)
+    trim((-8.172,-12.111,z),(.108,.052,.203),jamb)
+    pipe([(-8.13,-12.111,z-.127),(-8.13,-12.111,z+.127)],.078,nickel)
+
+
+def on_leaf(key,p,d,mat,solid=False):
+    part=box(p,d,mat,solid,key=key)
+    keep=u.AttachmentRule.KEEP_WORLD
+    assert part.attach_to_actor(hinge,'',keep,keep,keep,False),key
+
+
+on_leaf('FuseLeaf',(-7.01,-12.057,1.46),(2.236,.084,2.788),leaf,True)
+for side,face in ((1,'Outer'),(-1,'Inner')):
+    def panel(key,x,d,z,w,t,h,mat):
+        on_leaf('Fuse'+face+key,(x,-12.057+side*d,z),(w,t,h),mat)
+    for i,z in enumerate((.317,1.582,2.553)):
+        panel('Bar%d'%i,-7.01,.058,z,2.152,.036,.094,jamb)
+    panel('Plate',-6.064,.054,1.19,.162,.026,.376,jamb)
+    for i,z in enumerate((1.069,1.311)):
+        panel('Mount%d'%i,-6.064,.115,z,.044,.104,.04,nickel)
+    panel('Grip',-6.064,.17,1.19,.05,.046,.289,nickel)
 trim((-5.468,-11.634,1.634),(.455,.071,.544),iron)
 trim((-5.468,-11.589,1.634),(.411,.025,.486),jacket)
 for x,z,ang in ((-5.497,1.736,45),(-5.468,1.635,0),(-5.426,1.53,54)):
@@ -185,6 +205,13 @@ for x in (-12.7,-8.2,-4.7,-1.834):
 for x in (-10.543,-5.574):
     mesh('UtilityRun',(x,-20.69,2.377),90,(1,.805,1))
     mesh('Extractor',(x,-20.66,4.114),90,(1,1.31,1.26))
+# Bridge the splice between the two 4.83 m pipe racks. Collectors at the
+# ends carry all three bores into the wall, above the switchgear.
+for depth,z,d in ((.36,.275,.44),(.28,.76,.30),(.25,1.09,.18)):
+    pipe([(-8.137,-20.69+depth,2.377+z),(-7.982,-20.69+depth,2.377+z)],d+.062,jamb)
+for x in (-13.047,-3.067):
+    trim((x,-20.424,2.999),(.268,.716,1.334),jamb)
+    trim((x,-20.063,2.999),(.185,.043,1.218),leaf)
 mesh('Cargo',(-12.316,-18.46,.035),7,solid=True)
 mesh('Cargo',(-12.304,-18.389,1.195),-3,solid=True)
 mesh('Trolley',(-9.272,-19.102,.035),-18,solid=True)
@@ -204,20 +231,27 @@ for x in (-5.023,-3.934,-2.845):
 for y in (-14.203,-19.589):
     mesh('RibPanel',(-.114,y,.04),180,(1,.694,.842))
     mesh('UtilityRun',(-.264,y,2.271),180,(.682,.32,.699))
+    for end in (y-.96,y+.96):
+        trim((-.41,end,2.705),(.707,.166,.937),jamb)
+        trim((-.767,end,2.705),(.035,.107,.82),leaf)
 # Feeder rises from a cable trench, disappears behind the gear and
 # re-emerges above the single live branch. The lid sweeps to the left.
 for i,x in enumerate((-4.65,-4.347,-4.044)):
     sy=-12.644-i*.159
     sx=-.477+i*.09
-    pipe([(x,sy,2.574),(x,sy,3.238),(x+.218,sy,3.458),
+    pipe([(x,sy,2.55),(x,sy,3.238),(x+.218,sy,3.458),
           (sx-.263,sy,3.458),(sx,sy-.291,3.458),(sx,-15.549,3.458)],
          .067,iron if i != 2 else jacket)
+trim((-.315,-15.551,3.461),(.526,.227,.294),jamb)
+trim((-.596,-15.551,3.461),(.047,.181,.235),leaf)
 for i,y in enumerate((-17.18,-17.414)):
     sx=-.297-i*.09
     pipe([(sx,y,2.161),(sx,y,2.894),(sx,y+.321,3.233),
           (sx,-15.668,3.233),(sx,-15.549,3.458)],.047,jacket if i==0 else iron)
-for z,y in ((.5,-17.35),(.61,-17.533)):
-    pipe([(-.342,y,.867),(-.342,y,z),(-.342,-19.01,z)],.054)
+for x,z,y in ((-.342,.5,-17.35),(-.434,.61,-17.533)):
+    pipe([(x,y,.867),(x,y,z),(x,-19.01,z),
+          (x,-19.138,z-.116),(x,-19.138,.018)],.054)
+trim((-.388,-19.138,.085),(.238,.193,.112),jamb)
 for i in range(9):
     trim((-1.501,-16.357-i*.245,.045),(1.254,.223,.015),iron)
 mesh('Breaker',(-.246,-14.104,.562),180,scale=(.75,.841,.931))

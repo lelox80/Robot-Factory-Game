@@ -10,5 +10,5 @@ class FOpeningHUD
 public:
     ~FOpeningHUD();
     void Attach(UWorld* World);
-    void Draw(const FString& Hint, double Hold, double Reserve, int Health, double Dt, bool Suppressed, bool Reading);
+    void Draw(const FString& Hint, double Hold, double Reserve, int Health, double Dt, bool Suppressed, bool Reading, bool Sight);
 };

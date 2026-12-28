@@ -253,5 +253,6 @@ for key,(model,mat) in display.items():
     mesh(model,(0,0,-10),key=key,material=mat)
 sub('Yard')
 sub('Dispatch')
+sub('Access')
 sub('Bay')
 finish()

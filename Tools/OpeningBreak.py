@@ -9,6 +9,9 @@ brass='/Game/Kits/Entry/M_Cable'
 black='/Game/Kits/Entry/M_Display'
 steel='M_Steel'
 cyl='/Engine/BasicShapes/Cylinder'
+jamb='/Game/Kits/Hardware/M_Jamb'
+leaf='/Game/Kits/Hardware/M_Leaf'
+nickel='/Game/Kits/Hardware/M_Lever'
 
 
 def detail(p,d,m=steel,a=0,tilt=0):
@@ -25,6 +28,77 @@ def stem(a,b,d,m=trim):
          (d,d,hypot(hypot(x,y),z)+.003),material=m,pitch=degrees(atan2(z,hypot(x,y)))-90)
 
 
+# Both 6 m utility racks terminate in wall-mounted return headers. Socket
+# centres follow DispatchKitBuild.UtilityRun, rotated onto opposite walls.
+for start,y,side,z in ((3.,-7.89,1,2.7),(.17,4.86,-1,2.77)):
+    for sign,x in ((-1,start),(1,start+6)):
+        header=x+.084*sign
+        detail((header,y+.309*side,z+.625),(.207,.708,1.346),jamb)
+        detail((header,y+.67*side,z+.625),(.142,.046,1.231),leaf)
+        for depth,h,d in ((.36,.275,.44),(.28,.76,.30),(.25,1.09,.18)):
+            yy=y+side*depth
+            stem((x-.093*sign,yy,z+h),(x+.037*sign,yy,z+h),d+.053,jamb)
+        for h in (.101,1.15):
+            detail((header,y+.703*side,z+h),(.041,.025,.041),nickel)
+for x in (3.85,8.48):
+    # Continue the high heating circuit into the wall at both ends.
+    stem((x,-7.96,3.81),(x,-7.756,3.81),.147,jamb)
+    stem((x,4.76,3.023),(x,4.76,2.846),.139,jamb)
+    stem((x,4.76,2.856),(x,4.977,2.856),.106,jamb)
+    stem((x,4.837,2.856),(x,4.966,2.856),.202,jamb)
+
+# Sealed fire door. Only the lever moves. The existing fallen load is
+# visible through the aperture, while the full collision slab stays shut.
+zone('02 Personnel/Blocked door')
+block((12,1.14,1.224),(.154,1.44,2.448))
+mark('InnerDoor',(11.925,1.14,1.61),180)
+detail((11.981,1.14,.663),(.134,1.34,1.31),leaf)
+detail((11.981,1.14,2.128),(.134,1.34,.496),leaf)
+for y in (.676,1.604):
+    detail((11.981,y,1.599),(.134,.412,.562),leaf)
+for y in (.428,1.852):
+    detail((11.916,y,1.226),(.253,.126,2.452),jamb)
+    detail((11.793,y,1.225),(.03,.064,2.406),leaf)
+    for z in (.237,1.182,2.194):
+        disc((11.774,y,z),.029,.013,nickel,True)
+detail((11.916,1.14,2.431),(.249,1.553,.126),jamb)
+for z in (1.31,1.896):
+    detail((11.901,1.14,z),(.122,.623,.059),jamb)
+for y in (.862,1.418):
+    detail((11.901,y,1.603),(.122,.058,.527),jamb)
+    for z in (1.309,1.896):
+        disc((11.838,y,z),.021,.009,nickel,True)
+for y in (.997,1.282):
+    detail((12.023,y,1.605),(.018,.012,.558),trim)
+for z in (.267,1.329,2.146):
+    detail((11.897,.556,z),(.048,.151,.093),jamb)
+    stem((11.865,.492,z-.081),(11.865,.492,z+.081),.058,nickel)
+detail((11.896,1.14,.197),(.042,1.227,.282),jamb)
+for y in (.592,1.688):
+    for z in (.093,.3):
+        disc((11.873,y,z),.019,.008,nickel,True)
+# Recessed lock case, keyway, fixed spindle and moving return grip. The
+# grip points along -Y, so a negative roll pushes its free end down.
+detail((11.895,1.627,1.074),(.048,.142,.365),jamb)
+disc((11.851,1.627,1.134),.113,.047,nickel,True)
+disc((11.824,1.627,1.134),.079,.016,trim,True)
+stem((11.824,1.627,1.134),(11.747,1.627,1.134),.052,nickel)
+disc((11.863,1.627,.977),.066,.022,nickel,True)
+disc((11.849,1.627,.982),.023,.008,black,True)
+detail((11.848,1.627,.968),(.008,.01,.025),black)
+for z in (.916,1.231):
+    disc((11.869,1.627,z),.019,.01,nickel,True)
+pivot=mark('InnerPivot',(11.749,1.627,1.134))
+for name,p,d,mat in (
+        ('InnerHandle',(11.749,1.5085,1.134),(.042,.237,.048),nickel),
+        ('InnerHeel',(11.749,1.627,1.134),(.051,.057,.058),nickel),
+        ('InnerReturn',(11.775,1.39,1.134),(.084,.038,.046),nickel),
+        ('InnerBand',(11.749,1.574,1.134),(.045,.013,.052),trim)):
+    handle=box(p,d,mat,False,key=name)
+    keep=u.AttachmentRule.KEEP_WORLD
+    assert handle.attach_to_actor(pivot,'',keep,keep,keep,False),name
+
+zone('02 Personnel/Interrupted break')
 # Two joined melamine leaves, metal lip, welded trestles and rubber feet.
 tx,ty,top=4.14,2.50,.795
 block((tx,ty,top/2),(1.04,2.04,top))
