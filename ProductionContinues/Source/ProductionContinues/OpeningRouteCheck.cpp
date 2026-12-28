@@ -211,12 +211,18 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     const FVector Edge(Lower.X,Lower.Y,Start[3].Z);
     Q.Begin(Lower);
     Q.Report(TEXT("Step off packing conveyor"),Q.Sweep(Start[3],Edge) && Q.Sweep(Edge,Lower));
-    const FVector Phone = Q.Mark("Phone"), Switch = Panel("BypassSwitch",Lower.Z);
-    const FVector Desk(Phone.X+75.,Phone.Y+100.,Lower.Z);
-    const FVector CornerDesk(Desk.X,Start[4].Y,Lower.Z);
-    Q.Route(TEXT("Office phone and bypass control"),
-            {Lower,{Lower.X,Start[4].Y,Lower.Z},CornerDesk,Desk,Switch});
-    Q.Route(TEXT("Bypass shutter to inspection"),{Switch,Desk,CornerDesk,Start[4]});
+    const FVector FootOffice=Q.Mark("OfficeBase"), TopOffice=Q.Mark("OfficeTop"), Phone=Q.Mark("Phone");
+    const FVector Desk(TopOffice.X,Phone.Y+100.,TopOffice.Z);
+    const FVector Switch=Panel("BypassSwitch",TopOffice.Z);
+    const FVector West(TopOffice.X-310,Start[4].Y,Lower.Z);
+    const FVector East(TopOffice.X+228,Start[4].Y,Lower.Z);
+    const FVector Back(TopOffice.X,TopOffice.Y-215,TopOffice.Z);
+    Q.Route(TEXT("Approach the office stairs through machinery"),
+            {Lower,{Lower.X,West.Y,Lower.Z},West,{West.X,FootOffice.Y,Lower.Z},FootOffice});
+    Q.Route(TEXT("Office phone and bypass control on upper floor"),
+            {FootOffice,TopOffice,Desk,Switch});
+    Q.Route(TEXT("Return down the office stairs to inspection"),
+            {Switch,Back,TopOffice,FootOffice,{East.X,FootOffice.Y,Lower.Z},East,Start[4]});
 
     const FVector Turn=Q.Mark("Route0_2"), Terminal=Q.Mark("TransferScreen0");
     const FVector Operator(Terminal.X-110,Terminal.Y,Start[5].Z);

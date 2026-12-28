@@ -27,7 +27,8 @@ class FFactoryOpening final : public FFactoryGame
     void AudioTest(int Frame);
     void IntroReview();
     void AimThrow();
-    int Leg=0, LastArrival=0;
+    void TransferTest(int Frame,bool Wait);
+    int Leg=0, LastArrival=0, ClearFrame=0, CrossFrame=0;
     bool JumpIssued=false;
     int ShotFrame=0;
 #endif
@@ -40,6 +41,11 @@ class FFactoryOpening final : public FFactoryGame
     FOpeningRecovery Recovery;
     TWeakObjectPtr<class UTextRenderComponent> PanelLabel;
     bool LookingAtScreen=false, Unbraced=false, Revealed=false, Transfer=false;
+    double TransferTime=0;
+    bool ReadingSlip=false, RadioMuted=false;
+    TWeakObjectPtr<class UAudioComponent> Radio;
+    void UpdateStaffRoom(double Dt);
+    void Runoff();
     double Unpin=0, Split=0, ExitTravel=0, VentTime=-1;
     int BridgeCount=0, LastBus=-1;
     TArray<TWeakObjectPtr<AActor>> LocalBuses[4];

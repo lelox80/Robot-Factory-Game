@@ -1,4 +1,5 @@
 #include "OpeningHUD.h"
+#include "Engine/Texture2D.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -16,9 +17,14 @@ public:
     {
         SetVisibility(EVisibility::HitTestInvisible);
         SetCanTick(false);
+        Sheet.Reset(LoadObject<UTexture2D>(nullptr,TEXT("/Game/Kits/LastBus/T_Notice.T_Notice")));
+        if (Sheet.IsValid()) Slip.SetResourceObject(Sheet.Get());
     }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D(1,1); }
     FString Key, Label;
+    bool Reading=false;
+    FSlateBrush Slip;
+    TStrongObjectPtr<UTexture2D> Sheet;
     double Alpha=0, Reserve=1, StaminaAlpha=0, Hold=-1;
     int Health=100;
 
@@ -73,6 +79,18 @@ public:
             C.A=Opacity;
             FSlateDrawElement::MakeBox(Out,Layer+L,Geo(X,Y,B,D),Brush,ESlateDrawEffect::None,C);
         };
+        if (Reading && Sheet.IsValid())
+        {
+            const double Height=FMath::Min(H*.81,W*1.04), Width=Height*5./6.;
+            const double X=(W-Width)*.5, Y=(H-Height)*.41;
+            Box(1,0,0,W,H,Ink,.60);
+            Box(2,X+6,Y+7,Width,Height,Ink,.51);
+            FSlateDrawElement::MakeBox(Out,Layer+3,Geo(X,Y,Width,Height),&Slip,ESlateDrawEffect::None,FLinearColor::White);
+            auto Face=FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(14.*Scale));
+            FSlateDrawElement::MakeText(Out,Layer+4,Geo(W*.5-53,Y+Height+13,200,30),
+                FString(TEXT("E    Put down")),Face,ESlateDrawEffect::None,Paper);
+            return Layer+4;
+        }
         if (Alpha>0 && !Label.IsEmpty())
         {
             auto Face=FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(13.*Scale));
@@ -142,7 +160,11 @@ void FOpeningHUD::Attach(UWorld* World)
         Viewport->AddViewportWidgetContent(Prompt.ToSharedRef(),15);
     }
 }
-void FOpeningHUD::Draw(const FString& Hint,double Hold,double Reserve,int Health,double Dt,bool Suppressed)
+void FOpeningHUD::Draw(const FString& Hint,double Hold,double Reserve,int Health,double Dt,bool Suppressed,bool Reading)
 {
-    if(Prompt.IsValid()) Prompt->Update(Hint,Hold,Reserve,Health,Dt,Suppressed);
+    if (Prompt.IsValid())
+    {
+        Prompt->Reading=Reading && !Suppressed;
+        Prompt->Update(Hint,Hold,Reserve,Health,Dt,Suppressed);
+    }
 }

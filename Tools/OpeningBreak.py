@@ -190,3 +190,44 @@ for a,l,m,w in [(102,.147,trim,.027),(144,.224,black,.014),(214,.252,rust,.008)]
 disc((11.642,y0,z0),.055,.046,trim,True)
 # No additional shadow caster at the counter.
 point((10.46,-1.69,2.04),(.85,.76,.53),1.36,3.54)
+
+# A portable set, left on the ledge between the canteen and the timekeeper.
+zone('02 Personnel/Last bus')
+def printed_face(key,pos,w,h):
+    face=actor(u.StaticMeshActor,'Last bus '+key,pos,90)
+    face.set_actor_rotation(R(yaw=90,roll=90),False)
+    face.set_actor_scale3d(V(w,h,1))
+    setmesh(face.static_mesh_component,'/Engine/BasicShapes/Plane',
+            '/Game/Kits/LastBus/M_'+key,False)
+
+
+# The shift slip is clipped to the mesh partition, visible from the entrance.
+sx,sy,sz=6.172,.849,1.592
+detail((sx+.013,sy,sz),(.019,.333,.398),linen)
+printed_face('Notice',(sx,sy,sz),.332,.3984)
+mark('Farewell',(sx-.01,sy,sz),180)
+for yy in (.69,1.007):
+    stem((6.205,yy,1.095),(6.205,yy,2.426),.013)
+for a,yy in ((-9,.74),(13,.954)):
+    detail((sx-.004,yy,sz+.193),(.006,.091,.022),brass,a)
+# Grille, analogue scale, paired knobs, carry handle, antenna and mains lead.
+rx,ry,rz=6.174,2.055,1.271
+for yy in (ry-.196,ry+.196):
+    detail((rx,yy,1.11),(.162,.069,.05),black)
+    stem((rx,yy,1.384),(rx,yy,1.495),.022)
+stem((rx,ry-.199,1.495),(rx,ry+.199,1.495),.032,black)
+detail((rx,ry,rz),(.204,.536,.278),rust)
+detail((rx-.103,ry,rz),(.017,.499,.255),trim)
+printed_face('Dial',(rx-.114,ry,rz),.48,.24)
+for yy in (ry+.094,ry+.185):
+    disc((rx-.129,yy,rz-.054),.057,.042,black,True)
+    disc((rx-.152,yy,rz-.054),.046,.007,steel,True)
+    detail((rx-.157,yy+.005,rz-.042),(.005,.004,.013),linen)
+stem((rx+.048,ry-.201,1.391),(rx+.102,ry-.394,1.934),.01,steel)
+for yy in (1.965,2.015,2.065):
+    detail((rx-.051,yy,1.416),(.057,.039,.022),linen)
+stem((rx+.087,ry+.15,1.205),(6.487,2.58,1.112),.012,trim)
+stem((6.487,2.58,1.112),(6.465,3.391,1.123),.012,trim)
+mark('Radio',(rx-.16,ry,rz),180)
+box((rx-.119,ry+.152,rz+.031),(.009,.011,.021),tube,False,key='TuningLamp')
+point((5.56,1.424,1.91),amber,.51,1.94)

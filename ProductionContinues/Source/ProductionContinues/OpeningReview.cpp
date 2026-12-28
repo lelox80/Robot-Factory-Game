@@ -95,7 +95,7 @@ void FFactoryOpening::IntroReview()
     case 1135: Shot(TEXT("Blocked")); break;
     case 1139: JumpTo(3); Look(FVector(4690,2450,0),{8,165,0});break;
     case 1174: Shot(TEXT("Packing"));break;
-    case 1177: Look(FVector(4678,772,0),{-9,-89,0});break;
+    case 1177: Look(FVector(4678,772,320),{-9,-89,0});break;
     case 1208: Shot(TEXT("Shift"));break;
     case 1211: Look(Pos("ShiftScreen0")+FVector(0,98,-145),{-15,-90,0});break;
     case 1223: Player->SetControlRotation((Pos("ShiftScreen0")-FVector(0,0,14)-Eye).Rotation());break;
@@ -131,7 +131,28 @@ void FFactoryOpening::IntroReview()
     case 1943: Shot(TEXT("FirstRelay"));break;
     case 1945: Look(FVector(1160,1200,800),{0,0,0});break;
     case 1974: Shot(TEXT("SecondRelay"));break;
-    case 1978: UE_LOG(LogTemp,Display,TEXT("Opening intro review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    case 1978: JumpTo(1); Look(FVector(446,71,0),{-6,19,0});break;
+    case 2013: Shot(TEXT("Radio"));break;
+    case 2016: Player->SetControlRotation((Pos("Farewell")-Eye).Rotation());break;
+    case 2021: Pressed.Add(EKeys::E);break;
+    case 2036: Shot(TEXT("Letter"));break;
+    case 2040: JumpTo(0);Look(FVector(-1510,-335,0),{-9,-20,0});break;
+    case 2072: Shot(TEXT("Evac"));break;
+    case 2075: JumpTo(3);Look(Pos("OfficeView"),{-14,133,0});break;
+    case 2114: Shot(TEXT("Balcony"));break;
+    case 2117: JumpTo(3);Player->SetControlRotation({8,-38,0});break;
+    case 2153: Shot(TEXT("Mezzanine"));break;
+    case 2157: JumpTo(5);Look(Pos("Aisle0"),{-5,-90,0});break;
+    case 2195: Shot(TEXT("Rows"));break;
+    case 2198: JumpTo(0);break;
+    case 2237: Shot(TEXT("Arrival"));break;
+    case 2240: JumpTo(5);break;
+    case 2245: Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());break;
+    case 2252: Pressed.Add(EKeys::LeftMouseButton);break;
+    case 2280: Player->SetControlRotation({-4,-35,0});break;
+    case 2465: Shot(TEXT("Seam"));break;
+    case 2537: Shot(TEXT("Clearance"));break;
+    case 2540: UE_LOG(LogTemp,Display,TEXT("Opening intro review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
     }
 }
 #endif

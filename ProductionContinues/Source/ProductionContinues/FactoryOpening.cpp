@@ -19,13 +19,15 @@ using namespace Factory;
 
 bool FFactoryOpening::Setup()
 {
-    if (!Require({"Obstruction","DoorPanel","BreakerHandle","EntrancePower","Personnel","BoothWindow","Latch","SlideRail","RailHit","Stone0",
+    if (!Require({"Farewell","Radio","TuningLamp","OfficeTop","OfficeBase","OfficeView","OfficeStand",
+                  "Obstruction","DoorPanel","BreakerHandle","EntrancePower","Personnel","BoothWindow","Latch","SlideRail","RailHit","Stone0",
                   "Brake","Shoe0","Shoe1","BreakSpill",
                   "FuseCover","CoverHinge","CoverGrip","CoverPlate","Bolt0","Bolt1","Bolt2","Snap","Brittle","DropZone","Leaf",
                   "Phone","BypassSwitch","Bypass","FireDoor","Refuge","InnerDoor","Brace","BraceEnd","FuseRoom",
                   "HoldControl","Vent","SealL","SealR","TransferL","TransferR","SealLStop","SealRStop",
                   "TransferLStop","TransferRStop","ControlStand","CheckApproach","CheckPorch","CheckCollect","CheckCast",
                   "Blackout","Fuse","Hoist","CargoLift","Clear","Outside","Landing"}) ||
+        !RequireSeries(TEXT("Rill"),18) || !RequireSeries(TEXT("Runoff"),3) ||
         !RequireSeries(TEXT("Steam"),10) || !RequireSeries(TEXT("Relay"),3) || !RequireSeries(TEXT("ShiftScreen"),3) ||
         !RequireSeries(TEXT("TransferScreen"),2) || !RequireSeries(TEXT("Barricade"),1) ||
         !RequireSeries(TEXT("Drops"),4) || !RequireSeries(TEXT("Spatter"),5) ||
@@ -69,6 +71,13 @@ bool FFactoryOpening::Setup()
     }
     UE_LOG(LogTemp,Display,TEXT("Opening audio: %d/7 local sounds, yard %s"),LocalSounds.Num(),
         Sounds.Contains("Rain")?TEXT("Rain"):TEXT("Drizzle"));
+    const TCHAR* Tune=TEXT("/Game/Kits/OpeningAudio/A_Radio");
+    if (FPackageName::DoesPackageExist(Tune))
+        if (auto* Wave=LoadObject<USoundWave>(nullptr,Tune); Wave && Wave->bLooping && Wave->Duration>0)
+        {
+            LocalSounds.Emplace(Wave);
+            Sounds.Add("Radio",Wave);
+        }
     if(Sounds.Contains("DispatchAir"))
         Air=UGameplayStatics::SpawnSound2D(World,Sounds["DispatchAir"],.001f);
     Rain=UGameplayStatics::SpawnSound2D(World,Sounds.Contains("Rain")?Sounds["Rain"]:Sounds["Drizzle"],.36f);
@@ -163,6 +172,10 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     Revealed=N>=5;
     Split=Revealed?1.:0.;
     VentTime=-1;
+    TransferTime=0;
+    ReadingSlip=false;
+    if (!Retry || !N) RadioMuted=false;
+    if (Radio.IsValid()) { Radio->Stop(); Radio.Reset(); }
     Viewed=0;
     LookingAtScreen=false;
     for (int I=0;I<10;++I) Hide(Indexed(TEXT("Steam"),I),true);
@@ -295,11 +308,13 @@ void FFactoryOpening::Environment(double Dt)
         Move(Key,Pos(Key)+FVector(0,0,-Fall));
     }
     for(int I=0;I<5;++I) Hide(Indexed(TEXT("Spatter"),I),!Outside || int(Time*15)%5!=I);
+    UpdateStaffRoom(Dt);
+    Runoff();
     if (OnBelt && !Recovery.Active() && !Clear && Time>NextNoise)
     {
-        NextNoise=Time+FMath::FRandRange(10.f,19.f);
-        if (!ReadPhone) Atmosphere("Phone","Call",.41f,.84f);
-        else Atmosphere(Dark?"Hoist":Awake?"Refuge":"TransferScreen0","Pipe",.37f,.71f);
+        NextNoise=Time+FMath::FRandRange(24.f,43.f);
+        if (!ReadPhone && !Revealed) Atmosphere("Phone","Call",.36f,.84f);
+        else if (!Transfer || Safe) Atmosphere(Dark?"Hoist":Awake?"Refuge":"TransferScreen0","Pipe",.37f,.71f);
     }
 }
 void FFactoryOpening::BeginClimb(int I)
@@ -350,6 +365,16 @@ FString FFactoryOpening::Use(bool Press,double Dt)
             if (Press) BeginClimb(I);
             return TEXT("E   Climb");
         }
+    if (Entry && !Fallen && Facing("Farewell",205,.969))
+    {
+        if (Press) ReadingSlip=true;
+        return TEXT("E   Read note");
+    }
+    if (Entry && !Fallen && Sounds.Contains("Radio") && Facing("Radio",197,.964))
+    {
+        if (Press) { RadioMuted=!RadioMuted; Sound("Relay",.19f,1.31f); }
+        return RadioMuted ? TEXT("E   Turn on radio") : TEXT("E   Turn off radio");
+    }
     if (Entry && Facing("InnerDoor",180,.75))
     {
         if (Press) Sound("Rattle",.32f,.73f);
@@ -449,8 +474,7 @@ void FFactoryOpening::Advance(double Dt)
     }
     if (Entry) Inc(Door,2.2);
     if (Open) Inc(Shutter,2.3);
-    if (Transfer) Inc(ExitTravel,2.1);
-    if (Safe)
+    if (Safe && Seal<1.)
     {
         // An immediate retreat must not strand the player on the wrong side of the door.
         if (P.X<Pos("FireDoor").X+Pawn->GetSimpleCollisionRadius()+20) Seal=0;
@@ -597,6 +621,13 @@ void FFactoryOpening::Play(double Dt)
                 Warn=Time+1.24;
             }
     if (HasDied()) { ShowHUD({},Dt,true); return; }
+    if (ReadingSlip)
+    {
+        if (Hit(EKeys::E) || Hit(EKeys::LeftMouseButton) || !Near("Farewell",245) || Climbing>=0)
+            ReadingSlip=false;
+        ShowHUD({},Dt);
+        return;
+    }
     const bool Flying=Field.Busy() && !Field.bHeld;
     if(Flying) Field.Update(Dt);
     FString Hint;
@@ -671,7 +702,8 @@ void FFactoryOpening::AudioTest(int Frame)
     auto Visit=[this](FVector Point){
         Place(Point+FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()+4),0);
     };
-    if (Frame>=682 && Frame<890)
+    // Start at the opening, after the motors have cleared the capsule.
+    if (Frame>=877 && Frame<1085)
     {
         Held.Add(EKeys::LeftShift);
         Pawn->AddMovementInput(FVector::ForwardVector,1.f);
@@ -679,13 +711,14 @@ void FFactoryOpening::AudioTest(int Frame)
     switch(Frame)
     {
     case 10:
-        Expect(LocalSounds.Num()==7 && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
+        Expect(LocalSounds.Num()==7+int(Sounds.Contains("Radio")) && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
                TEXT("Opening kit and exterior rain playing"));
-        UAudioMixerBlueprintLibrary::StartRecordingOutput(World,40.f);break;
+        UAudioMixerBlueprintLibrary::StartRecordingOutput(World,50.f);break;
     case 301: JumpTo(1);break;
     case 338:
     {
         Expect(WeatherMix>.95,TEXT("Staff room screens the rain"));
+        if (Sounds.Contains("Radio")) Expect(Radio.IsValid() && Radio->IsPlaying(),TEXT("Diegetic radio at the timekeeper window"));
         const auto Window=Pos("BoothWindow");
         Visit(FVector(Window.X+105.,Window.Y,Pos("Start1").Z));
         break;
@@ -694,12 +727,12 @@ void FFactoryOpening::AudioTest(int Frame)
         Expect(WeatherMix>.95 && Rain.IsValid() && Rain->VolumeMultiplier<.04f,
                TEXT("Rain stays muffled at the booth window"));
         JumpTo(3);break;
-    case 570: JumpTo(5);break;
+    case 570: Expect(!Radio.IsValid(),TEXT("No radio sound under Dispatch"));JumpTo(5);break;
     case 574: Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());break;
     case 580: Pressed.Add(EKeys::LeftMouseButton);break;
     case 622: Expect(Awake && Wake.IsValid() && Wake->IsPlaying(),TEXT("Wake playing at the first worker"));break;
     case 681: Visit(Pos("Route0_2"));break;
-    case 886:
+    case 1081:
         if (Meter.IsValid())
         {
             double Remaining=Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn));
@@ -709,26 +742,26 @@ void FFactoryOpening::AudioTest(int Frame)
         }
         else Expect(false,TEXT("Live stamina meter"));
         break;
-    case 895: JumpTo(7);Visit(Pos("Blackout"));break;
-    case 950: Expect(Dark && Units[1].HasSearchlight(),TEXT("Blackout followed by patrol"));break;
-    case 1000: Visit(Units[1].Position()+FVector(220,0,0));break;
-    case 1016: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
-    case 1220: JumpTo(8);break;
-    case 1240: Pressed.Add(EKeys::E);break;
-    case 1255: Expect(Hoisting && Winch.IsValid() && Winch->IsPlaying(),TEXT("Winch starts from crane station"));break;
+    case 1090: JumpTo(7);Visit(Pos("Blackout"));break;
+    case 1145: Expect(Dark && Units[1].HasSearchlight(),TEXT("Blackout followed by patrol"));break;
+    case 1195: Visit(Units[1].Position()+FVector(220,0,0));break;
+    case 1211: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
+    case 1415: JumpTo(8);break;
+    case 1435: Pressed.Add(EKeys::E);break;
+    case 1450: Expect(Hoisting && Winch.IsValid() && Winch->IsPlaying(),TEXT("Winch starts from crane station"));break;
     // Offline audio can advance at a different rate than the fixed-step simulation.
     // Verify the exact motor and brake timing in the capture on the audio clock.
-    case 1360: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch at the desk"));break;
-    case 1460: Expect(Lift==1,TEXT("Hoist clears S4 during mix test"));break;
-    case 1580: JumpTo(8);break;
-    case 1590: Pressed.Add(EKeys::E);break;
-    case 1595: Visit(Pos("CargoLift")+FVector(400,0,0));break;
-    case 1650:
+    case 1555: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch at the desk"));break;
+    case 1655: Expect(Lift==1,TEXT("Hoist clears S4 during mix test"));break;
+    case 1775: JumpTo(8);break;
+    case 1785: Pressed.Add(EKeys::E);break;
+    case 1790: Visit(Pos("CargoLift")+FVector(400,0,0));break;
+    case 1845:
         JumpTo(0);
         Expect(!Winch.IsValid() || !Winch->IsPlaying(),TEXT("Retry stops the winch"));
         UAudioMixerBlueprintLibrary::StopRecordingOutput(World,EAudioRecordingExportType::WavFile,
             TEXT("FactoryOpeningMix"),TEXT(""));break;
-    case 1780: FinishTest();break;
+    case 1975: FinishTest();break;
     }
 }
 void FFactoryOpening::WalkTest()
@@ -771,7 +804,7 @@ void FFactoryOpening::WalkTest()
         Pressed.Add(EKeys::E);
         return true;
     };
-    if (Destination->ActorHasTag("TapConsole") && ExitTravel<.94)
+    if (Destination->ActorHasTag("TapConsole") && !Transfer)
     {
         Player->SetControlRotation((Pos("TransferScreen0")-FVector(0,0,14)-Eye).Rotation());
         if (!Transfer) Pressed.Add(EKeys::LeftMouseButton);
@@ -828,6 +861,8 @@ void FFactoryOpening::TestFrame(int Frame)
 {
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningThrough")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningEscape"))) { WalkTest(); return; }
+    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningDash")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningWait")))
+    { TransferTest(Frame,FParse::Param(FCommandLine::Get(),TEXT("OpeningWait")));return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningContact")))
     {
         if (Frame==5) JumpTo(5);
@@ -923,7 +958,7 @@ void FFactoryOpening::TestFrame(int Frame)
     case 1111:
         Expect(Health==100 && Field.Kits.ContainsByPredicate([this](FName Name){return Part(Name)->IsHidden();}),
                TEXT("First aid after the fall restores full health"));
-        Visit("BypassSwitch");break;
+        Stand("BypassSwitch",-110,Pos("OfficeTop").Z,0);break;
     case 1112: Pressed.Add(EKeys::E);break;
     case 1113: Expect(Open,TEXT("Bypass released")); JumpTo(4);Visit("ControlStand");break;
     case 1116: Player->SetControlRotation((Pos("HoldControl")+FVector(0,0,42)-Eye).Rotation());break;
@@ -1039,7 +1074,24 @@ void FFactoryOpening::TestFrame(int Frame)
     case 2184: Pressed.Add(EKeys::LeftMouseButton);break;
     case 2188:
         Expect((Viewed&16) && !Field.Busy() && !Transfer && !Awake,TEXT("Held item stowed, manifest safe to inspect"));
+        JumpTo(1);Stand("Farewell",-108,Pos("Start1").Z,0);break;
+    case 2192: Player->SetControlRotation((Pos("Farewell")-Eye).Rotation());break;
+    case 2196: Pressed.Add(EKeys::E);break;
+    case 2199: Expect(ReadingSlip,TEXT("Evacuation note readable at the clock window"));Pressed.Add(EKeys::E);break;
+    case 2203:
+        Expect(!ReadingSlip,TEXT("Put down note"));Stand("Radio",-95,Pos("Start1").Z,0);break;
+    case 2206: Player->SetControlRotation((Pos("Radio")-Eye).Rotation());break;
+    case 2209: Pressed.Add(EKeys::E);break;
+    case 2213:
+        Expect(RadioMuted==Sounds.Contains("Radio"),TEXT("Radio switch respects optional recording"));
+        JumpTo(6);
+        Stand("FireDoor",Pawn->GetSimpleCollisionRadius()+15,Pos("Start6").Z,180);
+        break;
+    case 2217:
+        Expect(Seal==1 && Part("FireDoor")->GetActorLocation().Equals(Pos("FireDoor"),.1),
+               TEXT("Closed fire door stays shut from inside dispatch control"));
         JumpTo(0);
+        Expect(!RadioMuted && !ReadingSlip && !Powered,TEXT("Cold restart resets the booth"));
         FinishTest();break;
     }
 }

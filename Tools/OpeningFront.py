@@ -9,6 +9,7 @@ pale = 'M_Wall'
 stop = '/Game/Factory/M_Stop'
 field = '/Game/Kits/Field/'
 cylinder = '/Engine/BasicShapes/Cylinder'
+patina = '/Game/Kits/Reclaim/M_Patina'
 
 
 def tube_run(points, diameter=.044, mat=matte):
@@ -28,7 +29,11 @@ def small(p, dims, mat=matte, yaw=0, pitch=0):
 zone('01 Yard/Cladding')
 # The deep entrance canopy and inspection window sit between two uprights.
 # The opening above the sill frames the real outer ladder from inside.
-wall(0, -24, 0, -1.6, 0, 28)
+# A ripped-out bay sits above the intact ceiling of the staff room.
+wall(0, -24, 0, -9.93, 0, 28)
+wall(0, -9.93, 0, -5.17, 0, 5.18)
+wall(0, -9.93, 0, -5.17, 9.54, 18.46)
+wall(0, -5.17, 0, -1.6, 0, 28)
 wall(0, -1.6, 0, 1.6, 3.1, 24.9)
 wall(0, 1.6, 0, 2.45, 0, 28)
 wall(0, 2.45, 0, 4.77, 0, 1.06)
@@ -44,12 +49,17 @@ for y in (-23, -12, -1.6, 1.6, 8.5, 16.9, 22.9):
         block((-.4, y, 3), (.8, .83, 6))
     for z in (14, 22):
         mesh('Extractor', (-.16, y-1.16, z), 180)
+broken_lights=((-9,1),(-9,2),(-9,6),(-3,0),(-3,1),(-3,2),
+               (-3,6),(3,2),(3,5),(3,6),(9,2),(15,0))
 for y in range(-21, 23, 6):
     for z in (18, 24):
         mesh('UtilityRun', (-.9, y, z), 180)
     for z in (11.8, 20.2):
         small((-.18, y, z), (.22, 5.68, 1.96), iron)
         for k in range(8):
+            if z == 11.8 and (y,k) in broken_lights:
+                # The broken pane is fitted in the recess in OpeningReclaim.
+                continue
             small((-.304, y-2.42+.69*k, z), (.04, .61, 1.77),
                   tube if (int(z)+y+k*5) % 17 == 0 else matte)
 for y in (-22, -9, -6, -3, 18.9, 21.9):
@@ -384,8 +394,8 @@ point((.89,3.83,1.78),amber,.79,2.7)
 
 zone('03 Facade/Fire escape')
 # A fixed guide bolts into the platform. The nested lower section drops on impact.
-mesh(service+'Guide',(-3.19,5.4,1.94))
-mesh(service+'Ladder',(-3.34,5.4,2.11),key='SlideRail')
+mesh(service+'Guide',(-3.19,5.4,1.94),material=patina)
+mesh(service+'Ladder',(-3.34,5.4,2.11),key='SlideRail',material=patina)
 # Worn transverse brake and two guide shoes. The drop is triggered by a hit
 # anywhere on the movable flight, including the brake.
 box((-3.394,5.4,2.41),(.088,.797,.166),matte,False,key='Latch')
@@ -405,8 +415,8 @@ for side in (-1,1):
 mark('Climb0',(-4.09,5.4,0))
 mark('Top0',(-2.33,5.4,4))
 # Fixed second flight. The bottom section stays bolted to the upper landing.
-mesh(service+'Guide',(-2.45,13.97,5.94),90)
-mesh(service+'Ladder',(-2.45,13.82,4.04),90)
+mesh(service+'Guide',(-2.45,13.97,5.94),90,material=patina)
+mesh(service+'Ladder',(-2.45,13.82,4.04),90,material=patina)
 block((-2.45,13.86,5.31),(.91,.12,2.54))
 mark('Climb1',(-2.45,13.15,4),90)
 mark('Top1',(-2.45,14.73,8),90)
@@ -475,9 +485,9 @@ for x,y,width,length,tilt,yaw in ((-.62,8.35,.49,.502,-21,81),(-1.09,8.422,.24,.
     torn_plate((x,y,3.976),yaw,tilt,length,width)
 # The top rail was dragged inwards, back on itself, with one baluster still attached.
 tube_run([(-3.126,9.791,5.013),(-3.021,9.474,4.997),(-2.829,9.199,4.858),
-          (-2.713,9.132,4.619),(-2.676,9.253,4.189),(-2.629,9.111,3.775)],.078,ochre)
+          (-2.713,9.132,4.619),(-2.676,9.253,4.189),(-2.629,9.111,3.775)],.078,patina)
 tube_run([(-3.126,9.791,4.549),(-2.99,9.48,4.505),(-2.671,9.246,4.171),
-          (-2.542,9.001,4.034)],.061,ochre)
+          (-2.542,9.001,4.034)],.061,patina)
 tube_run([(-2.829,9.199,4.858),(-2.891,9.39,4.401)],.048,iron)
 tube_run([(-2.546,9.008,4.037),(-2.476,8.891,3.958)],.046,pale)
 # Part of a conduit ripped off the wall and pulled its fixings out of the landing.
@@ -535,6 +545,6 @@ point((-1,12,9.75),amber,1.69,6)
 stage(2,(1,12,8),0)
 
 # Interior and exterior dressing share the surface and trim helpers above.
-for module in ('Break','Annex'):
+for module in ('Break','Annex','Reclaim'):
     file=root/'Tools'/('Opening'+module+'.py')
     exec(compile(file.read_text(encoding='utf-8-sig'),str(file),'exec'),globals().copy())

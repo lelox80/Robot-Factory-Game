@@ -111,50 +111,120 @@ for y in [-.5,10.6,20.6]:
     box((87,y,13.78),(41.8,.26,.4),solid=False)
 zone('06 Hold/Waiting for shipment')
 joints=json.loads((root/'ProductionContinues/Content/RobotMotion/patrol.json').read_text())['cycles'][0][0]
-def sentry(x,y,face):
+def socket(joint,top=False):
+    b=asset('/Game/Breach/SM_A_'+joint).get_bounds()
+    return b.origin.x*.01,b.origin.y*.01,(b.origin.z+(1 if top else -1)*b.box_extent.z)*.01
+
+neck=socket('Neck')
+def sentry(x,y,face,lean=0,turn=0,missing=''):
+    # Breach meshes face local +Y and share a floor pivot. Compensate for
+    # that pivot so a bent neck stays seated on the spine.
+    yaw=face-90
+    def at(a,b,c):
+        t=radians(yaw)
+        return x+a*cos(t)-b*sin(t),y+a*sin(t)+b*cos(t),.01+c
+    base=at(0,0,0)
+    if lean or turn:
+        a,b,c=neck
+        p,t=radians(lean),radians(turn)
+        u=a*cos(p)-c*sin(p)
+        offset=at(a-u*cos(t)+b*sin(t),b-u*sin(t)-b*cos(t),c-a*sin(p)-c*cos(p))
+    side='Left' if missing.startswith('Left') else 'Right'
     for joint in joints:
-        mesh('/Game/Breach/SM_A_'+joint,(x,y,.095),face-90)
-    block((x,y,.94),(.58,.68,1.86))
-    box((x,y,.04),(1.05,1.02,.08),'M_Steel',False)
-for col,x in enumerate([70,72.3,76.4,78.7,82.8,85.1,90.4,92.7,96.8,99.1,103.2]):
-    for row,y in enumerate([-.75,.66,5.4,6.81,8.22,9.63,12.36,13.77,18.16,19.57,20.98,22.39,23.8,25.21]):
-        if (row,col) in [(7,4),(12,3),(5,9),(3,9),(2,9),(9,2),(2,10)]:continue
-        if col in (2,3) and 14.<y<21.4:continue
-        if col in (6,7) and 8.0<y<16.5:continue
-        sentry(x,y,0 if col%2 else 180)
-    for y in [1.5,10.4,14.6,25.95]:
-        box((x,y,.012),(1.2,.042,.016),iron,False)
-    box((x,12,3.56),(.065,27,.09),iron,False)
-    for y in [-1,11,25]:box((x,y,8.8),(.023,.023,10.4),iron,False)
-# Two long shipping racks interrupt the column. Each has a real cross-aisle at its end.
-# They rest on opposite sides of the travelled line and leave the southern run clear.
-for x,lo,hi in ((77.55,14.18,20.72),(91.55,7.77,16.50)):
+        if missing and joint in (missing,side+'ForeArm',side+'Hand'):continue
+        bent=(lean or turn) and joint in ('Neck','Head')
+        mesh('/Game/Breach/SM_A_'+joint,offset if bent else base,
+             yaw+turn if bent else yaw,pitch=lean if bent else 0)
+    if missing:
+        # A sheared actuator and a short loose lead at the remaining socket.
+        a,b,c=socket(missing,True)
+        s=1 if a>0 else -1
+        dp_pipe(at(a,b,c+.02),at(a,b,c-.085),.083,iron)
+        dp_pipe(at(a,b,c-.07),at(a+s*.046,b+.04,c-.19),.022,dp_hazard)
+        dp_pipe(at(a+s*.046,b+.04,c-.19),at(a+s*.04,b+.03,c-.29),.021,iron)
+    block((x,y,.94),(.64,.74,1.86),face)
+    dock(x,y,face)
+
+def dock(x,y,face):
+    a=radians(face)
+    box((x,y,.005),(.80,.89,.01),iron,False,face)
+    for side in (-.34,.34):
+        box((x+.28*cos(a)-side*sin(a),y+.28*sin(a)+side*cos(a),.013),
+            (.17,.048,.007),dp_hazard,False,face)
+
+def rank(start,end,face,count,damage=None):
+    # Damage is assigned to individual slots, including the first units
+    # revealed at a corner. Other ranks keep their factory alignment.
+    for i in range(count):
+        t=i/(count-1)
+        x,y=(a+(b-a)*t for a,b in zip(start,end))
+        sentry(x,y,face,*(damage or {}).get(i,()))
+
+# Opposing banks leave 1.4 m clear. The freight racks close the perimeter
+# shortcuts, while the openings themselves are edged entirely by Type As.
+rank((68,14.98),(73.33,14.98),90,6,{2:(-16,23),5:(32,-17,'LeftForeArm')})
+rank((68,17.02),(75.37,17.02),-90,8,{1:(4,-31),4:(0,0,'RightArm')})
+rank((73.33,10.98),(73.33,13.98),0,4)
+rank((75.37,13.02),(75.37,16.02),180,4,{1:(-34,18),3:(-8,28)})
+rank((73.33,9.98),(81.77,9.98),90,9,{1:(21,37,'LeftArm'),6:(-23,-14)})
+rank((75.37,12.02),(79.73,12.02),-90,5,{2:(-9,48)})
+rank((79.73,13.08),(79.73,17.36),0,5,{2:(0,0,'LeftForeArm')})
+rank((81.77,11.05),(81.77,16.38),180,6,{0:(-37,-24),4:(13,-36)})
+rank((79.73,18.42),(95.99,18.42),-90,16,{1:(6,23),7:(-27,19,'RightForeArm'),13:(17,-41)})
+rank((82.78,16.38),(94.01,16.38),90,12,{2:(-22,-11),6:(30,-16),10:(0,0,'LeftArm')})
+rank((94.01,14.98),(104.43,14.98),90,11,{4:(-4,-35),9:(28,21)})
+rank((95.99,17.02),(106.47,17.02),-90,11,{2:(13,8,'RightArm'),8:(-31,27)})
+rank((104.43,7.56),(104.43,13.92),0,7,{1:(4,24),5:(-17,15,'LeftForeArm')})
+rank((106.47,8.46),(106.47,15.95),180,8,{2:(29,-32),6:(-14,4)})
+
+# The live unit occupies the end slot of this bank, one place beyond its
+# neighbour. Same floor plate, no duplicate inactive body or static blocker.
+rank((90.4,5.45),(90.4,15.32),0,10,{2:(-17,7),7:(8,-12,'RightArm')})
+rank((91.48,7.56),(103.35,7.56),-90,12,{1:(15,26),7:(-26,15,'LeftArm')})
+dock(90.4,4.35,0)
+path(0,[(90.4,4.35,0),(99.1,5.05,0),(106,3,0),(116,3,0),(121.5,3,0),(128,3,3),(134.5,3,6),(136,3,6)])
+
+# Close the shallow offset between rows with real steel stops. Occupied
+# spaces behind the ranks should not look like alternate pedestrian routes.
+for x,y in ((94.01,15.68),(95.99,17.72)):
+    box((x,y,.58),(.17,.17,1.16),iron)
+    for z in (.86,1.04):box((x,y,z),(.18,.18,.08),dp_hazard,False)
+for x,y in ((67,14.8),(67,17.2),(107.43,17.02),(107.43,8.46)):
+    mesh('Cargo',(x,y,0),scale=(.57,.96,1),solid=True)
+for x in (68.5,71,73.5,80.8,83.3,90.4,92.9,95.4,97.9,100.4,102.9,105.4):
+    for y in (-1.25,22.64,24.09):
+        mesh('Cargo',(x,y,0),solid=True)
+        if y!=22.64:mesh('Cargo',(x,y,1.16),solid=True)
+for x,lo,hi in ((77.55,-4,9.44),(77.55,12.56,28),(87.44,-4,15.84),(87.44,18.96,28)):
     length=hi-lo
     n=ceil(length/2.5)
     for k in range(n):
         y=lo+(k+.5)*length/n
         for z in (.15,1.42):
-            mesh('Cargo',(x,y,z),90,(.93,.89,1))
+            mesh('Cargo',(x,y,z),90,((length/n-.17)/1.6,1.72,1))
             box((x,y,z-.09),(1.96,length/n,.16),iron,False)
         for side in (-.97,.97):
             box((x+side,y-length/(2*n),1.53),(.09,.09,3.06),'M_Steel',False)
             box((x+side,y,2.8),(.09,length/n,.14),'M_Steel',False)
     block((x,(lo+hi)*.5,1.4),(2,length,2.8))
     for side in (-.97,.97):box((x+side,hi,1.53),(.09,.09,3.06),'M_Steel',False)
-    point((x,lo-.54 if x<80 else hi+.53,2.45),amber,.91,4.4)
-hold_turns=[(74.35,16),(74.35,11),(80.75,11),(80.75,17.06),(95,17.06),(95,16),(106,16)]
+    end=hi if lo<0 else lo
+    box((x,end,2.53),(1.89,.08,.105),dp_hazard,False)
+    point((x,end+(.28 if lo<0 else -.28),2.42),amber,.73,3.2)
+for x in (70,74.35,80.75,90.4,95,101,105.45):
+    box((x,12,3.56),(.065,27,.09),iron,False)
+    for y in (-1,11,25):box((x,y,8.8),(.023,.023,10.4),iron,False)
+hold_turns=[(74.35,16),(74.35,11),(80.75,11),(80.75,17.4),(95,17.4),(95,16),(105.45,16)]
 for i,(x,y) in enumerate(hold_turns):
     mark('Aisle%d'%i,(x,y,0))
-# One active unit. The open cross aisle at y=3 aligns with the escape stair.
-path(0,[(90.4,3,0),(99.1,3,0),(106,3,0),(116,3,0),(121.5,3,0),(128,3,3),(134.5,3,6),(136,3,6)])
 for x in (73,87,101):
     for y in (3,16):
         dust((x,y,2.8),(10,7,5.3))
     hang(x,15.9,8.2,13.6,cold,5.6,radius=16,angle=31,shadow=x==73)
     point((x,16,3.4),mint,1.1,10)
-for x in [78,94]:
-    hang(x,3,6.6,13.6,cold,3.5,radius=12,angle=33)
-    hang(x,24,7.8,13.6,mint,3,radius=15,angle=37)
+hang(77.55,11,5.25,13.6,cold,3.3,radius=8,angle=35)
+hang(93.7,4.65,6.6,13.6,cold,3.5,radius=12,angle=33)
+for x in [74,94]:hang(x,24,7.8,13.6,mint,3,radius=15,angle=37)
 for x in (81,95):
     point((x,9,2.3),cold,.55,8)
     point((x,22,2.3),cold,.45,8)
@@ -222,8 +292,10 @@ for index,(x,y,z,action) in enumerate([
     (-8.6,2.1,0,'Approach'),(-8.6,3.75,0,'Collect'),(-8.6,5.4,0,'Cast'),
     (-4.09,5.4,0,'Climb'),(-2.39,8.05,4,'Jump'),(-2.4,13.18,4,'Climb'),
     (-.87,14.73,8,'Roof'),(-.87,12,8,''),(2,12,8,''),(36,12,8,'Fall'),
-    (36,16,0,''),(50.5,16,0,''),(50.5,5.45,0,'Use'),(52.62,7.36,0,'Use'),
-    (50.5,8,0,''),(50.5,16,0,''),(60.35,16,0,''),(61.12,14.9,0,'Gate'),(61.12,16,0,''),
+    (36,16,0,''),(47.4,16,0,''),(47.4,17.68,0,''),(50.5,17.68,0,''),
+    (50.5,10.15,3.2,''),(50.5,5.45,3.2,'Use'),(52.62,7.36,3.2,'Use'),
+    (50.5,8,3.2,''),(50.5,10.15,3.2,''),(50.5,17.68,0,''),
+    (52.78,17.68,0,''),(52.78,16,0,''),(60.35,16,0,''),(61.12,14.9,0,'Gate'),(61.12,16,0,''),
     *((x,y,0,'') for x,y in hold_turns),
     (105.44,5.53,0,'Console'),(106,3,0,''),(121.5,3,0,''),(135,3,6,''),
     (148.25,3,6,''),(148.25,10.5,6,''),(162.4,10.5,0,''),

@@ -103,3 +103,9 @@ for y in (11.54,12.46):
 box((53.62,12,10.74),(.16,1.81,.28),iron,False)
 sign('MOTOR ROOM',(53.51,12,10.74),180,.135,white)
 point((52.2,12,10.1),amber,1.45,5)
+
+# Short broken rivulets below the gutter mouths. Anchors are supplied by OpeningReclaim.
+zone('01 Yard/Runoff')
+for n in range(18):
+    droplet=box((-2,0,-2),(.008,.009,.138),'/Game/Kits/Entry/M_Rain',False,key='Rill%d'%n)
+    droplet.static_mesh_component.set_cast_shadow(False)

@@ -86,6 +86,7 @@ void FFactoryOpening::ReleaseUnit()
 {
     if (Transfer) return;
     Transfer=true;
+    TransferTime=0;
     Checkpoint=5;
     Sound("Relay",.55f);
     Atmosphere("TransferL","Slide",.37f,.87f);
@@ -144,7 +145,26 @@ void FFactoryOpening::UpdateReveal(double Dt)
         }
         if (T>=5.5) VentTime=-1;
     }
-    if (!Transfer || Awake || ExitTravel<.27) return;
+    if (!Transfer || Safe) return;
+    const double OldTime=TransferTime;
+    TransferTime+=Dt;
+    // The personnel gate strains against the seals before the drive picks up.
+    // The drive creeps for the first five seconds, then pulls both leaves apart.
+    // The alarm is independent of the drive. The gap clears a capsule after about 6 s.
+    constexpr double TakeUp=5.1;
+    constexpr double Ramp=1.2;
+    constexpr double Finish=2.86;
+    const double Run=TransferTime-TakeUp;
+    if (Run<0)
+        ExitTravel=.20*TransferTime/TakeUp;
+    else if (Run<Ramp)
+        ExitTravel=.20+.145*FMath::Square(Run/Ramp);
+    else
+        ExitTravel=FMath::Min(1.,.345+.655*(Run-Ramp)/Finish);
+    if (TransferTime>=3.28 && OldTime<3.28) Atmosphere("TransferL","Hydraulics",.44f,.67f);
+    if (Run>=.92 && OldTime<TakeUp+.92) Atmosphere("TransferL","Slide",.46f,.81f);
+    if (Run>=Ramp+Finish && OldTime<TakeUp+Ramp+Finish) Atmosphere("TransferR","Latch",.31f,.8f);
+    if (Awake || TransferTime<.56) return;
     Awake=true;
     if (Sounds.Contains("Wake") && !bPeaceful)
     {
@@ -188,7 +208,7 @@ void FFactoryOpening::DrawConsole(int I,int State,bool Hot)
                               TEXT("07   /   TRANSFER"),TEXT("07   /   MANIFEST")};
         const TCHAR* Main[]={TEXT("NIGHT SHIFT"),TEXT("MISSED CALL"),TEXT("CONVEYOR  04"),TEXT("TRANSFER  07"),TEXT("BATCH  016")};
         const TCHAR* Detail[]={TEXT("03:24   /   END OF LOG"),TEXT("03:21   /   S4"),TEXT("BELT STOPPED"),TEXT("PERSONNEL GATE"),TEXT("ON HOLD")};
-        const TCHAR* Read[]={TEXT("3 STILL ON SITE"),TEXT("S4   >   DISPATCH"),TEXT("BYPASS OPEN"),TEXT("GATE OPEN"),TEXT("1 UNIT ONLINE")};
+        const TCHAR* Read[]={TEXT("3 STILL ON SITE"),TEXT("S4   >   DISPATCH"),TEXT("BYPASS OPEN"),State==2?TEXT("PASSAGE CLEAR"):TEXT("GATE OPENING"),TEXT("1 UNIT ONLINE")};
         const TCHAR* Button[]={TEXT("VIEW ROSTER"),TEXT("TRACE CALL"),TEXT("OPEN BYPASS"),TEXT("OPEN GATE"),TEXT("CHECK BATCH")};
         auto Text=[&](const TCHAR* S,double Y,double Scale,FLinearColor C){
             Canvas->K2_DrawText(Font,S,{256,Y},{Scale,Scale},C,0,FLinearColor::Black,{0,0},true,true);
@@ -198,9 +218,11 @@ void FFactoryOpening::DrawConsole(int I,int State,bool Hot)
         Text(Main[I],137,2.1,Ink);
         const bool Operated=State && (I==2 || I==3);
         Text((I==4 && State && !Awake)?TEXT("ALL IN STANDBY"):State?Read[I]:Detail[I],207,1.78,State?Gold:Ink);
-        const auto Colour=Operated?Dim:Hot?Gold:Ink;
+        const auto Colour=I==3 && State==2 ? Ink : Operated?Dim:Hot?Gold:Ink;
         Canvas->K2_DrawBox({23,252},{466,117},Hot?6:3,Colour);
-        Text(Operated?TEXT("UNLOCKED"):State?TEXT("BACK"):Button[I],310,2.19,Colour);
+        const TCHAR* Status=Operated?TEXT("UNLOCKED"):State?TEXT("BACK"):Button[I];
+        if (I==3 && State) Status=State==2?TEXT("OPEN"):TEXT("MOVE TO GATE");
+        Text(Status,310,2.19,Colour);
     }
     UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(World,Context);
 }
@@ -244,7 +266,15 @@ FString FFactoryOpening::UseConsole()
                 }
             }
         }
-        const int State=I==2?int(Open):I==3?int(Transfer):(Viewed & (1<<I))?(I==4 && Awake?2:1):0;
+        int State=(Viewed & (1<<I)) ? (I==4 && Awake ? 2 : 1) : 0;
+        if (I==2) State=int(Open);
+        if (I==3)
+        {
+            // Derive clearance from the two moving leaves, not from end-of-travel.
+            const double Gap=FMath::Abs((Pos("TransferRStop")-Pos("TransferR")).Y-
+                                        (Pos("TransferLStop")-Pos("TransferL")).Y)*Smooth(ExitTravel);
+            State=Gap>=2.*Pawn->GetSimpleCollisionRadius()+5. ? 2 : int(Transfer);
+        }
         DrawConsole(I,State,Hot);
     }
     return Hint;

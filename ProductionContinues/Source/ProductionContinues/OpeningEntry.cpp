@@ -209,5 +209,5 @@ void FFactoryOpening::ShowHUD(const FString& Hint,double Dt,bool Suppressed)
     Hide("Hint",true);
     // Let the reader speak for itself. Keep the fallback for a player facing the shutter.
     const bool ReadingPanel=Hint==TEXT("No power") && Facing("DoorPanel",185,.8);
-    HUD.Draw(ReadingPanel ? FString() : Hint,Hold,LastReserve/SprintCapacity,Health,Dt,Suppressed);
+    HUD.Draw(ReadingPanel ? FString() : Hint,Hold,LastReserve/SprintCapacity,Health,Dt,Suppressed,ReadingSlip);
 }
