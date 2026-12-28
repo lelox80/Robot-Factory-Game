@@ -446,10 +446,50 @@ for i,(x,length,angle) in enumerate(((-2.951,.65,68),(-2.624,.93,82),
     small((x,8.483+dy,3.926-dz),(length,.31,.095),matte,90,-angle)
     small((x,8.475+dy,3.959-dz),(length,.032,.066),iron,90,-angle)
     small((x,8.479+2*dy,3.923-2*dz),(.068,.257,.056),pale,90,-angle)
-    # Opposite edge tore upwards under tension and folded back underneath.
-    small((x,9.641,3.791-(i%3)*.033),(.328,.302,.117),pale,90,25+(i%3)*12)
-    if i%2:
-        small((x,9.771,3.965),(.142,.044,.027),iron,90,4)
+
+# At eye level the torn wearing plate must interrupt the straight edge.
+# Project each lip from its fasteners; keep the centre of the landing clear.
+def torn_plate(root, yaw, tilt, length, width, finish=matte):
+    rise=sin(radians(tilt))
+    run=cos(radians(tilt))
+    def along(s):
+        return (root[0]+s*run*cos(radians(yaw)),root[1]+s*run*sin(radians(yaw)),root[2]+s*rise)
+    small(along(length*.5),(length,width,.061),finish,yaw,tilt)
+    small(along(length-.014),(.032,width+.006,.069),pale,yaw,tilt)
+    return along(length)
+
+
+# The wall end buckled upwards while the unsupported outer lip curled under.
+for x,length,width,tilt,yaw in (
+        (-.412,.79,.34,31,-81),(-.755,.6,.312,24,-83),(-1.04,.474,.211,8,-86),
+        (-1.353,.23,.33,-44,-92),(-1.724,.144,.188,-67,-101),
+        (-2.093,.361,.324,-58,-103),(-2.427,.565,.251,-41,-101),
+        (-2.769,.792,.339,-32,-98),(-3.022,.615,.108,-26,-93)):
+    end=torn_plate((x,9.813,3.966),yaw,tilt,length,width)
+    if x>-.9:
+        torn_plate(end,yaw+5,-36 if x>-.5 else -18,.226,width*.96)
+    elif x<-2.4:
+        torn_plate(end,yaw,-78,.38 if x<-2.7 else .166,width*.93,iron)
+for x,y,width,length,tilt,yaw in ((-.62,8.35,.49,.502,-21,81),(-1.09,8.422,.24,.209,-32,94),
+        (-2.11,8.386,.217,.28,-13,82),(-2.637,8.13,.37,.796,13,112),(-3.009,8.31,.148,.428,31,86)):
+    torn_plate((x,y,3.976),yaw,tilt,length,width)
+# The top rail was dragged inwards, back on itself, with one baluster still attached.
+tube_run([(-3.126,9.791,5.013),(-3.021,9.474,4.997),(-2.829,9.199,4.858),
+          (-2.713,9.132,4.619),(-2.676,9.253,4.189),(-2.629,9.111,3.775)],.078,ochre)
+tube_run([(-3.126,9.791,4.549),(-2.99,9.48,4.505),(-2.671,9.246,4.171),
+          (-2.542,9.001,4.034)],.061,ochre)
+tube_run([(-2.829,9.199,4.858),(-2.891,9.39,4.401)],.048,iron)
+tube_run([(-2.546,9.008,4.037),(-2.476,8.891,3.958)],.046,pale)
+# Part of a conduit ripped off the wall and pulled its fixings out of the landing.
+small((-.344,10.447,4.021),(.19,.132,.052),iron,19)
+small((-.352,10.416,4.06),(.115,.05,.077),pale,19)
+tube_run([(-.344,10.447,3.988),(-.344,10.447,4.066),(-.517,9.951,4.052),(-.718,9.66,4.2),
+          (-.929,9.329,4.273),(-1.155,9.151,4.028),(-1.268,9.197,3.288)],.064,iron)
+tube_run([(-1.267,9.196,3.321),(-1.344,9.174,3.044),(-1.497,9.26,2.966)],.026,ochre)
+for x,y,a in ((-2.441,10.14,8),(-1.085,10.018,-26),(-1.13,9.877,36),(-.907,10.41,47)):
+    small((x,y,4.008),(.133,.059,.013),iron,a)
+    small((x,y,4.024),(.031,.035,.021),pale,a)
+
 for x in (-2.91,-.611):
     tube_run([(x,8.28,3.762),(x,8.843,3.435),(x+.07,9.07,2.184),
               (x+.18,8.618,1.728)],.108,iron)
@@ -459,7 +499,6 @@ for x in (-2.91,-.611):
 for z in (4.549,5.013):
     tube_run([(-3.13,8.387,z),(-3.24,8.668,z-.059),(-3.394,8.864,z-.53),
               (-3.504,8.814,z-1.024),(-3.658,8.518,z-1.55)],.054,iron)
-    tube_run([(-3.119,9.769,z),(-3.271,9.541,z+.033),(-3.37,9.389,z-.101)],.053,iron)
 tube_run([(-3.72,8.598,3.411),(-3.504,8.814,3.071),(-3.449,8.22,2.817)],.056)
 tube_run([(-.353,7.88,4.113),(-.36,8.456,3.828),(-.433,8.948,2.88),
           (-.51,9.224,2.833),(-.46,9.788,3.833)],.039,ochre)
