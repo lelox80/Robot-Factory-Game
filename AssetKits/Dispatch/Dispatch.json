@@ -1,0 +1,184 @@
+{
+  "Pier600": {
+    "size": [
+      100,
+      100,
+      600
+    ],
+    "center": [
+      0,
+      0,
+      300.0
+    ],
+    "tile": null,
+    "triangles": 1240
+  },
+  "Truss1200": {
+    "size": [
+      1200,
+      60,
+      160
+    ],
+    "center": [
+      0,
+      0,
+      80.0
+    ],
+    "tile": null,
+    "triangles": 1340
+  },
+  "StripLight": {
+    "size": [
+      150,
+      32,
+      24
+    ],
+    "center": [
+      0,
+      0,
+      12.0
+    ],
+    "tile": null,
+    "triangles": 412
+  },
+  "Cargo": {
+    "size": [
+      160,
+      100,
+      116
+    ],
+    "center": [
+      0,
+      0,
+      58.0
+    ],
+    "tile": null,
+    "triangles": 458
+  },
+  "Trolley": {
+    "size": [
+      160,
+      82,
+      145
+    ],
+    "center": [
+      0,
+      0,
+      72.5
+    ],
+    "tile": null,
+    "triangles": 848
+  },
+  "Breaker": {
+    "size": [
+      30,
+      80,
+      132
+    ],
+    "center": [
+      15.0,
+      0,
+      66.0
+    ],
+    "tile": null,
+    "triangles": 354
+  },
+  "Extractor": {
+    "size": [
+      35,
+      175,
+      160
+    ],
+    "center": [
+      17.5,
+      0,
+      80.0
+    ],
+    "tile": null,
+    "triangles": 544
+  },
+  "UtilityRun": {
+    "size": [
+      65,
+      600,
+      125
+    ],
+    "center": [
+      32.5,
+      0,
+      62.5
+    ],
+    "tile": null,
+    "triangles": 1628
+  },
+  "RibPanel": {
+    "size": [
+      12,
+      300,
+      400
+    ],
+    "center": [
+      6.0,
+      0,
+      200.0
+    ],
+    "tile": null,
+    "triangles": 516
+  },
+  "Rack1500": {
+    "size": [
+      200,
+      400,
+      1500
+    ],
+    "center": [
+      0,
+      0,
+      750.0
+    ],
+    "tile": null,
+    "triangles": 2702
+  },
+  "Slab400": {
+    "size": [
+      400,
+      400,
+      20
+    ],
+    "center": [
+      0,
+      0,
+      10.0
+    ],
+    "tile": "Floor",
+    "triangles": 12
+  },
+  "Wall400": {
+    "size": [
+      20,
+      400,
+      400
+    ],
+    "center": [
+      0,
+      0,
+      200.0
+    ],
+    "tile": "Wall",
+    "triangles": 12
+  },
+  "Steel400": {
+    "size": [
+      400,
+      400,
+      20
+    ],
+    "center": [
+      0,
+      0,
+      10.0
+    ],
+    "tile": "Steel",
+    "triangles": 12
+  }
+}
