@@ -230,7 +230,8 @@ void FFactoryOpening::UpdateCab(double Dt)
         NextHoist=Time+.23;
         if (Time>NextBrake)
         {
-            Bang("Latch",Now+FVector(0,0,190),.33f,.71f);
+            if (Sounds.Contains("CraneBrake")) Bang("CraneBrake",Now+FVector(0,0,190),.38f,1.f);
+            else Bang("Latch",Now+FVector(0,0,190),.33f,.71f);
             NextBrake=Time+.57;
         }
     }
@@ -240,7 +241,7 @@ void FFactoryOpening::UpdateCab(double Dt)
         const FVector H=Crane.Hook();
         Bang("Chain",H,.86f,.83f);
         if (Driving) Sound("Relay",.42f,Crane.Load().IsNone()?.81f:1.13f);
-        for (int I=1;I<4;++I) Units[I].HearImpact(H);
+        for (int I=1;I<UE_ARRAY_COUNT(Units);++I) Units[I].HearImpact(H);
     }
     else if (Grip) Sound("Latch",.27f,.58f);
     if (!Secured && Crane.Clear() && !Driving)

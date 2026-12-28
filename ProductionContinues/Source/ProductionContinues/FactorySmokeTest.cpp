@@ -434,6 +434,26 @@ void FArrival::TestFrame(int Step)
         Place({-1715,710,100},90);
         Pressed.Add(EKeys::C);
     }
+    if (Step>=3411 && Step<=3421) Held.Add(EKeys::RightShift);
+    if (Step==3413) Expect(CurrentGait()==Factory::EGait::Sneak,TEXT("Shift alone keeps sneak"));
+    if (Step>=3413 && Step<=3421)
+    {
+        Held.Add(EKeys::W);
+        Pawn->AddMovementInput(FVector(0,1,0),1.);
+    }
+    if (Step==3414) Expect(CurrentGait()==Factory::EGait::Sprint && Movement->IsMovingOnGround(),
+                          TEXT("Shift and forward sprint directly from sneak"));
+    if (Step==3421)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Rising sprint %.1f cm/s, cap %.1f"),Movement->Velocity.Y,Movement->MaxWalkSpeed);
+        Expect(CurrentGait()==Factory::EGait::Sprint && Movement->Velocity.Y>250.,
+               TEXT("Accelerate beyond walking pace from crouch"));
+    }
+    if (Step==3423)
+    {
+        Expect(CurrentGait()==Factory::EGait::Walk,TEXT("Sprint release stays upright"));
+        Pressed.Add(EKeys::C);
+    }
     if (Step==3425)
     {
         Expect(CurrentGait()==Factory::EGait::Sneak,TEXT("yard sneak"));

@@ -3,6 +3,7 @@
 Set OPENING_AUDIO_SOURCE to a folder of approved WAVs outside the checkout.
 Plain Python checks the sources only. In Unreal, run this script to import,
 then use -VerifyOpeningAudio in a fresh commandlet to verify saved SoundWaves.
+Use OPENING_AUDIO_SET=highbay with its own source directory to import the optional high bay set.
 Keep individual WAVs and SoundWaves out of public source control.
 """
 
@@ -24,13 +25,16 @@ LENGTHS = {
     "Lock": 0.4,
 }
 LOOPS = {"DispatchAir", "Rain"}
+if os.environ.get("OPENING_AUDIO_SET") == "highbay":
+    LENGTHS = {"ServoStep": .32, "StrikeDrive": .40, "CraneBrake": .85, "HighBay": 43.0}
+    LOOPS = {"HighBay"}
 
 
 def verify_sources(folder):
     for key, duration in LENGTHS.items():
         path = folder / f"A_{key}.wav"
         with wave.open(str(path), "rb") as src:
-            channels = 2 if key == "Rain" else 1
+            channels = 2 if key in {"Rain", "HighBay"} else 1
             if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (channels, 2, 48000):
                 raise ValueError(f"{path.name} requires 48 kHz PCM16 with {channels} channel(s)")
             frames = round(duration * 48000)

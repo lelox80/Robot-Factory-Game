@@ -14,6 +14,9 @@
 #include "Serialization/JsonSerializer.h"
 #include "Sound/SoundAttenuation.h"
 
+constexpr double SentinelEyeHeight = 162.;
+constexpr double SentinelMeleeHeight = 75.;
+
 // Share only immutable, local-space animation samples across instances. Materials,
 // sound assets and component lifetimes remain bound to the owning game/world.
 struct FOpeningMotion
@@ -89,7 +92,7 @@ bool FOpeningSentinel::Setup(FFactoryGame& Game, AActor* Body, const TArray<FVec
     {
         auto Data = MakeShared<FOpeningMotion>();
         if (!Data->Read(TEXT("patrol.json"),Data->Walk,&Data->WalkStride) ||
-            !Data->Read(TEXT("zombie_run.json"),Data->Run,&Data->RunStride) ||
+            !Data->Read(TEXT("run.json"),Data->Run,&Data->RunStride) ||
             !Data->Read(TEXT("actuator.json"),Data->Swing,nullptr))
         {
             UE_LOG(LogTemp,Error,TEXT("Opening: invalid Type A motion data"));
@@ -259,7 +262,7 @@ void FOpeningSentinel::UpdateOptics(double WakePitch, double WakeYaw)
     const double Scan = Alert ? 0. : 5.*FMath::Sin(T);
     const FRotator Aim = IsWaking() ? FRotator(-10.+WakePitch,Yaw+WakeYaw,0) :
         FRotator(Alert ? -10. : -14.+1.8*FMath::Sin(T*.73),Yaw+Scan,0);
-    const FVector From = Feet+FVector(0,0,162);
+    const FVector From = Feet+FVector(0,0,SentinelEyeHeight);
     const FVector Origin = Lens->GetComponentLocation()+Aim.Vector()*5.;
     FHitResult Hit;
     FCollisionQueryParams Query(NAME_None,false,G->Pawn);
@@ -404,7 +407,7 @@ void FOpeningSentinel::Sound(FName Key, float Volume, float Pitch)
 
 bool FOpeningSentinel::Sees(bool bLit) const
 {
-    const FVector Eyes = Feet+FVector(0,0,162);
+    const FVector Eyes = Feet+FVector(0,0,SentinelEyeHeight);
     const FVector To = G->Eye-Eyes;
     const bool Alert = State!=EState::Patrol;
     const bool Low = G->CurrentGait()==Factory::EGait::Crawl || G->CurrentGait()==Factory::EGait::Sneak;
@@ -412,10 +415,20 @@ bool FOpeningSentinel::Sees(bool bLit) const
     if (To.SizeSquared()>Range*Range) return false;
     const FVector Facing = FRotator(0,Yaw,0).Vector();
     if (To.SizeSquared2D()>105.*105. && (Facing|To.GetSafeNormal2D()) < (Alert ? .38 : .64)) return false;
+    // Keep the transfer hunter and steps within melee height unchanged.
+    // The high bay patrol looks up about 9 degrees, or 12 during pursuit.
+    const FVector Body = G->Pawn->GetActorLocation();
+    const bool Above = !bFast && Body.Z-G->Pawn->GetSimpleCollisionHalfHeight()>Feet.Z+SentinelMeleeHeight;
+    const double Rise = IsChasing() ? .21 : .16;
     const FCollisionQueryParams Q(NAME_None,false,G->Pawn);
-    // A tall crate fully masks both samples; low clutter can reveal the head.
-    return !G->World->LineTraceTestByChannel(Eyes,G->Eye,ECC_Visibility,Q) ||
-           !G->World->LineTraceTestByChannel(Eyes,G->Pawn->GetActorLocation(),ECC_Visibility,Q);
+    auto Visible = [&](const FVector& Sample)
+    {
+        // Test each ray separately. A concealed torso cannot make an
+        // exposed head above the cone visible over a shelf.
+        if (Above && Sample.Z-Eyes.Z>Rise*FVector::Dist2D(Eyes,Sample)) return false;
+        return !G->World->LineTraceTestByChannel(Eyes,Sample,ECC_Visibility,Q);
+    };
+    return Visible(G->Eye) || Visible(Body);
 }
 
 void FOpeningSentinel::Track(FVector Point, bool bChase)
@@ -455,10 +468,18 @@ void FOpeningSentinel::Resume()
     Memory = Stalled = Repath = 0;
     Path.Reset();
     double Best = MAX_dbl;
+    bool HasClear=false;
     for (int32 I=0; I<Patrol.Num(); ++I)
     {
         const double Dist = FVector::DistSquared(Feet,Patrol[I]);
-        if (Dist < Best) { Index = I; Best = Dist; }
+        // A shelf can separate the closest waypoint from a search position.
+        const bool Reachable=bFast || Clear(Feet,Patrol[I]);
+        if ((Reachable && !HasClear) || (Reachable==HasClear && Dist<Best))
+        {
+            Index=I;
+            Best=Dist;
+            HasClear=Reachable;
+        }
     }
 }
 
@@ -625,7 +646,9 @@ double FOpeningSentinel::Move(FVector Destination, double Dt, double Speed)
     if (Stalled>1.8 && State==EState::Patrol && Patrol.Num()>1)
     {
         Direction = -Direction;
-        Index = FMath::Clamp(Index+Direction,0,Patrol.Num()-1);
+        if (!Patrol.IsValidIndex(Index+Direction)) Direction=-Direction;
+        Index+=Direction;
+        Path.Reset();
         Repath = Stalled = 0;
     }
     return 0;
@@ -659,19 +682,23 @@ bool FOpeningSentinel::Tick(double Dt, bool bLit, bool bHidden)
         Sense = Distance<400 ? .045 : (Distance<2800 ? .105 : .29);
         bSeeing = Sees(bLit);
         const bool Heard = G->NoiseRadius>0 && Distance<=G->NoiseRadius*(State==EState::Patrol ? 1. : 1.25);
-        if (bSeeing || Heard)
+        // Footsteps overhead can prompt investigation, but cannot keep a
+        // blind pursuit locked to someone running along the racks.
+        const bool Overhead = !bFast && PlayerFeet.Z>Feet.Z+SentinelEyeHeight;
+        if (bSeeing || (Heard && !(Overhead && IsChasing())))
             Track(PlayerFeet,bSeeing || State==EState::Chase);
     }
 
     const double BeforeYaw = Yaw;
     bool Hit = false;
-    const bool Close = Distance<122 && FMath::Abs(Feet.Z-PlayerFeet.Z)<75;
+    const bool Close = Distance<122 && FMath::Abs(Feet.Z-PlayerFeet.Z)<SentinelMeleeHeight;
     if (Strike<0 && bSeeing && Close && Cooldown<=0 && Sees(bLit))
     {
         Strike = 0;
         Cooldown = 1.4;
         Yaw = (PlayerFeet-Feet).Rotation().Yaw;
-        Sound("Latch",.5f,1.22f);
+        if (G->Sounds.Contains("StrikeDrive")) Sound("StrikeDrive",.60f);
+        else Sound("Latch",.5f,1.22f);
     }
 
     double Moved = 0;
@@ -731,9 +758,15 @@ bool FOpeningSentinel::Tick(double Dt, bool bLit, bool bHidden)
     StrideBlend = FMath::Clamp(StrideBlend+(Moved>.01 ? 8. : -8.)*Dt,0.,1.);
     const bool Running = RunBlend>.5;
     const double NextPhase = Phase+Moved/(Running ? Clips->RunStride : Clips->WalkStride);
-    if (int32(OldPhase*2+.5)!=int32(NextPhase*2+.5))
+    // The retargeted run lands near frames 5 and 13 of 15.
+    const double ContactOffset=Running ? .3 : .5;
+    if (int32(OldPhase*2+ContactOffset)!=int32(NextPhase*2+ContactOffset))
+    {
+        const bool Servo=G->Sounds.Contains("ServoStep");
+        if (Servo) Sound("ServoStep",Running ? .46f : .32f,SoundIndex%2 ? 1.06f : .93f);
         Sound(Factory::Indexed(Running ? TEXT("Metall_Rennen_") : TEXT("Metall_Gehen_"),
-                               (SoundIndex++%4)+1),Running ? .77f : .49f);
+                               (SoundIndex++%4)+1),(Running ? .77f : .49f)*(Servo ? .78f : 1.f));
+    }
     Phase = Factory::Wrap(NextPhase,1.);
     if (Moved>0 || Yaw!=BeforeYaw)
         Marker->SetActorLocationAndRotation(Feet,FRotator(0,Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);

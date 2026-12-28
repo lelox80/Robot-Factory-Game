@@ -249,7 +249,7 @@ void FFactoryGame::Update(double Dt)
             Pressed.Add(Key);
     };
     for (const FKey &Key : {EKeys::E, EKeys::R, EKeys::F1, EKeys::F2, EKeys::C, EKeys::LeftShift,
-                            EKeys::RightShift, EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::SpaceBar,
+                            EKeys::RightShift, EKeys::W, EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::SpaceBar,
                             EKeys::Enter, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right})
         Read(Key);
     for (const auto &Row : Rows)

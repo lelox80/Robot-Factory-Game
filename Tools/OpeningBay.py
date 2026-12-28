@@ -31,7 +31,8 @@ floor(144, 150, -1.6, 12, 6, mat='M_Steel')
 rail(144.14, -1.52, 149.93, -1.52, 6)
 rail(149.93, -1.52, 149.93, 9.3, 6)
 rail(149.93, 11.7, 149.93, 11.94, 6)
-rail(144.14, 11.94, 149.93, 11.94, 6)
+rail(144.14, 11.94, 146.60, 11.94, 6)
+rail(149, 11.94, 149.93, 11.94, 6)
 for _bx in (144.85, 149.58):
     for _by in (-1.04, 8.79, 11.5):
         mesh('Pier600', (_bx, _by, 0), scale=(.54, .54, .96), solid=True)
@@ -45,6 +46,17 @@ sign('PICKING', (144.24, 8.75, 8.05), yaw=0, size=.28, color=amber)
 sign('08', (150.09, 3, 4.62), yaw=0, size=.85, color=amber)
 box((149.88, 3, 4.62), (.36, 3.2, 1.6), solid=False)
 point((146.7, 4.6, 8.1), color=cold, power=.30, radius=4.5)
+
+# Each maintenance run replaces the plinths of two adjoining bays.
+# Raise their actual UBX bases but keep the crowns at the same height.
+_runs = ((163, 18, 1, 0), (170, 10, 1, 0), (178, 14, 1, 0), (174, -3.5, 0, -1))
+_raised = {(x+dx*t, y+dy*t) for x, y, dx, dy in _runs for t in (-2, 2)}
+
+
+def stock_rack(x, y, yaw, scale):
+    base = 1.20 if (x, y) in _raised else 0
+    mesh('Rack1500', (x, y, base), yaw=yaw, scale=(1, 1, scale-base/15), solid=True)
+
 
 # The cross aisle between returns and dispatch leads to the S4 gate.
 # Different pallet count and orientation between the intake and dispatch banks.
@@ -63,8 +75,7 @@ for _bi, _bx in enumerate(range(174, 215, 4)):
             continue
         if _bj == 2 and _bx > 182:
             continue
-        mesh('Rack1500', (_bx, _by, 0), yaw=180*((_bi+_bj) % 2),
-             scale=(1, 1, (.84, .82, .76, .71)[_bi % 4]), solid=True)
+        stock_rack(_bx, _by, 180*((_bi+_bj) % 2), (.84, .82, .76, .71)[_bi % 4])
     if _bx < 184 or _bx > 188:
         sign('B%02d' % (_bi+1), (_bx, .56 if _bx < 184 else -3.44, 3.2),
              yaw=90, size=.46, color=cold)
@@ -72,6 +83,11 @@ for _bi, _bx in enumerate(range(174, 215, 4)):
 # Deep storage. The west bank frames two entrances to the local-power bay.
 # East of the patrol turn the low picking bays take the place of five aisles.
 zone('08 High bay/C - Deep storage')
+# Cap the walkable bays on their existing solid footprint. Only the four
+# C2 bays at the gallery end are lower than the normal stock line.
+_gallery_tops = {(147, 14): 7.16, (151, 14): 8.90, (155, 14): 10.65, (161, 14): 10.65,
+                 (161, 18): 10.65, (165, 18): 10.65, (171, 18): 10.65, (175, 18): 10.65,
+                 (176, 22): 12.60, (180, 22): 12.60}
 for _bi, (_by, _bblocks) in enumerate((
         (10, ((166, 2), (177, 2), (193, 1), (197, 1))),
         (14, ((145, 3), (159, 3), (174, 2))),
@@ -80,9 +96,88 @@ for _bi, (_by, _bblocks) in enumerate((
         (26, ((145, 3), (160, 3), (185, 3), (200, 1), (211, 1))))):
     for _bj, (_bx, _bcount) in enumerate(_bblocks):
         for _bk in range(_bcount):
-            mesh('Rack1500', (_bx+2+4*_bk, _by, 0), yaw=90+180*((_bi+_bj+_bk) % 2),
-                 scale=(1, 1, (.77, .83, .71, .84, .79)[_bi]), solid=True)
+            _cx = _bx+2+4*_bk
+            _cap = _gallery_tops.get((_cx, _by))
+            _scale = _cap/15 if _cap else (.77, .83, .71, .84, .79)[_bi]
+            stock_rack(_cx, _by, 90+180*((_bi+_bj+_bk) % 2), _scale)
+            if _cap:
+                box((_cx, _by, _cap-.045), (4, 2, .09), 'M_Steel', False)
+                for _side in (-1, 1):
+                    box((_cx, _by+_side, _cap-.14), (4, .024, .20), iron, False)
         sign('C%d-%02d' % (_bi+1, _bj+1), (_bx-.05, _by, 2.54), yaw=180, size=.27, color=amber)
+
+# One continuous soffit and two side plates leave a 1.64 x .94 m bore.
+# Both ends have low marker lamps independent of the switchable grid.
+zone('08 High bay/Under-rack service runs')
+for _cx, _cy, _dx, _dy in _runs:
+    _yaw = 0 if _dx else -90
+    # Keep the cover tag on the load-bearing slab alone, outside the
+    # instanced stock and the runtime kit bindings.
+    _soffit = actor(u.StaticMeshActor, 'Service run soffit', (_cx, _cy, 1.07), _yaw, tags=['CrawlCover'])
+    setmesh(_soffit.static_mesh_component, cube, 'M_Steel', True)
+    _soffit.set_actor_scale3d(V(8, 2, .26))
+    for _side in (-1, 1):
+        box((_cx-_dy*_side*.91, _cy+_dx*_side*.91, .47), (8, .18, .94), iron, yaw=_yaw)
+    for _end in (-1, 1):
+        _fx, _fy = _end*_dx, _end*_dy
+        _ex, _ey = _cx+4*_fx, _cy+4*_fy
+        _face = _yaw + (180 if _end < 0 else 0)
+        for _side in (-1, 1):
+            _px, _py = _ex-_fy*_side*.91, _ey+_fx*_side*.91
+            box((_px+.01*_fx, _py+.01*_fy, .47), (.03, .15, .94),
+                '/Game/Kits/Entry/M_Cable', False, yaw=_face)
+            box((_px+.03*_fx, _py+.03*_fy, .37), (.023, .074, .43), tube, False, yaw=_face)
+            box((_ex+.01*_fx-.60*_side*_fy, _ey+.01*_fy+.60*_side*_fx, 1.02),
+                (.03, .43, .048), tube, False, yaw=_face)
+        sign('0.94 m', (_ex+.025*_fx, _ey+.025*_fy, 1.07), yaw=_face, size=.16, color=cold)
+        point((_ex+.27*_fx, _ey+.27*_fy, .51), color=cold, power=.86, radius=2.65)
+
+# A short picking apron meets the opening in the gallery rail. The top and
+# the face are one solid for hand traces. Keep the floor lane clear beneath.
+zone('08 High bay/C2 - Gallery pick')
+mark('RightBlackout', (147.8, 12, 7.16))
+box((147.8, 12.5, 6.56), (2.40, 1, 1.20))
+for _bx in (146.72, 148.88):
+    box((_bx, 12.5, 5.57), (1.43, .14, .14), iron, False, yaw=90, pitch=-47)
+    box((_bx, 12.01, 6.55), (.14, .06, 1.15), iron, False)
+box((147.8, 11.98, 7.06), (1.82, .045, .066), tube, False)
+sign('C2   /   PICK', (147.8, 11.97, 6.69), yaw=-90, size=.235, color=cold)
+point((147.8, 11.63, 7.71), color=amber, power=1.12, radius=4.2)
+for _bx, _bz in ((149, 7.16), (153, 8.90)):
+    box((_bx-.02, 14, _bz+1.63), (.043, 1.36, .061), tube, False)
+point((152.58, 14.44, 10.86), color=cold, power=1.05, radius=5.1)
+
+# Two interrupted roller runs. Jump the 95 cm gaps or pull back onto
+# either lip from the dropped bed. Both patrol lanes remain open below.
+for _bx, _by in ((158, 14), (168, 18)):
+    for _side in (-1, 1):
+        box((_bx+_side*.7375, _by, 10.05), (.525, 2, 1.20))
+        box((_bx+_side*.542, _by, 10.654), (.082, 1.92, .008), iron, False)
+    box((_bx, _by, 9.40), (.95, 2, .28))
+    for _dx in (-.33, -.11, .11, .33):
+        box((_bx+_dx, _by, 9.54), (.11, 1.92, .04), iron, False)
+    for _dy in (-.95, .95):
+        box((_bx, _by+_dy, 9.17), (2.08, .10, .22), iron, False)
+    point((_bx+.74, _by, 11.02), color=amber, power=.86, radius=4.2)
+floor(161, 163, 15, 17, 10.65, mat='M_Steel')
+floor(174.5, 176.5, 19, 21, 10.65, mat='M_Steel')
+for _bx, _by in ((162, 16), (175.5, 20)):
+    for _side in (-1, 1):
+        box((_bx+_side*.89, _by, 10.27), (.16, 2, .36), iron)
+    rail(_bx+.94, _by-1, _bx+.94, _by+1, 10.65)
+box((175.50, 20.98, 12.49), (1.52, .043, .066), tube, False)
+point((175.50, 20.48, 12.85), color=cold, power=1.08, radius=5.2)
+
+# Turn above the local-power roof. The last five steps land flush on
+# C5, outside the hoist footprint of both rear receiving stacks.
+floor(180, 182, 23, 27, 12.60, mat='M_Steel')
+for _bx in (180.10, 181.90):
+    box((_bx, 25, 12.18), (.18, 4, .44))
+rail(180.06, 23, 180.06, 26.94, 12.60)
+rail(180.06, 26.94, 182, 26.94, 12.60)
+rail(181.94, 23, 181.94, 25, 12.60)
+stairs(182, 185, 26, 2, 12.60, 11.85)
+point((181.25, 25.88, 13.66), color=amber, power=1.05, radius=5.6)
 
 # Every loose load, including the ones on the racks, belongs to the same
 # pickable series. The default NoTraversal tag is for doors and fixtures.
@@ -443,7 +538,6 @@ mark('Clear', (166.5, -17.5, 0), yaw=-90)
 # Centre lines retain at least .8 m to the nearest solid rack or pallet.
 zone('08 High bay/Patrol markers')
 path(1, [(158, 16, 0), (183.5, 16, 0), (183.5, 24, 0), (158, 24, 0)])
-path(2, [(184, -8.35, 0), (212, -8.35, 0), (212, -2.22, 0), (184, -2.22, 0)])
 path(3, [(192.5, 5.9, 0), (164.2, 5.9, 0), (164.2, 1.8, 0), (192.5, 1.8, 0)])
 
 
@@ -492,13 +586,20 @@ bay_route('StairWalk', [
     (213.50, 13.34, 5.52), (213.50, 11.06, 5.52), (204.93, 11.06, 8.68),
     (204.93, 8.78, 8.68), (213.50, 8.78, 11.84), (213.50, 6.50, 11.84),
     (205.66, 6.50, 15), (204, 6.30, 15)])
+_c5_return = [(199.31, 26, 10.27, 'Grip'), (202, 26, 11.85), (204.95, 26, 10.27),
+              (204.95, 22.65, 10.27), (202.75, 22.65, 10.27)]
+bay_route('RightWalk', [
+    (148.60, 3, 6), (147.80, 11.31, 6, 'Step'), (147.80, 14, 7.16),
+    (148.31, 14, 7.16, 'Grip'), (152.31, 14, 8.90, 'Grip'),
+    (157.195, 14, 10.65, 'Jump'), (162, 14, 10.65), (162, 18, 10.65),
+    (167.195, 18, 10.65, 'Jump'), (175.50, 18, 10.65),
+    (175.50, 20.31, 10.65, 'Grip'), (175.50, 22, 12.60),
+    (181, 22, 12.60), (181, 26, 12.60), (191, 26, 11.85), *_c5_return])
 bay_route('AltWalk', [
     (186.25, 20.91, 0, 'Grip'), (186.25, 22.66, 1.71), (187.21, 22.66, 1.71, 'Grip'),
     (188.71, 22.66, 3.43, 'Grip'), (192.01, 22.66, 5.17, 'Grip'),
     (194.61, 22.66, 6.92, 'Grip'), (197.01, 22.66, 8.52, 'Grip'),
-    (199.31, 22.66, 10.27), (199.31, 26, 10.27, 'Grip'),
-    (202, 26, 11.85), (204.95, 26, 10.27),
-    (204.95, 22.65, 10.27), (202.75, 22.65, 10.27)])
+    (199.31, 22.66, 10.27), *_c5_return])
 bay_route('EastWalk', [
     (211, 16.28, 0, 'Grip'), (211, 18.40, 1.71, 'Grip'),
     (211, 20.91, 3.43, 'Grip'), (211, 22.66, 5.17), (210.04, 22.66, 5.17, 'Grip'),
@@ -510,3 +611,6 @@ bay_route('DockWalk', [
     (162, -3.39, 8.68), (162, -5, 8.68), (153.16, -5, 5.52),
     (153.16, -3.39, 5.52), (162, -3.39, 2.36), (164.5, -3.39, 0),
     (166.50, -3.39, 0), (166.50, -17.50, 0)])
+for _i, (_cx, _cy, _dx, _dy) in enumerate(_runs):
+    for _key, _along in (('In', -5), ('Mid', 0), ('Out', 5)):
+        mark('Crawl%s%d' % (_key, _i), (_cx+_along*_dx, _cy+_along*_dy, 0), yaw=0 if _dx else -90)

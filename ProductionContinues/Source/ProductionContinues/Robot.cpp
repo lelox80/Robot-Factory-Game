@@ -91,7 +91,7 @@ bool FRobot::Setup(FFactoryGame &Owner, FHideouts &Hideouts)
             Cover.Emplace(FVector2D(Box.Min), FVector2D(Box.Max));
     }
     if (!LoadMotion(TEXT("actuator.json"), nullptr) || !LoadMotion(TEXT("patrol.json"), &Walk) ||
-        !LoadMotion(TEXT("zombie_run.json"), &Run))
+        !LoadMotion(TEXT("run.json"), &Run))
     {
         UE_LOG(LogTemp, Error, TEXT("Invalid Type A motion data or missing mechanical parts"));
         return false;

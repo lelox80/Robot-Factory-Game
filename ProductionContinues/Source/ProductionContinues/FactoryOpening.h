@@ -55,6 +55,7 @@ class FFactoryOpening final : public FFactoryGame
     int BayLeg=0, BayMode=0, BayAt=0, CabShotFrame=0;
     int StrikesBefore=0, BayStage=0;
     bool InBayWalk=false;
+    void CheckCrawl(int Frame);
     void CheckCrane(int Frame);
     void WalkBay();
     void CraneReview();
@@ -64,7 +65,8 @@ class FFactoryOpening final : public FFactoryGame
     FOpeningHands Hands;
     FHideouts Hideouts;
     FOpeningLamp Lamp;
-    FOpeningSentinel Units[4];
+    static constexpr int GuardIds[] = {0,1,3};
+    FOpeningSentinel Units[UE_ARRAY_COUNT(GuardIds)];
     FOpeningHUD HUD;
     FOpeningRecovery Recovery;
     TWeakObjectPtr<class UTextRenderComponent> PanelLabel;
@@ -110,7 +112,8 @@ class FFactoryOpening final : public FFactoryGame
     void ShowHUD(const FString& Hint,double Dt,bool Suppressed=false);
     bool Facing(FName Name,double Radius,double Cone=.65) const;
     FString Entrance(bool Press,double Dt);
-    TWeakObjectPtr<class UAudioComponent> Rain, Hum, Air, Winch, Wake;
+    TWeakObjectPtr<class UAudioComponent> Rain, Hum, Air, Winch, Wake, Underscore;
+    double ScoreLevel=0;
     TArray<TStrongObjectPtr<USoundBase>> LocalSounds;
     TArray<TWeakObjectPtr<AActor>> Grid;
     TMap<FName,FTransform> Base;
@@ -119,6 +122,7 @@ class FFactoryOpening final : public FFactoryGame
     bool Near(FName Key, double Radius=220.) const;
     void JumpTo(int Index,bool Retry=false);
     void Fixtures();
+    bool UnderRack() const;
     void GridPower(bool Power);
     void Environment(double Dt);
     void Advance(double Dt);

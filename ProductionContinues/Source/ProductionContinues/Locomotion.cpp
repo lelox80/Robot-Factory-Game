@@ -60,6 +60,15 @@ void FFactoryGame::Locomotion(double Dt, bool Concealed)
         }
     }
     const bool Sprint = Held.Contains(EKeys::LeftShift) || Held.Contains(EKeys::RightShift);
+    // Only commit the stance change after the existing headroom sweep succeeds.
+    // Keep retrying while both keys are held, even when Shift was pressed first.
+    if (Stance != EGait::Walk && Sprint && Held.Contains(EKeys::W) &&
+        !Held.Contains(EKeys::C) && !bExhausted)
+    {
+        ChangeStance(EGait::Sprint);
+        if (Gait == EGait::Sprint)
+            Stance = EGait::Walk;
+    }
     EGait Desired = Stance == EGait::Walk && Sprint && !bExhausted ? EGait::Sprint : Stance;
     if (Desired != Gait)
         ChangeStance(Desired);

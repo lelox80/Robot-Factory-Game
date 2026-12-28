@@ -26,6 +26,105 @@ void FFactoryOpening::BenchLift()
     }
 }
 
+// Walk each passage with the actual capsule. Enter the last one in full
+// view of the cross-aisle patrol, with real damage enabled.
+void FFactoryOpening::CheckCrawl(int Frame)
+{
+    if (Frame<5) return;
+    const int Run=(Frame-5)/1460, T=(Frame-5)%1460;
+    if (Run==4)
+    {
+        if (T==0)
+        {
+            JumpTo(8);
+            Place(Units[1].Position()+FVector(410,0,500+StandingHalfHeight),180);
+        }
+        if (T==14)
+        {
+            Expect(!Units[1].IsChasing(),TEXT("No acquisition above the shelf"));
+            Place(Units[1].Position()+FVector(410,0,StandingHalfHeight+2),180);
+        }
+        if (T==33) Expect(Units[1].IsChasing(),TEXT("Same approach visible on the floor"));
+        // Allow the capsule to land before pressing C. Airborne input is intentionally ignored.
+        if (T==28) Pressed.Add(EKeys::C);
+        if (T>=28 && T<49) Held.Add(EKeys::C);
+        if (T==49) Expect(CurrentGait()==EGait::Crawl && Health==100,
+            TEXT("Enter exposed crawl before the first hit"));
+        if (T==134)
+        {
+            Expect(CurrentGait()==EGait::Crawl && Health<100 && !UnderRack(),
+                TEXT("Crawling in the open does not protect from a strike"));
+            FinishTest();
+        }
+        return;
+    }
+    const FVector Start=Pos(Indexed(TEXT("CrawlIn"),Run));
+    const FVector Mid=Pos(Indexed(TEXT("CrawlMid"),Run));
+    const FVector Exit=Pos(Indexed(TEXT("CrawlOut"),Run));
+    const FVector Direction=(Exit-Start).GetSafeNormal2D();
+    const bool Live=Run==3;
+    if (T==0)
+    {
+        if (Live)
+        {
+            Action("CoverTest");
+            Expect(FVector::Dist2D(Feet(),Start)<5 && Dark && Checkpoint==7,TEXT("F10 under-rack start"));
+            // Begin on the open patrol line. The cart alongside the aperture
+            // can occlude a stationary worker who starts beside the sign.
+            const FVector Lane=Start+Direction*((Pos("Guard3")-Start)|Direction);
+            Place(Lane+FVector(0,0,StandingHalfHeight+2),Direction.Rotation().Yaw);
+            BayAt=0;
+        }
+        else
+        {
+            JumpTo(8);
+            Place(Start+FVector(0,0,StandingHalfHeight+2),Direction.Rotation().Yaw);
+        }
+        bLethal=true; bPeaceful=!Live;
+        Fuse=true; GridPower(true);
+    }
+    if (Live && T>=8 && T<57)
+    {
+        Held.Add(EKeys::W);
+        Held.Add(EKeys::LeftShift);
+        if (((Start-Feet())|Direction)>25.) Pawn->AddMovementInput(Direction,1.f);
+    }
+    if (Live && T==22)
+        Expect(Units[2].IsChasing() && !UnderRack() && bLethal,TEXT("Live pursuit at the service opening"));
+    const int Duck=Live ? 57 : 10;
+    if (T==Duck) Pressed.Add(EKeys::C);
+    if (T>=Duck && T<=Duck+21) Held.Add(EKeys::C);
+    if (T==Duck+24) Expect(CurrentGait()==EGait::Crawl && !UnderRack(),TEXT("Deep crawl outside the opening"));
+    if (T>=Duck+25 && T<580 && ((Mid-Feet())|Direction)>3.) Pawn->AddMovementInput(Direction,1.f);
+    if (Live && T>500 && T<=880 && UnderRack() && Units[2].IsPatrolling()) BayAt=T;
+    if (Live && T%90==0)
+        UE_LOG(LogTemp,Display,TEXT("Passage %d player %s robot %s chase=%d patrol=%d covered=%d"),
+            T,*Feet().ToString(),*Units[2].Position().ToString(),int(Units[2].IsChasing()),int(Units[2].IsPatrolling()),int(UnderRack()));
+    if (T==583)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Crawl %d at %s, expected %s, HP %.1f"),Run,*Feet().ToString(),*Mid.ToString(),double(Health));
+        Expect(UnderRack() && FVector::Dist2D(Feet(),Mid)<15 && Health==100,
+            TEXT("Crawl into physical cover without damage"));
+    }
+    if (T==880 && Live)
+        Expect(UnderRack() && !Units[2].IsChasing() && BayAt>500 && Health==100,
+            TEXT("Search expires at the last sighting and patrol resumes"));
+    if (T>=885 && T<1430)
+    {
+        Held.Add(EKeys::W);
+        if (T>=891) Held.Add(EKeys::LeftShift);
+        if (((Exit-Feet())|Direction)>6.) Pawn->AddMovementInput(Direction,1.f);
+    }
+    if (T==935)
+        Expect(CurrentGait()==EGait::Crawl && UnderRack(),TEXT("Held sprint cannot stand under a low rack"));
+    if (T==1428)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Exit %d at %s, expected %s"),Run,*Feet().ToString(),*Exit.ToString());
+        Expect(!UnderRack() && CurrentGait()==EGait::Sprint && ((Feet()-Mid)|Direction)>445.,
+            TEXT("Clear the opposite lip and sprint automatically"));
+    }
+}
+
 void FFactoryOpening::CheckCrane(int Frame)
 {
     bLethal=false;
@@ -169,7 +268,7 @@ void FFactoryOpening::WalkBay()
 {
     if (BayMode==1) { DriveTest(TestStep); return; }
     const FName Key=Indexed(BayMode==3?TEXT("StairWalk"):BayMode==4?TEXT("AltWalk"):BayMode==5?TEXT("EastWalk"):
-        BayMode==2?TEXT("DockWalk"):TEXT("BayWalk"),BayLeg);
+        BayMode==6?TEXT("RightWalk"):BayMode==2?TEXT("DockWalk"):TEXT("BayWalk"),BayLeg);
     if (TestStep-BayAt>1450)
     {
         UE_LOG(LogTemp,Error,TEXT("Stopped at %s for %s (velocity %s)"),*Feet().ToString(),*Key.ToString(),*Movement->Velocity.ToString());
@@ -182,11 +281,17 @@ void FFactoryOpening::WalkBay()
     }
     if (!Base.Contains(Key))
     {
+        if (BayMode==6)
+        {
+            Expect(Dark && Units[1].HasSearchlight() && BayLeg==20 && Feet().Z>950,
+                TEXT("Right from the entry gallery across C2, two gaps and C4 to the crane"));
+            FinishTest(); return;
+        }
         if (BayMode>=3)
         {
             Expect(BayLeg>1 && Feet().Z>950,BayMode==3?TEXT("Climb the broken stair"):
                 BayMode==4?TEXT("Climb the west stacks"):TEXT("Climb the east stacks"));
-            if (BayMode==5) { FinishTest(); return; }
+            if (BayMode==5) { JumpTo(7); BayMode=6; BayLeg=0; BayAt=TestStep; return; }
             JumpTo(8); ++BayMode; BayLeg=0; BayAt=TestStep;
             Place(Pos(BayMode==4?"AltWalk0":"EastWalk0")+FVector(0,0,StandingHalfHeight+3),90.);
             return;
@@ -339,6 +444,7 @@ void FFactoryOpening::DriveTest(int Frame)
 void FFactoryOpening::CraneReview()
 {
     const int Frame=++CabShotFrame;
+    if (Frame>=585 && Frame<610) Held.Add(EKeys::C);
     auto Look=[this](FVector Point,FRotator Angle) {
         Place(Point+FVector(0,0,StandingHalfHeight+3),Angle.Yaw);
         Player->SetControlRotation(Angle);
@@ -388,7 +494,25 @@ void FFactoryOpening::CraneReview()
         if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
         break;
     case 395: Shot(TEXT("Dock"));break;
-    case 401: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    case 401: JumpTo(7); Look(Pos("RightWalk1")-FVector(0,320,0),{-4,80,0});break;
+    case 435: Shot(TEXT("Right"));break;
+    case 437: Look(Pos("RightWalk5")-FVector(140,0,0),{-20,8,0});break;
+    case 474: Shot(TEXT("Crossing"));break;
+    case 476: JumpTo(8);
+        Fuse=true; GridPower(true);
+        Look(Units[1].Position()+FVector(690,0,0),{-6,180,0});
+        if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
+        break;
+    case 516: Shot(TEXT("Run"));break;
+    case 530: Shot(TEXT("Stride"));break;
+    case 538: JumpTo(8);Look(Pos("CrawlIn1")-FVector(165,0,0),{-18,0,0});
+        if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
+        break;
+    case 577: Shot(TEXT("Hide"));break;
+    case 578: Look(Pos("CrawlIn1"),{0,0,0});break;
+    case 585: Pressed.Add(EKeys::C);break;
+    case 634: Shot(TEXT("Low"));break;
+    case 643: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
     }
 }
 #endif

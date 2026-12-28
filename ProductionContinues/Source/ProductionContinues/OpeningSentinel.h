@@ -25,6 +25,7 @@ public:
     void HearImpact(FVector Point);
     FVector Position() const { return Feet; }
     bool IsWaking() const { return State == EState::Waking; }
+    bool IsPatrolling() const { return State == EState::Patrol; }
     bool IsChasing() const { return State == EState::Chase; }
     bool HasSearchlight() const;
 

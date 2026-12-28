@@ -217,7 +217,8 @@ void FRobot::Advance(double Dt, bool Concealed)
             Heading += FMath::Clamp(Angle, -Rate * Dt, Rate * Dt);
             if (FMath::Abs(Angle) < (bWalking ? .32 : .75) && Delta.Size() > .1)
             {
-                double Speed = bWalking ? 74 : 24 * Motion.Stride / Count;
+                // A retargeted clip's source tempo must not change pursuit difficulty.
+                const double Speed = bWalking ? 74. : 360.47;
                 Moved = FMath::Min3(Speed * Dt, Delta.Size(), FMath::Max(0., Gap - (bVisible ? 100. : 0.)));
                 Position += Delta.GetSafeNormal() * Moved;
                 FHitResult Ground;
@@ -233,7 +234,7 @@ void FRobot::Advance(double Dt, bool Concealed)
     Blend = FMath::Clamp(Blend + (Moved > 0 ? 6 : -6) * Dt, 0., 1.);
     for (int i = Before + 1; i <= int(Phase); ++i)
     {
-        if (i % Count != (bWalking ? 7 : 5) && i % Count != (bWalking ? 21 : 15))
+        if (i % Count != (bWalking ? 7 : 5) && i % Count != (bWalking ? 21 : 13))
             continue;
         FName Name = Indexed(bWalking ? TEXT("Metall_Gehen_") : TEXT("Metall_Rennen_"), StepIndex++ % 4 + 1);
         UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], FVector(Position, Floor + 12),

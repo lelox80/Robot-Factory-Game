@@ -27,29 +27,31 @@ bool FFactoryOpening::Setup()
                   "Phone","BypassSwitch","Bypass","FireDoor","Refuge","InnerDoor","Brace","BraceEnd","FuseRoom",
                   "HoldControl","Vent","SealL","SealR","TransferL","TransferR","SealLStop","SealRStop",
                   "TransferLStop","TransferRStop","ControlStand","CheckApproach","CheckPorch","CheckCollect","CheckCast",
-                  "Blackout","Fuse","Hoist","CargoLift","Clear","Outside","Landing"}) ||
+                  "Blackout","RightBlackout","CrawlIn3","Fuse","Hoist","CargoLift","Clear","Outside","Landing"}) ||
         !RequireSeries(TEXT("Rill"),18) || !RequireSeries(TEXT("Runoff"),3) ||
         !RequireSeries(TEXT("Steam"),10) || !RequireSeries(TEXT("Relay"),3) || !RequireSeries(TEXT("ShiftScreen"),3) ||
         !RequireSeries(TEXT("TransferScreen"),2) || !RequireSeries(TEXT("Barricade"),4) ||
         !RequireSeries(TEXT("Drops"),4) || !RequireSeries(TEXT("Spatter"),5) ||
         !RequireSeries(TEXT("Top"),2) || !RequireSeries(TEXT("Climb"),2) ||
-        !RequireSeries(TEXT("Start"),9) || !RequireSeries(TEXT("Guard"),4)) return false;
+        !RequireSeries(TEXT("Start"),9)) return false;
 
     for (const auto& Pair:Bindings()) Base.Add(Pair.Key,Pair.Value->GetActorTransform());
     if (!SetupCab()) return false;
     InstallCircuits();
     for (TActorIterator<AActor> It(World); It; ++It)
         if (It->ActorHasTag("Grid") || It->ActorHasTag("GridTube")) Grid.Add(*It);
-    for (int I=0;I<4;++I)
+    for (int I=0;I<UE_ARRAY_COUNT(Units);++I)
     {
+        const FName Guard=Indexed(TEXT("Guard"),GuardIds[I]);
+        if (!Base.Contains(Guard)) return false;
         TArray<FVector> Path;
         for (int J=0;;++J)
         {
-            FName Id(*FString::Printf(TEXT("Route%d_%d"),I,J));
+            FName Id(*FString::Printf(TEXT("Route%d_%d"),GuardIds[I],J));
             if (!Base.Contains(Id)) break;
             Path.Add(Pos(Id));
         }
-        if (Path.Num()<2 || !Units[I].Setup(*this,Part(Indexed(TEXT("Guard"),I)),Path,I==0)) return false;
+        if (Path.Num()<2 || !Units[I].Setup(*this,Part(Guard),Path,I==0)) return false;
     }
     LoadSounds(TEXT("Arrival"),{"Drizzle","Relay","Call","Slide"});
     LoadSounds(TEXT("Arrival/Works"),{"Plant","Wheels"});
@@ -73,6 +75,18 @@ bool FFactoryOpening::Setup()
     }
     UE_LOG(LogTemp,Display,TEXT("Opening audio: %d/7 local sounds, yard %s"),LocalSounds.Num(),
         Sounds.Contains("Rain")?TEXT("Rain"):TEXT("Drizzle"));
+    for (const TCHAR* Name : {TEXT("ServoStep"),TEXT("StrikeDrive"),TEXT("CraneBrake"),TEXT("HighBay")})
+    {
+        const FString Path=FString(TEXT("/Game/Kits/OpeningAudio/A_"))+Name;
+        if (!FPackageName::DoesPackageExist(Path)) continue;
+        const FName Key(Name);
+        if (auto* Wave=LoadObject<USoundWave>(nullptr,*Path);
+            Wave && Wave->Duration>0 && Wave->bLooping==(Key=="HighBay"))
+        {
+            LocalSounds.Emplace(Wave);
+            Sounds.Add(Key,Wave);
+        }
+    }
     const TCHAR* Tune=TEXT("/Game/Kits/OpeningAudio/A_Radio");
     if (FPackageName::DoesPackageExist(Tune))
         if (auto* Wave=LoadObject<USoundWave>(nullptr,Tune); Wave && Wave->bLooping && Wave->Duration>0)
@@ -98,6 +112,7 @@ bool FFactoryOpening::Setup()
         {TEXT("Opening"),EKeys::F7,TEXT("Dispatch control"),"Start6"},
         {TEXT("Opening"),EKeys::F8,TEXT("High bay gallery"),"Start7"},
         {TEXT("Opening"),EKeys::F9,TEXT("Crane catwalk"),"Start8"},
+        {TEXT("Opening"),EKeys::F10,TEXT("Under-rack cover"),"CoverTest"},
         {TEXT("Opening"),EKeys::B,TEXT("Cabin controls"),"CabTest"},
         {TEXT("Opening"),EKeys::J,TEXT("Upper rack"),"RackTest"},
         {TEXT("Opening"),EKeys::R,TEXT("Retry checkpoint"),"retry"},
@@ -140,6 +155,27 @@ void FFactoryOpening::Notice(const TCHAR* Line,double Duration)
     Message=Line;
     NoticeUntil=Time+Duration;
 }
+// Only a crawl with the worker's body under a solid service-run deck
+// counts as cover. No global hiding state, lock-on or input restriction.
+bool FFactoryOpening::UnderRack() const
+{
+    if (!Safe || CurrentGait()!=EGait::Crawl) return false;
+    const FVector Body=Pawn->GetActorLocation();
+    FHitResult Roof;
+    if (!World->LineTraceSingleByChannel(Roof,Body,Feet()+FVector(0,0,115),ECC_Visibility,
+                                         FCollisionQueryParams(NAME_None,false,Pawn))) return false;
+    AActor* Cover=Roof.GetActor();
+    if (!Cover || !Cover->ActorHasTag("CrawlCover")) return false;
+    // The local X axis runs along the passage. Keep the lip exposed until
+    // the centre is actually inside even when approaching in reverse.
+    const FVector Along=Cover->GetActorForwardVector();
+    const double Inset=20.;
+    const FVector Edge=Body+Along*(((Body-Cover->GetActorLocation())|Along)>0 ? Inset : -Inset);
+    FHitResult Lip;
+    return World->LineTraceSingleByChannel(Lip,Edge,Edge+FVector(0,0,80),ECC_Visibility,
+        FCollisionQueryParams(NAME_None,false,Pawn)) && Lip.GetActor()==Cover;
+}
+
 void FFactoryOpening::GridPower(bool Power)
 {
     for (const auto& It:Grid)
@@ -152,6 +188,9 @@ void FFactoryOpening::GridPower(bool Power)
 void FFactoryOpening::JumpTo(int N,bool Retry)
 {
     ResetCab();
+    if (Underscore.IsValid()) Underscore->Stop();
+    Underscore.Reset();
+    ScoreLevel=0;
     Hands.Reset();
     if (Recovery.Active()) { Recovery.Reset(*this); ReleaseRecovery(); }
     if (Hideouts.bHidden) Hideouts.Leave();
@@ -217,7 +256,7 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     if (N==3) Health=18;
     Lamp.Reset();
     for (auto& Unit:Units) Unit.Reset();
-    if (Dark) for(int I=1;I<4;++I) Units[I].Activate();
+    if (Dark) for(int I=1;I<UE_ARRAY_COUNT(Units);++I) Units[I].Activate();
     GridPower(!Dark);
     Fixtures();
     const auto& Start=Base.FindChecked(Indexed(TEXT("Start"),N));
@@ -232,6 +271,14 @@ void FFactoryOpening::Action(FName Command)
     if (Worker.Action(Command)) return;
     if (Command=="retry") JumpTo(Checkpoint,true);
     if (Command=="CabTest") { JumpTo(8); Pilot(true); }
+    if (Command=="CoverTest")
+    {
+        JumpTo(8);
+        const auto& Start=Base.FindChecked("CrawlIn3");
+        Place(Start.GetLocation()+FVector(0,0,StandingHalfHeight+2),Start.Rotator().Yaw);
+        Player->SetControlRotation({-38.,Start.Rotator().Yaw,0.});
+        Checkpoint=7;
+    }
     if (Command=="RackTest")
     {
         JumpTo(8);
@@ -314,6 +361,24 @@ void FFactoryOpening::Environment(double Dt)
     if (Air.IsValid())
         Air->SetVolumeMultiplier(FMath::Max(.001,.23*Smooth(P.X,Pos("Snap").X-550,Pos("Snap").X)*
                                  (1-Smooth(P.X,Pos("Bypass").X,Pos("Start4").X))));
+    // Start only once the storage door reveals the ranks. Leave space for
+    // the alarm, footsteps and the first second of the power cut.
+    if (Sounds.Contains("HighBay"))
+    {
+        const double Target=!Revealed || Clear ? 0. : Safe ? .108*Dip : Awake ? .032 : .072;
+        if (Target>0 && !Underscore.IsValid())
+            Underscore=UGameplayStatics::SpawnSound2D(World,Sounds["HighBay"],.001f);
+        ScoreLevel+=FMath::Clamp(Target-ScoreLevel,-.09*Dt,.032*Dt);
+        if (Underscore.IsValid())
+        {
+            if (ScoreLevel<=.0001 && (!Revealed || Clear))
+            {
+                Underscore->Stop();
+                Underscore.Reset();
+            }
+            else Underscore->SetVolumeMultiplier(FMath::Max(.001,ScoreLevel));
+        }
+    }
     // Keep the outside world alive through the booth window. The actual rain
     // volume ends at the edge of the porch, short of the personnel door.
     const bool Outside=P.X<Pos("Snap").X-1100 && Roof<.45;
@@ -518,7 +583,8 @@ void FFactoryOpening::Advance(double Dt)
     }
     if (Open && !Transfer && Near("Start4",340)) Checkpoint=4;
     if (Safe && !Dark && Near("Start7",425)) Checkpoint=7;
-    if (Safe && !Dark && P.X>Pos("Start7").X-430 && P.Z<Pos("Blackout").Z+145)
+    if (Safe && !Dark && P.X>Pos("Start7").X-430 &&
+        (P.Z<Pos("Blackout").Z+145 || P.Y>=Pos("RightBlackout").Y))
     {
         Dark=true;
         // A round capsule can perch on the rail-less lip of the broken return stairs.
@@ -534,7 +600,7 @@ void FFactoryOpening::Advance(double Dt)
     if (Rumble>0 && Time>=Rumble)
     {
         Rumble=0;
-        for(int I=1;I<4;++I) Units[I].Activate();
+        for(int I=1;I<UE_ARRAY_COUNT(Units);++I) Units[I].Activate();
         Atmosphere("Blackout","Rattle",.45f,.68f);
     }
     if (!Clear && Crane.Clear() && Near("Clear",260))
@@ -612,9 +678,10 @@ void FFactoryOpening::Play(double Dt)
     Recharge(Dt);
     Worker.Animate(Dt,Concealed);
     const bool Lit=Worker.Value("torch")==TEXT("On") || !Dark || Fuse;
+    const bool HiddenFromPatrol=Concealed || UnderRack();
     if (!Clear)
         for (auto& Unit:Units)
-            if(Unit.Tick(Dt,Lit,Concealed) && Warn<Time && bLethal)
+            if(Unit.Tick(Dt,Lit,HiddenFromPatrol) && Warn<Time && bLethal)
             {
                 Sound("Fault",.51f);
                 Hurt(36);
@@ -721,8 +788,10 @@ void FFactoryOpening::AudioTest(int Frame)
     switch(Frame)
     {
     case 10:
-        Expect(LocalSounds.Num()==7+int(Sounds.Contains("Radio")) && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
+        Expect(LocalSounds.Num()==11+int(Sounds.Contains("Radio")) && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
                TEXT("Opening kit and exterior rain playing"));
+        Expect(!Underscore.IsValid() && Sounds.Contains("ServoStep") && Sounds.Contains("StrikeDrive") &&
+               Sounds.Contains("CraneBrake") && Sounds.Contains("HighBay"),TEXT("High bay audio loaded, yard quiet"));
         UAudioMixerBlueprintLibrary::StartRecordingOutput(World,50.f);break;
     case 301:
         JumpTo(1);
@@ -764,10 +833,16 @@ void FFactoryOpening::AudioTest(int Frame)
         }
         else Expect(false,TEXT("Live stamina meter"));
         break;
+    case 645: Expect(Underscore.IsValid() && Underscore->IsPlaying() && ScoreLevel>0 && ScoreLevel<=.0721,
+                    TEXT("Subdued score under the storage rows"));break;
     case 1090: JumpTo(7);Visit(Pos("Blackout"));break;
     case 1145: Expect(Dark && Units[1].HasSearchlight(),TEXT("Blackout followed by patrol"));break;
+    case 1165: Visit(Units[1].Position()+FVector(220,0,500));break;
+    case 1179: Expect(!Units[1].IsChasing(),TEXT("Overhead target stays outside patrol cone"));break;
     case 1195: Visit(Units[1].Position()+FVector(220,0,0));break;
     case 1211: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
+    case 1400: Expect(Underscore.IsValid() && Underscore->IsPlaying() && ScoreLevel>.09 && ScoreLevel<.11,
+                     TEXT("Score recovers after the blackout"));break;
     case 1415: JumpTo(8);break;
     case 1450: Expect(Crane.Automatic() && Winch.IsValid() && Winch->IsPlaying(),TEXT("Crane drive audible on the maintenance walk"));break;
     case 1555: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch in autonomous travel"));break;
@@ -776,6 +851,7 @@ void FFactoryOpening::AudioTest(int Frame)
     case 1790: Visit(Pos("CargoLift")+FVector(400,0,0));break;
     case 1845:
         JumpTo(0);
+        Expect(!Underscore.IsValid() && ScoreLevel==0,TEXT("Restart clears the score"));
         Expect(!Winch.IsValid() || !Winch->IsPlaying(),TEXT("Retry stops the winch"));
         UAudioMixerBlueprintLibrary::StopRecordingOutput(World,EAudioRecordingExportType::WavFile,
             TEXT("FactoryOpeningMix"),TEXT(""));break;
@@ -909,6 +985,7 @@ void FFactoryOpening::TestFrame(int Frame)
     if (FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")) ||
         FParse::Param(FCommandLine::Get(),TEXT("CraneTest")) ||
         FParse::Param(FCommandLine::Get(),TEXT("CraneWalk"))) { CheckCrane(Frame); return; }
+    if (FParse::Param(FCommandLine::Get(),TEXT("CrawlRuns"))) { CheckCrawl(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAccessTest"))) { CheckAccess(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningThrough")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningEscape"))) { WalkTest(); return; }
@@ -1063,7 +1140,9 @@ void FFactoryOpening::TestFrame(int Frame)
         Expect(Crane.Cab().X<Pos("Cab0").X-300,TEXT("Autonomous trolley works without a passenger"));
         BenchLift();
         Expect(Crane.Clear() && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+550,TEXT("Gate S4 clear"));
-        for(int I=1;I<=3;++I) Expect(FVector::Dist2D(Units[I].Position(),Pos(Indexed(TEXT("Guard"),I)))>35,TEXT("Patrol moving"));
+        Expect(!Base.Contains("Guard2") && !Base.Contains("Route2_0") && UE_ARRAY_COUNT(Units)==3,TEXT("Only two live high bay patrols"));
+        for(int I=1;I<UE_ARRAY_COUNT(Units);++I)
+            Expect(FVector::Dist2D(Units[I].Position(),Pos(Indexed(TEXT("Guard"),GuardIds[I])))>35,TEXT("Patrol moving"));
         Visit("Clear");break;
     case 1844:
         Expect(Clear,TEXT("Staff return"));
