@@ -9,6 +9,7 @@ constexpr double GripReach=105.;
 constexpr double GripDepth=145.;
 constexpr double Skin=.65; // cm inside the contact face; adjoining decks and stacked lids touch.
 constexpr double Cruise=535., HighCruise=1500.;
+constexpr double RackTop=1260., OverflightMargin=18.;
 constexpr double XMin=14800., XMax=21200., YMin=-1213., YMax=2320.;
 constexpr double Entrance=XMin+100.;
 const FVector Up(0,0,1);
@@ -22,7 +23,7 @@ void PlacePart(AStaticMeshActor* Body,FVector Point)
 bool FOpeningCrane::Setup(FFactoryGame& Game)
 {
     if (!Game.Require({"Gantry0","Cab0","CabControl","CabAuto","CabManual","Grab0",
-                       "Freight0","CargoLift","TransferA","TransferB"}) ||
+                       "Freight0","CargoLift","TransferA","TransferB","IntakeLoad"}) ||
         !Game.RequireSeries(TEXT("Wire"),4)) return false;
 
     G=&Game;
@@ -85,13 +86,14 @@ bool FOpeningCrane::Setup(FFactoryGame& Game)
     Deck=Game.Part("Cab0")->GetActorLocation()+Up*4.;
     const auto* Wire=Game.Part("Wire0");
     RopeTop=Wire->GetActorLocation().Z+Wire->GetActorScale3D().Z*50.;
+    Pickup=Game.Part("IntakeLoad")->GetActorLocation();
     Bays[0]=Game.Part("TransferA")->GetActorLocation();
     Bays[1]=Game.Part("TransferB")->GetActorLocation();
     Reset();
     return true;
 }
 
-void FOpeningCrane::Reset()
+void FOpeningCrane::Reset(bool Intake)
 {
     if (!G) return;
     Auto=true;
@@ -105,6 +107,15 @@ void FOpeningCrane::Reset()
     {
         Box.Top=Box.Origin-Box.Offset;
         PlacePart(Box.Body,Box.Origin);
+    }
+    // The intake consignment is the actual first work order. Later checkpoints
+    // use its regular transfer bay, keeping the crane approach at the catwalk.
+    if (Intake)
+    {
+        FCase& Parcel=Cases[0];
+        Parcel.Top=Pickup+Up*Parcel.Height();
+        PlacePart(Parcel.Body,Parcel.Top+Parcel.Offset);
+        Position=Parcel.Top+Up*368.;
     }
     G->Hide("CabAuto",false);
     G->Hide("CabManual",true);
@@ -301,9 +312,14 @@ FVector FOpeningCrane::AutoGoal() const
     if (Position.X==Goal.X && Position.Y==Goal.Y) return Goal;
     // The westbound run crosses both banks above the racking. Stay at this
     // height on the return until the delivery point is directly underneath.
-    const double Transit=Bays[0].Z+(VisitingEntrance?HighCruise:Cruise);
+    const bool LongHaul=VisitingEntrance || (Held==0 && !Deliveries && Position.X<Bays[0].X);
+    const double High=FMath::Max(HighCruise,RackTop+Parcel.Height()+OverflightMargin);
+    const double Transit=Bays[0].Z+(LongHaul?High:Cruise);
     if (Position.Z<Transit) return FVector(Position.X,Position.Y,Transit);
-    if (VisitingEntrance) return FVector(Entrance,Goal.Y,Position.Z);
+    // Keep the full-size case on the intake centreline in both directions
+    // until it is clear of the return stair and can align with the scale.
+    if (VisitingEntrance) return FVector(Entrance,Pickup.Y,Position.Z);
+    if (Position.X<Pickup.X) return FVector(Goal.X,Pickup.Y,Position.Z);
     return FVector(Goal.X,Goal.Y,Position.Z);
 }
 

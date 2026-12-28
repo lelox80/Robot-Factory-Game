@@ -2,6 +2,20 @@
 The connector at x144 belongs to Dispatch. S4 can be extended north at y-20.
 """
 
+patina = '/Game/Kits/Reclaim/M_Patina'
+scale_rust = '/Game/Kits/Reclaim/M_Scale'
+enamel = '/Game/Kits/Reclaim/M_Drab'
+
+
+def rack_plate(code, p, yaw):
+    # Stock codes sit on the end frames, not in the air between aisles.
+    x, y, z = p
+    x, y = x-.58*sin(radians(yaw)), y+.58*cos(radians(yaw))
+    box((x-.036*cos(radians(yaw)), y-.036*sin(radians(yaw)), z),
+        (.065, .79, .29), enamel, False, yaw=yaw)
+    sign(code, (x, y, z), yaw=yaw, size=.17, color=(.68, .59, .42))
+
+
 # The crane runs below the roof steel. Its rails belong to OpeningCrane.
 zone('08 High bay/Envelope')
 floor(144, 216, -14, 30, 0)
@@ -47,6 +61,20 @@ sign('08', (150.09, 3, 4.62), yaw=0, size=.85, color=amber)
 box((149.88, 3, 4.62), (.36, 3.2, 1.6), solid=False)
 point((146.7, 4.6, 8.1), color=cold, power=.30, radius=4.5)
 
+# Caged flood on the inspection deck catches the freight ribs on the way up.
+box((149.96, 1.64, 5.57), (.28, 1.44, .47), scale_rust, False)
+box((150.12, 1.64, 5.57), (.08, 1.22, .30), '/Game/Kits/Horizon/M_Sodium', False)
+for _y in (1.09, 1.36, 1.64, 1.92, 2.19):
+    box((150.175, _y, 5.57), (.045, .032, .37), patina, False)
+_flood = actor(u.SpotLight, 'Intake flood', (150.22, 1.64, 5.57), -10, -8, ['Grid']).light_component
+_flood.set_mobility(u.ComponentMobility.MOVABLE)
+_flood.set_editor_properties(dict(use_inverse_squared_falloff=False, attenuation_radius=1720.,
+                                 source_radius=12., light_falloff_exponent=2.2, inner_cone_angle=13.,
+                                 outer_cone_angle=29., volumetric_scattering_intensity=.16))
+_flood.set_cast_shadows(True)
+_flood.set_light_color(C(1., .62, .35, 1.))
+_flood.set_intensity(10.)
+
 # Each maintenance run replaces the plinths of two adjoining bays.
 # Raise their actual UBX bases but keep the crowns at the same height.
 _runs = ((163, 18, 1, 0), (170, 10, 1, 0), (178, 14, 1, 0), (174, -3.5, 0, -1))
@@ -62,12 +90,9 @@ def stock_rack(x, y, yaw, scale):
 # Different pallet count and orientation between the intake and dispatch banks.
 zone('08 High bay/A - Returns')
 for _bi, _bx in enumerate((146, 150, 154, 158)):
-    for _bj, _by in enumerate((-11.25, -7.25, -1.7)):
-        if _bj == 2 or (_bj == 1 and _bx > 150):
-            continue  # Observation deck and the S4 emergency stair.
-        mesh('Rack1500', (_bx, _by, 0), yaw=180*((_bi+_bj) % 2),
-             scale=(1, 1, (.83, .77, .70, .81)[_bi]), solid=True)
-    sign('A%02d' % (_bi+1), (_bx, -5.2 if _bx <= 150 else -9.20, 3.2), yaw=90, size=.46, color=cold)
+    mesh('Rack1500', (_bx, -11.25, 0), yaw=180*(_bi % 2),
+         scale=(1, 1, (.83, .77, .70, .81)[_bi]), solid=True)
+    rack_plate('A%02d' % (_bi+1), (_bx, -9.20, 3.2), 90)
 zone('08 High bay/B - Cross picking')
 for _bi, _bx in enumerate(range(174, 215, 4)):
     for _bj, _by in enumerate((-11.25, -5.5, -1.5)):
@@ -77,8 +102,7 @@ for _bi, _bx in enumerate(range(174, 215, 4)):
             continue
         stock_rack(_bx, _by, 180*((_bi+_bj) % 2), (.84, .82, .76, .71)[_bi % 4])
     if _bx < 184 or _bx > 188:
-        sign('B%02d' % (_bi+1), (_bx, .56 if _bx < 184 else -3.44, 3.2),
-             yaw=90, size=.46, color=cold)
+        rack_plate('B%02d' % (_bi+1), (_bx, .56 if _bx < 184 else -3.44, 3.2), 90)
 
 # Deep storage. The west bank frames two entrances to the local-power bay.
 # East of the patrol turn the low picking bays take the place of five aisles.
@@ -103,11 +127,11 @@ for _bi, (_by, _bblocks) in enumerate((
             if _cap:
                 box((_cx, _by, _cap-.045), (4, 2, .09), 'M_Steel', False)
                 for _side in (-1, 1):
-                    box((_cx, _by+_side, _cap-.14), (4, .024, .20), iron, False)
-        sign('C%d-%02d' % (_bi+1, _bj+1), (_bx-.05, _by, 2.54), yaw=180, size=.27, color=amber)
+                    box((_cx, _by+_side, _cap-.14), (4, .024, .20), scale_rust, False)
+        rack_plate('C%d-%02d' % (_bi+1, _bj+1), (_bx-.05, _by, 2.54), 180)
 
 # One continuous soffit and two side plates leave a 1.64 x .94 m bore.
-# Both ends have low marker lamps independent of the switchable grid.
+# Column shoes and splice plates sit outside the clear bore.
 zone('08 High bay/Under-rack service runs')
 for _cx, _cy, _dx, _dy in _runs:
     _yaw = 0 if _dx else -90
@@ -117,20 +141,19 @@ for _cx, _cy, _dx, _dy in _runs:
     setmesh(_soffit.static_mesh_component, cube, 'M_Steel', True)
     _soffit.set_actor_scale3d(V(8, 2, .26))
     for _side in (-1, 1):
-        box((_cx-_dy*_side*.91, _cy+_dx*_side*.91, .47), (8, .18, .94), iron, yaw=_yaw)
+        box((_cx-_dy*_side*.91, _cy+_dx*_side*.91, .47), (8, .18, .94), patina, yaw=_yaw)
     for _end in (-1, 1):
         _fx, _fy = _end*_dx, _end*_dy
         _ex, _ey = _cx+4*_fx, _cy+4*_fy
         _face = _yaw + (180 if _end < 0 else 0)
         for _side in (-1, 1):
             _px, _py = _ex-_fy*_side*.91, _ey+_fx*_side*.91
-            box((_px+.01*_fx, _py+.01*_fy, .47), (.03, .15, .94),
-                '/Game/Kits/Entry/M_Cable', False, yaw=_face)
-            box((_px+.03*_fx, _py+.03*_fy, .37), (.023, .074, .43), tube, False, yaw=_face)
-            box((_ex+.01*_fx-.60*_side*_fy, _ey+.01*_fy+.60*_side*_fx, 1.02),
-                (.03, .43, .048), tube, False, yaw=_face)
-        sign('0.94 m', (_ex+.025*_fx, _ey+.025*_fy, 1.07), yaw=_face, size=.16, color=cold)
-        point((_ex+.27*_fx, _ey+.27*_fy, .51), color=cold, power=.86, radius=2.65)
+            box((_px, _py, .085), (.23, .18, .17), scale_rust, False, yaw=_face)
+            box((_px, _py, 1.035), (.09, .17, .32), scale_rust, False, yaw=_face)
+            for _z in (.94, 1.12):
+                box((_px+.05*_fx, _py+.05*_fy, _z), (.025, .045, .045), patina, False, yaw=_face)
+        # A little spill inside the run reveals the floor beyond the uprights.
+        point((_ex-.58*_fx, _ey-.58*_fy, .43), color=cold, power=.38, radius=2.35)
 
 # A short picking apron meets the opening in the gallery rail. The top and
 # the face are one solid for hand traces. Keep the floor lane clear beneath.
@@ -138,35 +161,38 @@ zone('08 High bay/C2 - Gallery pick')
 mark('RightBlackout', (147.8, 12, 7.16))
 box((147.8, 12.5, 6.56), (2.40, 1, 1.20))
 for _bx in (146.72, 148.88):
-    box((_bx, 12.5, 5.57), (1.43, .14, .14), iron, False, yaw=90, pitch=-47)
-    box((_bx, 12.01, 6.55), (.14, .06, 1.15), iron, False)
-box((147.8, 11.98, 7.06), (1.82, .045, .066), tube, False)
-sign('C2   /   PICK', (147.8, 11.97, 6.69), yaw=-90, size=.235, color=cold)
-point((147.8, 11.63, 7.71), color=amber, power=1.12, radius=4.2)
-for _bx, _bz in ((149, 7.16), (153, 8.90)):
-    box((_bx-.02, 14, _bz+1.63), (.043, 1.36, .061), tube, False)
-point((152.58, 14.44, 10.86), color=cold, power=1.05, radius=5.1)
+    box((_bx, 12.5, 5.57), (1.43, .14, .14), scale_rust, False, yaw=90, pitch=-47)
+    box((_bx, 12.01, 6.55), (.14, .06, 1.15), patina, False)
+    for _bz in (6.16, 6.89):
+        box((_bx, 11.968, _bz), (.061, .033, .061), scale_rust, False)
+# Paired fork pockets on the receiver, with worn lower flanges.
+for _bx in (147.31, 148.29):
+    box((_bx, 11.99, 6.35), (.39, .041, .21), scale_rust, False)
+    box((_bx, 11.965, 6.36), (.315, .016, .123), enamel, False)
+    box((_bx, 11.95, 6.28), (.39, .075, .032), patina, False)
+point((146.91, 11.35, 7.84), color=amber, power=.94, radius=4.8)
+point((152.58, 14.44, 10.86), color=cold, power=.74, radius=5.6)
 
 # Two interrupted roller runs. Jump the 95 cm gaps or pull back onto
 # either lip from the dropped bed. Both patrol lanes remain open below.
 for _bx, _by in ((158, 14), (168, 18)):
     for _side in (-1, 1):
         box((_bx+_side*.7375, _by, 10.05), (.525, 2, 1.20))
-        box((_bx+_side*.542, _by, 10.654), (.082, 1.92, .008), iron, False)
+        for _dy in (-.83, .83):
+            box((_bx+_side*.47, _by+_dy, 9.89), (.06, .23, .46), scale_rust, False)
     box((_bx, _by, 9.40), (.95, 2, .28))
     for _dx in (-.33, -.11, .11, .33):
-        box((_bx+_dx, _by, 9.54), (.11, 1.92, .04), iron, False)
+        box((_bx+_dx, _by, 9.54), (.11, 1.92, .04), patina, False)
     for _dy in (-.95, .95):
-        box((_bx, _by+_dy, 9.17), (2.08, .10, .22), iron, False)
-    point((_bx+.74, _by, 11.02), color=amber, power=.86, radius=4.2)
+        box((_bx, _by+_dy, 9.17), (2.08, .10, .22), scale_rust, False)
+    point((_bx-.31, _by+.55, 10.05), color=amber, power=.44, radius=3.8)
 floor(161, 163, 15, 17, 10.65, mat='M_Steel')
 floor(174.5, 176.5, 19, 21, 10.65, mat='M_Steel')
 for _bx, _by in ((162, 16), (175.5, 20)):
     for _side in (-1, 1):
-        box((_bx+_side*.89, _by, 10.27), (.16, 2, .36), iron)
+        box((_bx+_side*.89, _by, 10.27), (.16, 2, .36), patina)
     rail(_bx+.94, _by-1, _bx+.94, _by+1, 10.65)
-box((175.50, 20.98, 12.49), (1.52, .043, .066), tube, False)
-point((175.50, 20.48, 12.85), color=cold, power=1.08, radius=5.2)
+point((176.44, 20.22, 12.85), color=cold, power=.77, radius=5.9)
 
 # Turn above the local-power roof. The last five steps land flush on
 # C5, outside the hoist footprint of both rear receiving stacks.
@@ -197,12 +223,17 @@ def freight(x, y, z=0, width=1.6, depth=1., height=1.16, yaw=0):
 zone('08 High bay/Transfer lane')
 mark('TransferA', (190, -.8, 0))
 mark('TransferB', (208, -.8, 0))
-freight(190, -.8)
+# The intake and S4 carry the same sealed, ribbed steel case. Present the
+# long ribbed face to the gallery, just as on the keeper side of S4.
+seal_size = (3.9/1.6, 3.55, 3.8/1.16)
+mark('BayThreshold', (144.35, 3, 6))
+mark('IntakeLoad', (161.85, -.38, 0))
+freight(190, -.8, 0, 3.55, 3.9, 3.8, 90)
 for _bx in (190, 208):
     # Recessed scale plates sit flush with the slab.
-    box((_bx, -.8, .003), (3.8, 2.45, .006), iron, False)
+    box((_bx, -.8, .003), (3.80, 4.15, .006), patina, False)
     for _side in (-1, 1):
-        box((_bx+1.79*_side, -.8, .009), (.11, 2.31, .008), 'M_Steel', False)
+        box((_bx+1.79*_side, -.8, .009), (.11, 3.96, .008), 'M_Steel', False)
 
 # Leave the shadow of each spreader clear even with the adjacent load down.
 # The transfer patrol can pass on either side of the crated assemblies.
@@ -217,10 +248,6 @@ for _bx, _by, _bw, _bd, _bh, _yaw in (
 for _bx, _by, _byaw in ((153, 7.4, 0), (175, 3.8, 90), (186, 3.8, 0),
                          (192, -13.30, 180), (149, 28.45, 180)):
     mesh('Trolley', (_bx, _by, 0), yaw=_byaw, solid=True)
-for _bx in (154, 166, 178, 190, 202):
-    for _by in (1.15, 6.7):
-        for _bk in range(4):
-            box((_bx-4.5+3*_bk, _by, .005), (1.73, .1, .008), mat='M_Wall', solid=False)
 dust((187, 16, 1.12), (15, 1.6, 2.20))
 
 # All Grid fixtures and their drops stay above the bridge's travel envelope.
@@ -290,11 +317,11 @@ def picking_bay(x1, x2, y1, y2, top, reverse=False):
                 for py in (y1+.16, y2-.16):
                     mesh('Pier600', (px, py, 0), scale=(.3, .3, (top-apron)/6), solid=True)
             for py in (y1+.18, y2-.18):
-                box((x, py, top-apron-.12), (w-.32, .19, .24), iron, False)
-    for side in (-1, 1):
-        for dz in (.07, .29):
-            box((x+side*w/2, y, top-dz), (.022, d, .08), iron, False)
-            box((x, y+side*d/2, top-dz), (w, .022, .08), iron, False)
+                box((x, py, top-apron-.12), (w-.32, .19, .24), patina, False)
+        # Replace paint bands with folded corner guards on the scale skirts.
+        for px in (x1+.092, x2-.092):
+            for py in (y1+.092, y2-.092):
+                box((px, py, top-apron*.55), (.204, .204, apron*.78), scale_rust, False)
 
 
 # The dock faces the centre patrol. The spreader's two-metre jaw fits
@@ -309,16 +336,16 @@ picking_bay(187.00, 190.50, 15.10, 21.40, 3.97)
 # A recessed roller bed catches a missed jump. There is room to step out.
 box((188.75, 14.625, 2.78), (3.5, .95, .28))
 for _by in (14.29, 14.51, 14.73, 14.95):
-    box((188.75, _by, 2.92), (3.38, .11, .04), iron, False)
+    box((188.75, _by, 2.92), (3.38, .11, .04), patina, False)
 picking_bay(190.50, 195.30, 16.97, 21.40, 5.07)
 freight(193.60, 18.20, 5.07, 3.30, 2.16)
 box((193.625, 20.37, 5.65), (3.35, 2.06, 1.16))
-# Underframe lights belong to the scales, independent of the shed lighting.
-for _bx, _by, _bz, _yaw in ((186.25, 7.63, .82, 0), (190.48, 18.20, 4.76, 90)):
-    box((_bx, _by, _bz), (.88, .04, .055), tube, False, yaw=_yaw)
-point((187.4, 7.44, 1.57), color=amber, power=1.18, radius=4.8)
-point((190.1, 17.68, 5.63), color=amber, power=1.27, radius=5.1)
-sign('2.5 t', (186.24, 7.62, .53), yaw=-90, size=.21, color=cold)
+# Ventilated access panel below the first scale.
+box((186.24, 7.64, .54), (.88, .05, .61), enamel, False)
+for _i in range(5):
+    box((186.21, 7.602, .415+.062*_i), (.56, .046, .022), patina, False)
+point((187.4, 7.44, 1.57), color=amber, power=.86, radius=4.8)
+point((190.1, 17.68, 5.63), color=amber, power=.88, radius=5.1)
 
 zone('08 High bay/C4 - Stock rotation')
 picking_bay(195.30, 197.70, 16.97, 21.40, 7.40)
@@ -327,7 +354,7 @@ picking_bay(197.70, 200.45, 21.40, 23.90, 10.27)
 picking_bay(201.40, 205.95, 21.40, 23.90, 10.27, True)
 box((200.925, 22.65, 9.06), (.95, 2.50, .26))
 for _by in (21.47, 23.83):
-    box((200.925, _by, 8.85), (.95, .13, .22), iron)
+    box((200.925, _by, 8.85), (.95, .13, .22), patina)
 picking_bay(201.40, 205.95, 19.00, 21.40, 10.27)
 freight(202.75, 20.20, 10.27, 2.56, 2.22, 1.16, 90)
 box((205.025, 20.20, 10.85), (1.85, 2.40, 1.16))
@@ -357,10 +384,9 @@ for _x1, _x2 in ((197, 200), (204, 205.95)):
 for _bx in (187, 191, 195, 202):
     box((_bx, 26, 11.805), (4, 2, .09), 'M_Steel', False)
     for _by in (24.99, 27.01):
-        box((_bx, _by, 11.72), (4, .024, .17), iron, False)
+        box((_bx, _by, 11.72), (4, .024, .17), scale_rust, False)
 for _bx, _by in ((188.65, 21.58), (211, 19.07)):
-    box((_bx, _by, 3.22), (1.22, .04, .06), tube, False)
-    point((_bx, _by-.25, 3.46), color=amber, power=.86, radius=4.4)
+    point((_bx, _by-.25, 3.46), color=amber, power=.58, radius=4.4)
 point((203.72, 25.60, 12.62), color=cold, power=.86, radius=5.4)
 
 # The back-to-back bank projects above normal stock height. A worker
@@ -374,8 +400,6 @@ picking_bay(197.70, 202.10, 11.80, 14.30, 15.98, True)
 for _i in range(6):
     _x1, _x2 = 197.70+.32*_i, 202.10-.32*_i
     box((199.90, 13.05, 15.98+.175*(_i+.5)), (_x2-_x1, 2.50, .175))
-    for _bx in (_x1+.04, _x2-.04):
-        box((_bx, 13.05, 16.16+.175*_i), (.06, 2.50, .01), iron, False)
 mark('DuckPoint', (199.85, 13.05, 17.03))
 picking_bay(202.10, 203.74, 11.80, 14.30, 15.98)
 picking_bay(202.10, 203.74, 9.40, 11.80, 15., True)
@@ -383,7 +407,6 @@ picking_bay(202.10, 203.74, 9.40, 11.80, 15., True)
 for _i in range(5):
     _rise = (5-_i)*.98/6
     box((202.92, 11.64-.32*_i, 15+_rise/2), (1.64, .32, _rise))
-    box((202.92, 11.51-.32*_i, 15+_rise+.004), (1.64, .044, .008), iron, False)
 point((203.46, 13.95, 16.72), color=amber, power=1.2, radius=5.1)
 
 # A single docking gap on the back of the cab. The crossbeam takes the
@@ -404,7 +427,10 @@ for _bx in (201.99, 205.81):
         mesh('Pier600', (_bx, 7.22, _bz), scale=(.39, .39, _bh/6), solid=True)
 box((203.90, 7.22, 14.56), (4.28, .45, .48))
 box((203.90, 5.56, 14.58), (4.28, .22, .44))
-box((203.90, 5.435, 14.59), (1.74, .026, .065), tube, False)
+for _bx in (202.25, 205.55):
+    box((_bx, 5.44, 14.59), (.25, .055, .39), scale_rust, False)
+    for _bz in (14.48, 14.7):
+        box((_bx, 5.405, _bz), (.065, .035, .065), patina, False)
 mark('Start8', (204, 6.30, 15), yaw=-90)
 mark('Hoist', (204, 6.30, 15), yaw=-90)
 point((204, 6.15, 16.37), color=amber, power=1.84, radius=5.8)
@@ -429,31 +455,27 @@ for _x1, _x2, _y1, _y2, _z, _outside in (
     for _by in (_y1+.17, _y2-.17):
         box(((_x1+_x2)/2, _by, _z-.35), (_x2-_x1, .24, .30))
         box((_outside, _by, (_z-.5)/2), (.20, .21, _z-.50))
-    box((_outside, (_y1+_y2)/2, _z-.58), (.14, _y2-_y1, .16), iron)
-    box((_outside, (_y1+_y2)/2, _z+.66), (.16, .58, .08), tube, False)
-    point(((_x1+_x2)/2, (_y1+_y2)/2, _z+1.50), color=cold, power=1.12, radius=4.8)
+    box((_outside, (_y1+_y2)/2, _z-.58), (.14, _y2-_y1, .16), patina)
+    point(((_x1+_x2)/2, (_y1+_y2)/2, _z+1.50), color=cold, power=.79, radius=5.3)
 box((204.93, 11.555, .88), (2.24, 1.01, 1.76))
 for _i in range(3):
     _z = 1.91+.15*_i
     box((204.93, 12.18+.24*_i, _z-.11), (2.24, .24, .22))
-    box((204.93, 12.08+.24*_i, _z+.003), (2.24, .035, .006), iron, False)
-box((204.93, 11.033, 1.68), (1.76, .035, .066), tube, False)
 for _side in (-1, 1):
     _bx = 204.93+_side*1.04
-    box((_bx, 11.94, 1.66), (1.90, .12, .14), iron, False, yaw=90, pitch=19)
-    box((_bx, 11.72, 2.51), (2.38, .056, .06), iron, False, yaw=90, pitch=37)
-    box((_bx, 12.54, 2.47), (.065, .065, 1.06), iron, False)
+    box((_bx, 11.94, 1.66), (1.90, .12, .14), scale_rust, False, yaw=90, pitch=19)
+    box((_bx, 11.72, 2.51), (2.38, .056, .06), patina, False, yaw=90, pitch=37)
+    box((_bx, 12.54, 2.47), (.065, .065, 1.06), patina, False)
     # Splayed stringers and folded rails terminate on either side of the
     # grip. Two treads still hang from the longer west stringer.
     _run = 2.05 if _side < 0 else 1.42
     box((_bx+.18*_side, 11.02-_run/2, .79), (hypot(_run, 1.44), .14, .14),
-        iron, False, yaw=90-10*_side, pitch=degrees(atan2(1.44, _run)))
-    box((_bx+.32*_side, 9.91, .21), (1.76, .07, .08), iron, False, yaw=90+14*_side, pitch=9)
+        scale_rust, False, yaw=90-10*_side, pitch=degrees(atan2(1.44, _run)))
+    box((_bx+.32*_side, 9.91, .21), (1.76, .07, .08), patina, False, yaw=90+14*_side, pitch=9)
 for _by, _dz, _tilt in ((10.39, 1.10, -26), (10.02, .76, -41)):
-    box((204.04, _by, _dz-.16), (.68, .25, .085), iron, False, yaw=-13, pitch=_tilt)
+    box((204.04, _by, _dz-.16), (.68, .25, .085), scale_rust, False, yaw=-13, pitch=_tilt)
 for _bx, _by, _yaw in ((203.64, 8.67, -29), (204.20, 9.01, -14), (206.30, 9.59, 52)):
-    box((_bx, _by, .041), (1.17, .27, .074), iron, False, yaw=_yaw)
-box((204.93, 10.08, .008), (2.03, 1.92, .016), iron, False)
+    box((_bx, _by, .041), (1.17, .27, .074), patina, False, yaw=_yaw)
 point((204.93, 10.66, 1.96), color=amber, power=1.05, radius=4.2)
 
 # S4 emergency stair. Approach the dock from the east with the load
@@ -465,53 +487,123 @@ mark('DockExit', (162, -5, 15), yaw=90)
 floor(160.50, 163.50, -5.85, -4.18, 15, mat='M_Steel')
 rail(160.56, -4.24, 163.44, -4.24, 15)
 rail(163.44, -5.79, 163.44, -4.24, 15)
-box((162, -5.87, 14.72), (3, .12, .42), iron, False)
-box((162, -5.94, 14.79), (2.60, .03, .065), tube, False)
-box((162, -4.32, 15.69), (2.72, .07, .51), iron, False)
-sign('S4   /   EXIT', (162, -4.37, 15.69), yaw=-90, size=.31, color=mint)
-point((162, -5.40, 16.23), color=mint, power=1.48, radius=4.3)
+box((162, -5.87, 14.72), (3, .12, .42), scale_rust, False)
+box((162.85, -4.28, 15.69), (.68, .07, .36), enamel, False)
+sign('S4', (162.85, -4.32, 15.69), yaw=-90, size=.23, color=(.68, .59, .42))
+point((162, -5.40, 16.23), color=cold, power=1.02, radius=4.3)
+# The return stair runs against the west storage bank, leaving a clear
+# view into the fire door recess from the entrance and the observation deck.
+floor(153, 160.50, -5.85, -4.18, 15, mat='M_Steel')
+for _y in (-5.79, -4.24):
+    rail(153, _y, 160.50, _y, 15)
+    box((156.75, _y, 14.64), (7.5, .15, .31), patina)
 for _i in range(4):
     _west = _i % 2 == 0
     _z = 15-3.16*(_i+1)
-    _start, _end, _by = (160.50, 154.18, -5) if _west else (154.18, 160.50, -3.39)
+    _start, _end, _by = (153, 146.68, -5) if _west else (146.68, 153, -6.61)
     stairs(_start, _end, _by, 1.40, _z+3.16, _z)
-    _x1, _x2 = (152.14, 154.18) if _west else (160.50, 163.50)
+    _x1, _x2 = (144.64, 146.68) if _west else (153, 156)
     _outer = _x1+.06 if _west else _x2-.06
-    floor(_x1, _x2, -5.85, -2.65, _z, mat='M_Steel')
-    for _y in (-5.79, -2.71):
+    floor(_x1, _x2, -7.35, -4.15, _z, mat='M_Steel')
+    for _y in (-4.21, -7.29):
         rail(_x1, _y, _x2, _y, _z)
-    rail(_outer, -5.79, _outer, -2.71 if _west or _i < 3 else -4.21, _z)
+    rail(_outer, -4.21, _outer, -7.29 if _west or _i < 3 else -5.79, _z)
     if _i == 3:
-        rail(_x1, -5.79, _x1, -4.21, _z)
+        rail(_x1, -4.21, _x1, -5.79, _z)
     else:
-        box(((_x1+_x2)/2, -4.20, _z-.32), (_x2-_x1, .14, .24), iron)
-    box((_outer, -4.66, _z+.56), (.14, .55, .064), tube, False)
-    point(((_x1+_x2)/2, -4.23, _z+1.24), color=mint, power=.86, radius=3.65)
-for _bx, _height in ((152.27, 11.84), (163.37, 15)):
-    for _by in (-5.64, -2.76):
-        _top = 8.68 if _bx > 160 and _by > -4 else _height
+        box(((_x1+_x2)/2, -5.80, _z-.32), (_x2-_x1, .14, .24), patina)
+    point(((_x1+_x2)/2, -5.77, _z+1.24), color=cold, power=.58, radius=4.0)
+for _bx, _height in ((144.77, 11.84), (155.87, 15)):
+    for _by in (-4.36, -7.24):
+        _top = 8.68 if _bx > 153 and _by < -6 else _height
         box((_bx, _by, _top/2), (.18, .18, _top))
-box((164.51, -3.39, .005), (1.97, 1.45, .01), iron, False)
+# Brace the projecting landing back to the tower. A column under the
+# end of the dock would obscure the emergency light from the gallery.
+box((155.87, -5.64, 7.5), (.18, .18, 15))
+for _by in (-4.36, -5.64):
+    box((159.62, _by, 14.49), (7.68, .22, .30), patina)
+    box((159.12, _by, 12.18), (hypot(6.5, 4.4), .22, .25), scale_rust,
+        pitch=degrees(atan2(4.4, 6.5)))
 
-# S4 keepers and signs flank the load. The pickup column stays open from
-# the pallet's footprint up to the crane.
+# Use worn steel on the shared rail and stair details in LS8 alone.
+# The invisible blockers and structural stair pieces stay in their own batches.
+for _group in ('Observation deck', 'C2 - Gallery pick', 'Service landing',
+               'Return flights', 'S4 emergency exit'):
+    for _model, _material in ((service+'Rail200', None), (cube, iron)):
+        _batch = ('08 High bay/'+_group, _model, _material, False)
+        if _batch in parts:
+            parts[_batch[0], _model, patina, False].extend(parts.pop(_batch))
+
+# A hard-wired escape light on the far keeper faces both the gallery and
+# the central aisle. Keep the entire door column open to the spreader.
 zone('08 High bay/S4 lift')
-mesh('Cargo', (166.5, -12.1, 0), scale=(3.9/1.6, 3.55, 3.8/1.16), solid=True, key='CargoLift')
+mesh('Cargo', (166.5, -12.1, 0), scale=seal_size, solid=True, key='CargoLift')
+_safety = '/Game/Kits/Wayfinding/M_EscapeGlass'
+if not u.EditorAssetLibrary.does_asset_exist(_safety):
+    _lib = u.MaterialEditingLibrary
+    _glass = u.AssetToolsHelpers.get_asset_tools().create_asset(
+        'M_EscapeGlass', '/Game/Kits/Wayfinding', u.Material, u.MaterialFactoryNew())
+    _glass.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT)
+    _lib.set_base_material_usage(_glass, u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True)
+    _color = _lib.create_material_expression(_glass, u.MaterialExpressionConstant3Vector, -250, 0)
+    _color.set_editor_property('constant', C(.105, 2.45, .96, 1.))
+    assert _lib.connect_material_property(_color, '', u.MaterialProperty.MP_EMISSIVE_COLOR)
+    assert u.EditorAssetLibrary.save_loaded_asset(_glass, False)
+
 for _bx, _sign in ((163.06, 1), (169.94, -1)):
     for _bz, _h in ((0, 6), (6, 4.6)):
         mesh('Pier600', (_bx, -12.12, _bz), scale=(.68, .68, _h/6), solid=True)
     for _by in (-13.48, -10.6):
         box((_bx, _by, 5.27), (.54, .47, 10.54))
-        box((_bx, _by+.24, 5.25), (.14, .10, 10.48), 'M_Wall', False)
-        box((_bx, _by, 1), (.67, .57, 2))
+        box((_bx, _by+.24, 5.25), (.14, .10, 10.48), patina, False)
+        box((_bx, _by, 1), (.67, .57, 2), scale_rust)
         box((_bx+.72*_sign, _by, 6.22), (1.40, .42, .42))
-        box((_bx+1.413*_sign, _by, 6.22), (.15, .52, .58), iron)
+        box((_bx+1.413*_sign, _by, 6.22), (.15, .52, .58), patina)
     box((_bx, -12.06, 10.48), (.58, 3.45, .24))
-    box((_bx, -10.22, 8.12), (1.94, .33, 1.68), solid=False)
-    sign('S4', (_bx, -10.01, 8.12), yaw=90, size=.97, color=amber)
-    box((_bx, -10.22, 9.06), (1.76, .18, .085), tube, False)
-    point((_bx, -9.60, 8.65), color=amber, power=1.6, radius=5.5)
-point((166.5, -9.63, 2.89), color=red, power=1.61, radius=5.2)
+    # Vertical guide, worn end stop and caged maintenance light.
+    box((_bx, -10.225, 2.24), (.52, .19, 3.85), patina, False)
+    box((_bx, -10.19, 4.67), (.55, .50, .72), scale_rust, False)
+    box((_bx, -9.985, 4.64), (.34, .18, .46), '/Game/Kits/Horizon/M_Sodium', False)
+    for _z in (4.49, 4.64, 4.79):
+        box((_bx, -9.88, _z), (.42, .045, .023), patina, False)
+    point((_bx, -9.70, 4.43), color=(1., .50, .20), power=3.8, radius=6.6)
+    box((_bx, -10.31, 7.98), (1.30, .11, 1.08), enamel, False)
+    sign('S4', (_bx, -10.23, 7.98), yaw=90, size=.67, color=(.78,.63,.36))
+    # The rolled-up fire shutter and jambs sit behind the load. Daylight
+    # from the powered passage is visible above it even with grid power out.
+    _jx=166.5-1.67*_sign
+    box((_jx, -14.14, 2.39), (.26, .32, 4.78), patina, False)
+    box((_jx, -14.015, 2.39), (.11, .13, 4.78), scale_rust, False)
+box((166.5, -14.12, 4.70), (3.77, .35, .39), enamel, False)
+for _z in (4.49, 4.38):
+    box((166.5, -14.12, _z), (3.16, .21, .078), patina, False)
+for _dx in (-1.20, 1.20):
+    box((166.5+_dx, -14.94, 4.10), (.10, 1.76, .13), scale_rust, False)
+    point((166.5+_dx, -14.4, 4.12), color=(.21, .98, .58), power=4.5, radius=3.8)
+
+# Old enamel light box with a recessed stencil, terminal box and conduit.
+# Its battery circuit is independent of Grid and GridTube.
+box((169.94, -10.1, 5.97), (.22, 1.35, .24), scale_rust, False)
+box((169.94, -10.21, 6.99), (.43, .23, .62), patina, False)
+box((169.94, -10.27, 8.86), (.064, .06, 3.25), enamel, False)
+def escape_face(dx, dz, w, h, depth, paint, outset=0., pitch=0.):
+    box((169.82+.866*dx-.5*outset, -9.36+.5*dx+.866*outset, 6.02+dz),
+        (w, depth, h), paint, False, yaw=30, pitch=pitch)
+escape_face(0, 0, 2.54, 1., .24, patina)
+escape_face(0, .53, 2.74, .085, .56, scale_rust)
+escape_face(0, 0, 2.35, .82, .045, enamel, .138)
+for _x in (-1.11, 1.11):
+    for _z in (-.35, .35):
+        escape_face(_x, _z, .046, .046, .06, scale_rust, .16)
+for _x in (-.95, .25, .79):
+    escape_face(_x, 0, .093, .584, .036, _safety, .18)
+for _z in (-.25, 0, .25):
+    escape_face(-.79, _z, .41, .084, .036, _safety, .18)
+for _p in (-57, 57):
+    escape_face(-.20, 0, .664, .09, .036, _safety, .18, _p)
+escape_face(.79, .252, .48, .091, .036, _safety, .18)
+point((169.43, -8.97, 6.18), color=(.12, 1., .47), power=3.6, radius=5., tag='EmergencyS4')
+point((166.5, -8.65, 3.10), color=(1., .60, .31), power=2.58, radius=5.55)
 
 # Quiet service landing behind the load. The north back panel is the next seam.
 zone('09 S4/Personnel return')
@@ -607,10 +699,10 @@ bay_route('EastWalk', [
     (208, 26, 8.60), (206.64, 26, 8.60, 'Grip'), (204.95, 26, 10.27),
     (204.95, 22.65, 10.27), (202.75, 22.65, 10.27)])
 bay_route('DockWalk', [
-    (162, -5, 15), (153.16, -5, 11.84), (153.16, -3.39, 11.84),
-    (162, -3.39, 8.68), (162, -5, 8.68), (153.16, -5, 5.52),
-    (153.16, -3.39, 5.52), (162, -3.39, 2.36), (164.5, -3.39, 0),
-    (166.50, -3.39, 0), (166.50, -17.50, 0)])
+    (162, -5, 15), (145.66, -5, 11.84), (145.66, -6.61, 11.84),
+    (154.50, -6.61, 8.68), (154.50, -5, 8.68), (145.66, -5, 5.52),
+    (145.66, -6.61, 5.52), (154.50, -6.61, 2.36), (157, -6.61, 0),
+    (166.50, -6.61, 0), (166.50, -17.50, 0)])
 for _i, (_cx, _cy, _dx, _dy) in enumerate(_runs):
     for _key, _along in (('In', -5), ('Mid', 0), ('Out', 5)):
         mark('Crawl%s%d' % (_key, _i), (_cx+_along*_dx, _cy+_along*_dy, 0), yaw=0 if _dx else -90)

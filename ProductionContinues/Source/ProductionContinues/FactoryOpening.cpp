@@ -37,6 +37,7 @@ bool FFactoryOpening::Setup()
 
     for (const auto& Pair:Bindings()) Base.Add(Pair.Key,Pair.Value->GetActorTransform());
     if (!SetupCab()) return false;
+    ResetCab(true);
     InstallCircuits();
     for (TActorIterator<AActor> It(World); It; ++It)
         if (It->ActorHasTag("Grid") || It->ActorHasTag("GridTube")) Grid.Add(*It);
@@ -187,7 +188,7 @@ void FFactoryOpening::GridPower(bool Power)
 }
 void FFactoryOpening::JumpTo(int N,bool Retry)
 {
-    ResetCab();
+    ResetCab(N<8);
     if (Underscore.IsValid()) Underscore->Stop();
     Underscore.Reset();
     ScoreLevel=0;
@@ -261,7 +262,7 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     Fixtures();
     const auto& Start=Base.FindChecked(Indexed(TEXT("Start"),N));
     Place(Start.GetLocation()+FVector(0,0,StandingHalfHeight+4),Start.Rotator().Yaw);
-    Player->SetControlRotation(Start.Rotator());
+    Player->SetControlRotation(N==7 ? (Pos("IntakeLoad")+FVector(0,0,490)-Pawn->GetPawnViewLocation()).Rotation() : Start.Rotator());
     Pressed.Reset();
     bOpen=false;
     UE_LOG(LogTemp,Display,TEXT("Opening checkpoint %d"),N);
@@ -486,14 +487,14 @@ FString FFactoryOpening::Use(bool Press,double Dt)
     }
     if (Dark && !Fuse && Near("Fuse",235))
     {
-        if (Press) { Fuse=true; Sound("Relay"); GridPower(true); Notice(TEXT("Lighting circuit restored")); }
+        if (Press) { Fuse=true; Sound("Relay"); GridPower(true); }
         return TEXT("E   Reset lighting breaker");
     }
     // Returning here on foot after a missed manual dismount must not strand the player.
     if (!Crane.Automatic() && !Crane.Clear() && Near("Start8",130) && !InCab() &&
         (FMath::Abs(Crane.Cab().X-Pos("Start8").X)>122. || FMath::Abs(Crane.Cab().Y-Pos("Cab0").Y)>45.))
     {
-        if (Press) { ResetCab(); Notice(TEXT("Automatic cycle restored"),2.); }
+        if (Press) ResetCab();
         return TEXT("E   Reset crane and freight");
     }
     if (InCab() && !Movement->IsFalling())
@@ -607,7 +608,7 @@ void FFactoryOpening::Advance(double Dt)
     {
         Clear=true;
         for(auto& Unit:Units) Unit.Stop();
-        Notice(TEXT("S4    ·    End of first section"),7.);
+        NoticeUntil=0;
         Sound("Call",.3f,.83f);
     }
     Fixtures();
@@ -839,6 +840,9 @@ void FFactoryOpening::AudioTest(int Frame)
     case 1145: Expect(Dark && Units[1].HasSearchlight(),TEXT("Blackout followed by patrol"));break;
     case 1165: Visit(Units[1].Position()+FVector(220,0,500));break;
     case 1179: Expect(!Units[1].IsChasing(),TEXT("Overhead target stays outside patrol cone"));break;
+    case 1185:
+        Expect(Crane.Automatic() && Crane.Load()=="Freight0" && Units[1].IsPatrolling(),
+               TEXT("Routine pickup leaves the high bay patrol on its route"));break;
     case 1195: Visit(Units[1].Position()+FVector(220,0,0));break;
     case 1211: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
     case 1400: Expect(Underscore.IsValid() && Underscore->IsPlaying() && ScoreLevel>.09 && ScoreLevel<.11,
@@ -982,7 +986,8 @@ void FFactoryOpening::WalkTest()
 }
 void FFactoryOpening::TestFrame(int Frame)
 {
-    if (FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")) ||
+    if (FParse::Param(FCommandLine::Get(),TEXT("IntakeTest")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")) ||
         FParse::Param(FCommandLine::Get(),TEXT("CraneTest")) ||
         FParse::Param(FCommandLine::Get(),TEXT("CraneWalk"))) { CheckCrane(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("CrawlRuns"))) { CheckCrawl(Frame); return; }

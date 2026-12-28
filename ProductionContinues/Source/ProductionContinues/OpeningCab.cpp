@@ -10,7 +10,7 @@ using namespace Factory;
 
 bool FFactoryOpening::SetupCab()
 {
-    if (!Require({"DuckPoint","Cab0","CabControl","CabAuto","CabManual","TransferA","TransferB","DockCab","DockExit"}) ||
+    if (!Require({"BayThreshold","DuckPoint","Cab0","CabControl","CabAuto","CabManual","TransferA","TransferB","DockCab","DockExit"}) ||
         !Crane.Setup(*this)) return false;
     InitialFlatBase=Movement->bUseFlatBaseForFloorChecks;
     InitialWalkOff=Movement->bCanWalkOffLedges;
@@ -110,11 +110,12 @@ void FFactoryOpening::Pilot(bool Active)
     }
 }
 
-void FFactoryOpening::ResetCab()
+void FFactoryOpening::ResetCab(bool Intake)
 {
     Pilot(false);
     MotorCue(false);
-    Crane.Reset();
+    AwaitIntake=Intake;
+    Crane.Reset(Intake);
     SetCabLabel();
     NextBrake=NextRattle=NextStrike=NextHoist=0;
     InMotion=false;
@@ -169,6 +170,13 @@ void FFactoryOpening::UpdateCab(double Dt)
     HUD.CraneReadout({});
     if (HasDied()) return;
     if (!Safe) return;
+    if (AwaitIntake)
+    {
+        // The seal can be closed long before the player leaves control.
+        // Do not spend the first lift behind the wall, or repeat it on retreat.
+        if (Feet().X<Pos("BayThreshold").X) return;
+        AwaitIntake=false;
+    }
     const bool Inside=InCab();
     if (Inside && !Driving && !Movement->IsFalling() && !Worker.Rig.Traverse.Active() && Hit(EKeys::E))
     {
@@ -241,13 +249,15 @@ void FFactoryOpening::UpdateCab(double Dt)
         const FVector H=Crane.Hook();
         Bang("Chain",H,.86f,.83f);
         if (Driving) Sound("Relay",.42f,Crane.Load().IsNone()?.81f:1.13f);
-        for (int I=1;I<UE_ARRAY_COUNT(Units);++I) Units[I].HearImpact(H);
+        // A scheduled pickup is normal background machinery. Set-downs
+        // and a manual latch can still draw patrols off their route.
+        if (!Crane.Automatic() || Crane.Load().IsNone())
+            for (int I=1;I<UE_ARRAY_COUNT(Units);++I) Units[I].HearImpact(H);
     }
     else if (Grip) Sound("Latch",.27f,.58f);
     if (!Secured && Crane.Clear() && !Driving)
     {
         Bang("Release",Crane.Hook(),.82f,.83f);
-        Notice(TEXT("S4   Passage clear"),3.);
     }
     if (Driving)
     {
@@ -268,10 +278,9 @@ void FFactoryOpening::UpdateCab(double Dt)
         Info.NearLoad=Crane.Ready();
         Info.Blocked=Crane.Blocked();
         Info.Subject=Crane.Aligning()?TEXT("ALIGNING"):
-            Info.S4 && !Crane.Clear()?TEXT("RAISE TO CLEAR"):
-            Info.S4 && FMath::Abs(Offset.X)>45. && Crane.Hook().Z<1470.?TEXT("LIFT TO 15 m FOR EXIT"):
-            Info.Locked && !Freight && Offset.Size2D()<45. && Crane.Velocity().Size2D()<15.?TEXT("E   /   EXIT BEHIND"):
-            Info.S4 && Info.Locked && !Crane.Ready()?TEXT("KEEP LOAD HIGH"):
+            Info.S4 && !Crane.Clear()?TEXT("S4   /   OBSTRUCTED"):
+            Info.Locked && !Freight && Offset.Size2D()<45. && Crane.Velocity().Size2D()<15.?TEXT("DOCKED"):
+            Info.S4 && Info.Locked && !Crane.Ready()?TEXT("LOAD SUSPENDED"):
             Info.Cargo && Crane.Ready()?TEXT("READY TO SET DOWN"):
             Info.Cargo && D.IsNearlyZero()?TEXT("NO SUPPORT"):
             Info.Cargo?*FString::Printf(TEXT("LOWER   %.1f m"),FMath::Abs(D.Z)*.01):

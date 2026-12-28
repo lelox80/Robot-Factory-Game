@@ -11,7 +11,7 @@ class FOpeningCrane
 {
   public:
     bool Setup(FFactoryGame& Game);
-    void Reset();
+    void Reset(bool Intake=false);
     void TakeOver();
     // Signed world-axis requests (-1..1), Grip is a press, not a held button.
     void Update(double Dt,FVector Input=FVector::ZeroVector,bool Grip=false);
@@ -52,6 +52,7 @@ class FOpeningCrane
     FCollisionQueryParams CabinQuery, HookQuery;
     FVector Home=FVector::ZeroVector, Deck=FVector::ZeroVector;
     FBox Passage=FBox(ForceInit);
+    FVector Pickup=FVector::ZeroVector;
     FVector Bays[2]={FVector::ZeroVector,FVector::ZeroVector};
     FVector Position=FVector::ZeroVector, Speed=FVector::ZeroVector, Aim=FVector::ZeroVector;
     FVector GripPoint=FVector::ZeroVector;

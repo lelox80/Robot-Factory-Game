@@ -129,6 +129,63 @@ void FFactoryOpening::CheckCrane(int Frame)
 {
     bLethal=false;
     if (Frame<5) return;
+    if (FParse::Param(FCommandLine::Get(),TEXT("IntakeTest")))
+    {
+        if (Frame==5) JumpTo(6);
+        if (Frame==70)
+        {
+            const auto* Incoming=Part("Freight0")->GetStaticMeshComponent();
+            const auto* Blocker=Part("CargoLift")->GetStaticMeshComponent();
+            Expect(Incoming->GetStaticMesh()==Blocker->GetStaticMesh() &&
+                   Incoming->GetComponentScale().Equals(Blocker->GetComponentScale(),.001),
+                   TEXT("Same case and scale at intake and S4"));
+            Expect(AwaitIntake && Crane.Automatic() && Crane.Load().IsNone() && !InMotion &&
+                FVector::Dist(Part("Freight0")->GetActorLocation(),Pos("IntakeLoad"))<1.,
+                TEXT("The first work order waits outside dispatch control"));
+            Place(Pos("BayThreshold")+FVector(15,0,StandingHalfHeight+2),0);
+        }
+        if (Frame==83) Expect(!AwaitIntake && InMotion && Crane.Velocity().Z<0,
+                              TEXT("Crossing the threshold starts the real lowering stroke"));
+        if (Frame==175)
+        {
+            UE_LOG(LogTemp,Display,TEXT("Intake load %s at %s"),*Crane.Load().ToString(),*Crane.Hook().ToString());
+            Expect(Crane.Load()=="Freight0" && Crane.Automatic() && !Crane.Clear() &&
+                   Part("Freight0")->GetActorLocation().Z>Pos("IntakeLoad").Z+40.,
+                   TEXT("An identical case rises in front of the gallery while S4 stays blocked"));
+            Place(Pos("Start6")+FVector(0,0,StandingHalfHeight+3),0);
+        }
+        if (Frame==255)
+        {
+            Expect(Crane.Load()=="Freight0" && !AwaitIntake && Crane.Hook().Z>750.,
+                   TEXT("Stepping back does not rewind the lift"));
+            Place(Pos("Start7")+FVector(0,0,StandingHalfHeight+3),0);
+        }
+        if (Frame==545)
+            Expect(Crane.Hook().X>Pos("IntakeLoad").X+320. && Crane.Load()=="Freight0" && !Crane.Blocked(),
+                   TEXT("Spreader carries the consignment over the first racks"));
+        if (Frame==560)
+        {
+            double West=Crane.Cab().X;
+            for (int I=0;I<3400 && Crane.Transfers()<3;++I)
+            {
+                Crane.Update(.05);
+                West=FMath::Min(West,Crane.Cab().X);
+            }
+            UE_LOG(LogTemp,Display,TEXT("Intake transfers %d at %s stops %d"),Crane.Transfers(),*Crane.Hook().ToString(),int(Crane.BlockMask()));
+            Expect(Crane.Transfers()>=3 && West<Pos("Start7").X+210 && !Crane.Clear(),
+                   TEXT("First delivery joins the ordinary return and long haul"));
+            JumpTo(7,true);
+            Expect(AwaitIntake && Crane.Transfers()==0 && Crane.Load().IsNone() &&
+                   FVector::Dist2D(Crane.Hook(),Pos("IntakeLoad"))<1.,
+                   TEXT("Gallery retry restores the intake order"));
+        }
+        if (Frame==680)
+        {
+            Expect(Crane.Load()=="Freight0" && !Driving,TEXT("Gallery retry can lift again"));
+            FinishTest();
+        }
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")))
     {
         if (Frame==5)
@@ -512,7 +569,22 @@ void FFactoryOpening::CraneReview()
     case 578: Look(Pos("CrawlIn1"),{0,0,0});break;
     case 585: Pressed.Add(EKeys::C);break;
     case 634: Shot(TEXT("Low"));break;
-    case 643: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    case 643: JumpTo(7); Look(Pos("BayThreshold")+FVector(50,0,0),{-7,0,0});
+        if (Worker.Value("torch")==TEXT("On")) Worker.Action("torch");
+        break;
+    case 674: Shot(TEXT("Entry"));break;
+    case 675: Look(Pos("Start7"),{-12,-19,0});break;
+    case 713: Shot(TEXT("Latch"));break;
+    case 805: Shot(TEXT("Lift"));break;
+    case 817: Player->SetControlRotation({-12,-39,0});break;
+    case 853: Shot(TEXT("ExitView"));break;
+    case 860: Look(Pos("BayWalk3"),{7,-83,0});break;
+    case 912: Shot(TEXT("Outage"));break;
+    case 920: Look(Pos("CargoLift")+FVector(75,845,0),{11,-94,0});break;
+    case 971: Shot(TEXT("Sealed"));break;
+    case 985: JumpTo(8); BenchLift(); Look(Pos("CargoLift")+FVector(75,845,0),{11,-94,0});break;
+    case 1031: Shot(TEXT("Open"));break;
+    case 1040: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
     }
 }
 #endif

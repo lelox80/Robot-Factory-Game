@@ -50,7 +50,8 @@ class FFactoryOpening final : public FFactoryGame
     void BridgeImpact(const FVector& Before,const FVector& After);
     void SetCabLabel();
     void MotorCue(bool Started);
-    void ResetCab();
+    bool AwaitIntake=false;
+    void ResetCab(bool Intake=false);
 #if !UE_BUILD_SHIPPING
     int BayLeg=0, BayMode=0, BayAt=0, CabShotFrame=0;
     int StrikesBefore=0, BayStage=0;
