@@ -1,6 +1,7 @@
 #include "FactoryWorld.h"
 #include "Arrival.h"
 #include "Workshop.h"
+#include "FactoryOpening.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LightComponent.h"
@@ -64,7 +65,9 @@ void UFactoryWorld::Tick(float DeltaSeconds)
         auto *Controller = Current->GetFirstPlayerController();
         if (!Controller || !Controller->PlayerCameraManager || !Controller->GetCharacter())
             return;
-        if (Map == "THALOS")
+        if (Map == "FactoryOpening")
+            Game = MakeShared<FFactoryOpening>();
+        else if (Map == "THALOS")
             Game = MakeShared<FArrival>();
         else
             Game = MakeShared<FWorkshop>();

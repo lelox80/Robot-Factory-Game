@@ -7,6 +7,8 @@
 /ProductionContinues/Saved/
 /ProductionContinues/.vs/
 /ProductionContinues/Content/Developers/
+# Keep imported opening sound effects private.
+/ProductionContinues/Content/Kits/OpeningAudio/
 __pycache__/
 *.py[cod]
 *.blend[0-9]

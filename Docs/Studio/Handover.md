@@ -1,4 +1,6 @@
-# THALOS One handover · 2026-12-27
+# THALOS One handover · 2026-12-28
+
+- **Factory Opening** — Ready for director playtest on `feature/factory-opening` from accepted main 0b6559d. The Studio Lead remains Git Manager. [Launch and authoring](../FactoryOpening.md) covers the separate FactoryOpening world, editable Dispatch, Wayfinding and ShiftDesk kits, F1 routes and tests. The feature starts here in game mode. The original Gate 03 map and launcher are preserved. Editor verification covers 58 checks in the opening, the continuous movement route with damage disabled, and 168 regression checks. New audio samples and the director's pacing and difficulty review are pending. Keep the approved Gate 03 wiki reference separate until review.
 
 - **Gate 03** — The director approved B · Umber Q84 for the weathered exterior, the red estate with corrected lamps and 165 masked birches. See [Art direction](Art.md) for the atlas exceptions and separate vehicle and tree materials. The optional retro filters start off. In development builds, use F1 → Graphics → Retro filter, F to cycle and End to reset. Material comparisons and Factory Builder development remain separate.
 

@@ -1,5 +1,9 @@
 # Production Continues
 
+## Factory Opening · first playable
+
+On `feature/factory-opening` the default game map is `FactoryOpening`. Run **Factory Opening.cmd** after building the Editor. See the [level and playtest guide](Docs/FactoryOpening.md) for the route, F1 shortcuts, modular kit workflow and test commands. The separate Gate 03 launcher still opens the original THALOS map.
+
 Start from the existing checkout and the latest accepted `main`. See [Working with branches and temporary worktrees](Docs/Studio/Branches.md) before switching tasks or restoring a test from GitHub.
 
 ## Gate 03

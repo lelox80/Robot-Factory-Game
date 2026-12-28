@@ -1,0 +1,43 @@
+# Factory Opening
+
+**Playtest on the feature branch.** Start `Factory Opening.cmd` with the current UE 5.9 Editor module, or launch the staged Windows Development game. The feature's game default is `/Game/FactoryOpening`. The original editor startup map, `THALOS starten.cmd` and the separate Factory Builder plans remain available.
+
+## First run
+
+Find the amber breaker on the left of the staff gate. Open the shutter with E. Inside the staff room, release roof access, return outside and climb the yellow ladder with E. Walk along the catwalk, jump the gap with Space and climb again. Find a way along the upper service bridge.
+
+After the fall, leave the idle conveyor at its maintenance steps. Look for first aid, read the shift note, check the phone and release the conveyor bypass in the office. Cross Goods In. Follow the Transfer signs and use the panel below the yellow Release arrow. Reach Dispatch Control via the stair. Watch the high bay before descending. The lighting circuit is optional. Reach the crane, hoist the load and get to the personnel landing at S4. The back wall is the extension point.
+
+Use WASD and the mouse, L for light, Shift for sprint, C for sneak or hold C to crawl. E interacts, hides and leaves a locker. With a throwable equipped, aim with right mouse and throw with left mouse. A lit, upright worker is easier to detect. R retries after death. Checkpoints are per session.
+
+## Playtest controls
+
+Open F1 and select Opening. Home starts over. F2 through F9 lead to personnel, bridge, belt, unit storage, carrier release, control, gallery and crane. R retries the current checkpoint. The Robot section toggles peaceful mode or damage. The Graphics section has the optional retro treatments. Setting `thalos.Lamp.LagMs` or `thalos.Lamp.Scatter` to zero isolates the respective effects.
+
+## Editing the level
+
+The map is a native Unreal level. It runs without a Python session. Move individual anchored objects in the editor and retain their unique `Kit_` tags. The nine start markers are on the walking surface. Guard paths use sequential Route markers. Lighting circuits use Grid and GridTube. Identical room parts share an editable OpeningBatch. The Pieces component holds their transforms. Collision-only batches remain invisible in game.
+
+The authored files in Tools split the level into OpeningYard, OpeningDispatch and OpeningBay. BuildOpening provides the shared assembly functions. Dimensions use metres, with positive X pointing into the plant. Map changes made directly in Unreal must be preserved before regeneration. Building from scratch requires the assets produced by DispatchKitImport, ShiftDeskImport and WayfindingImport. The saved assets ship with the project.
+
+Run these in PowerShell from the game root after building the Editor. Reauthor only when deliberately replacing the generated actors. Back up any hand edits to those actors first.
+
+```powershell
+$engine = "$env:USERPROFILE\Epic Games\UE_5.9\Engine"
+$ue = "$engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+$project = (Resolve-Path ProductionContinues\ProductionContinues.uproject).Path
+$script = (Resolve-Path Tools\BuildOpening.py).Path
+& $ue $project -run=pythonscript "-script=$script" -unattended -nullrhi -nosound -nop4 -ReauthorOpening
+```
+
+## Verification
+
+Run the development checks separately. Inspect both the exit code and the fresh log. Look for `Factory test PASSED` or `Opening review finished`. The continuous test drives movement and use input from the gate to S4. Robot perception remains live and damage is disabled for that route. The normal smoke test checks damage, retry and individual encounter states.
+
+```powershell
+& $ue $project /Game/FactoryOpening -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=119 -FactorySmokeTest
+& $ue $project /Game/FactoryOpening -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=340 -FactorySmokeTest -OpeningThrough
+& $ue $project /Game/FactoryOpening -game -dx11 -RenderOffscreen -ResX=1280 -ResY=800 -NoScreenMessages -OpeningShots -usefixedtimestep -fps=45
+```
+
+The optional private sound set is detected at startup. Existing project sound effects are used when it is absent. Keep local samples, captures, staged builds and Builder saves outside version control.

@@ -43,8 +43,10 @@ def brace(a, b, width, thickness, normal, surface):
 
 
 def label(x, y, z, width, height, index):
+    # On a +X face, screen-right is local -Y in Unreal.
     kit.face([(x, y+i*width/2, z+j*height/2) for i, j in
-              [(-1, -1), (1, -1), (1, 1), (-1, 1)]], index)
+              [(-1, -1), (1, -1), (1, 1), (-1, 1)]], index,
+             uv=[(1, 0), (0, 0), (0, 1), (1, 1)])
 
 
 def finish(name, size, wall=False, tile=None, luminous=None):
