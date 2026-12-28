@@ -188,12 +188,14 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     };
 
     const FVector Outside = Q.Mark("Outside"), Base = Q.Mark("Climb0");
-    const FVector Roof = Panel("RoofPower",Start[1].Z);
-    const FVector OfficeTurn(Roof.X,Outside.Y,Roof.Z);
+    const FVector Window = Panel("BoothWindow",Start[1].Z);
+    const FVector OfficeTurn(Window.X,Outside.Y,Window.Z);
     const FVector Call=Panel("DoorPanel",Outside.Z);
     Q.Route(TEXT("Wall cable and fuse access"),{Start[0],Call,Panel("EntrancePower",Outside.Z),Call});
-    Q.Route(TEXT("Unblocked entrance and window release"),
-            {Q.Mark("Walk5"),Outside,Start[1],OfficeTurn,Roof,OfficeTurn,Outside,{Base.X,Outside.Y,Base.Z},Base});
+    Q.Route(TEXT("Staff room and return to the fire escape"),
+            {Q.Mark("Walk5"),Outside,Start[1],OfficeTurn,Window,OfficeTurn,Outside,{Base.X,Outside.Y,Base.Z},Base});
+    Q.Route(TEXT("Independent approach to the throw"),
+            {Start[0],Q.Mark("Walk11"),Q.Mark("Walk12"),Q.Mark("Walk13"),Base});
     Q.Air("Climb0","Top0",true);
     Q.Air("Top0","Climb1");
     Q.Air("Climb1","Top1",true);

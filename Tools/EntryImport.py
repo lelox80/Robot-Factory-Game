@@ -23,6 +23,36 @@ for key,tint,roughness in [('M_Cable',(.74,.318,.029),.49),
     lib.set_material_usage(m,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     assert assets.save_loaded_asset(m,False)
     assert isinstance(assets.load_asset(name),u.Material)
+
+# Map one worn enamel panel to the fuse cabinet. Keep the four-plate floor
+# pattern and the borders of adjacent atlas cells off the hinged door.
+enamel='/Game/Kits/Entry/M_Switchgear'
+if not assets.does_asset_exist(enamel):
+    m=u.AssetToolsHelpers.get_asset_tools().create_asset('M_Switchgear','/Game/Kits/Entry',u.Material,u.MaterialFactoryNew())
+    assert m
+    lib.set_base_material_usage(m,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES,True)
+    uv=lib.create_material_expression(m,u.MaterialExpressionTextureCoordinate,-1050,0)
+    uv.set_editor_properties(dict(u_tiling=120/512,v_tiling=160/512))
+    origin=lib.create_material_expression(m,u.MaterialExpressionConstant2Vector,-1050,165)
+    origin.set_editor_properties(dict(r=260/512,g=348/512))
+    offset=lib.create_material_expression(m,u.MaterialExpressionAdd,-810,0)
+    assert lib.connect_material_expressions(uv,'',offset,'A')
+    assert lib.connect_material_expressions(origin,'',offset,'B')
+    mp,st=u.MaterialProperty,u.MaterialSamplerType
+    for suffix,sampler,pin,y in [('',st.SAMPLERTYPE_COLOR,mp.MP_BASE_COLOR,-235),
+                                 ('_N',st.SAMPLERTYPE_NORMAL,mp.MP_NORMAL,80)]:
+        tex=assets.load_asset('/Game/Kits/Dispatch/T_Wall'+suffix)
+        assert tex and tex.blueprint_get_size_x()==512 and tex.blueprint_get_size_y()==512
+        sample=lib.create_material_expression(m,u.MaterialExpressionTextureSample,-510,y)
+        sample.set_editor_properties(dict(texture=tex,sampler_type=sampler))
+        assert any(lib.connect_material_expressions(offset,'',sample,target) for target in ('UVs','Coordinates',''))
+        assert lib.connect_material_property(sample,'RGB',pin)
+    rough=lib.create_material_expression(m,u.MaterialExpressionConstant,-270,330)
+    rough.set_editor_property('r',.57)
+    assert lib.connect_material_property(rough,'',mp.MP_ROUGHNESS)
+    assert assets.save_loaded_asset(m,False)
+for pin in [u.MaterialProperty.MP_BASE_COLOR,u.MaterialProperty.MP_NORMAL,u.MaterialProperty.MP_ROUGHNESS]:
+    assert lib.get_material_property_input_node(assets.load_asset(enamel),pin)
 rain='/Game/Kits/Entry/M_Rain'
 if not assets.does_asset_exist(rain):
     m=u.AssetToolsHelpers.get_asset_tools().create_asset('M_Rain','/Game/Kits/Entry',u.Material,u.MaterialFactoryNew())

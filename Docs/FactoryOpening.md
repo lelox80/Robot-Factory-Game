@@ -4,9 +4,13 @@
 
 ## First run
 
-Hold E facing the cart to push it clear. Try the shutter with E and read the display beside it. Trace the cable to the left, face the fuse handle and hold E until it clicks into place. Releasing early lets it slip back. You can also restore power before moving the cart. Return to the shutter and press E.
+The staff entrance and the fire escape are independent. You can use the fire escape on arrival. The shutter gives access to the staff room, where you can look out through the timekeeper's window and find objects to throw.
 
-Look through the side window in the staff room and slide the latch below it with E. Back outside, check behind the ventilation equipment, climb with E, jump the service gap with Space and climb again. Follow the enclosed bridge towards the motor room. A collapse knocks you unconscious. After two attempts to open your eyes, you regain control with 18 health. Retrying the belt checkpoint skips the blackout and keeps the injury.
+**Staff room.** Face the cart and hold E to push it clear. Try the shutter with E and read the display. Follow the cable left, press E to open the fuse box, then hold E to raise the fuse. Releasing early lets it slip back. Power and cart can be handled in either order. Press E at the shutter to enter.
+
+**Fire escape.** Pick up loose concrete in the yard with E. Hold the right mouse button to see the arc and press the left button to throw. Hit the hanging ladder section to release its brake. A miss returns the object to its original location. Once the ladder comes to rest, face the rungs and press E. Jump the gap with Space and climb the fixed ladder with E.
+
+Follow the enclosed bridge towards the motor room. A collapse knocks you unconscious. After two attempts to open your eyes, you regain control with 18 health. Retrying the belt checkpoint skips the blackout and keeps the injury.
 
 After the fall, leave the idle conveyor at its maintenance steps. Look for first aid, read the shift note, check the phone and release the conveyor bypass in the office. Cross Goods In. Follow the Transfer signs and use the panel below the yellow Release arrow. Reach Dispatch Control via the stair. Watch the high bay before descending. The lighting circuit is optional. Reach the crane, hoist the load and get to the personnel landing at S4. The back wall is the extension point.
 
@@ -22,7 +26,7 @@ Open F1 and select Opening. Home starts over. F2 through F9 lead to personnel, b
 
 The map is a native Unreal level. It runs without a Python session. Move individual anchored objects in the editor and retain their unique `Kit_` tags. The nine start markers are on the walking surface. Guard paths use sequential Route markers. Lighting circuits use Grid and GridTube. Identical room parts share an editable OpeningBatch. The Pieces component holds their transforms. Collision-only batches remain invisible in game.
 
-The authored files in Tools split the level into OpeningYard, OpeningFront, OpeningHorizon, OpeningDispatch and OpeningBay. BuildOpening provides the shared assembly functions. Dimensions use metres, with positive X pointing into the plant. Map changes made directly in Unreal must be preserved before regeneration. Building from scratch requires the assets produced by DispatchKitImport, ShiftDeskImport, WayfindingImport, EntryImport and HorizonImport. The saved assets ship with the project. See the [Horizon kit](../AssetKits/Horizon/README.md) for the road, trees and terrain.
+The authored files in Tools split the level into OpeningYard, OpeningFront, OpeningAnnex, OpeningBreak, OpeningHorizon, OpeningDispatch and OpeningBay. BuildOpening provides the shared assembly functions. Dimensions use metres, with positive X pointing into the plant. Map changes made directly in Unreal must be preserved before regeneration. Building from scratch requires the assets produced by DispatchKitImport, ShiftDeskImport, WayfindingImport, EntryImport and HorizonImport. The saved assets ship with the project. See the [Horizon kit](../AssetKits/Horizon/README.md) for the road, trees and terrain.
 
 Run these in PowerShell from the game root after building the Editor. Reauthor only when deliberately replacing the generated actors. Back up any hand edits to those actors first.
 
@@ -36,16 +40,19 @@ $script = (Resolve-Path Tools\BuildOpening.py).Path
 
 ## Verification
 
-Run the development checks separately. Inspect both the exit code and the fresh log. Look for `Factory test PASSED` or `Opening review finished`. The continuous test drives movement and use input from the gate to S4. Robot perception remains live and damage is disabled for that route. The normal smoke test checks damage, retry and individual encounter states.
+Run the development checks separately. Inspect both the exit code and the fresh log. Look for `Factory test PASSED` or `Opening review finished`. The short escape test picks up a stone and climbs to the bridge without activating the shutter, cart or fuse box. The continuous test enters the staff room first, then throws and climbs before driving the route to S4. Robot perception remains live and damage is disabled for that route. The normal smoke test checks damage, retry and individual encounter states.
 
 ```powershell
 & $ue $project /Game/FactoryOpening -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=119 -FactorySmokeTest
+& $ue $project /Game/FactoryOpening -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=340 -FactorySmokeTest -OpeningEscape
 & $ue $project /Game/FactoryOpening -game -unattended -nullrhi -nosound -usefixedtimestep -fps=45 -benchmark -benchmarkseconds=340 -FactorySmokeTest -OpeningThrough
 & $ue $project /Game/FactoryOpening -game -dx11 -RenderOffscreen -ResX=1280 -ResY=800 -NoScreenMessages -OpeningShots -usefixedtimestep -fps=45
 & $ue $project /Game/FactoryOpening -game -dx11 -RenderOffscreen -ResX=1280 -ResY=800 -NoScreenMessages -OpeningIntroShots -usefixedtimestep -fps=45
 ```
 
-The intro capture pass writes `Intro-*.png` under Saved/Screenshots and logs `Opening intro review finished`. Inspect the gate in both directions, the shutter display, the latch prompt and the eyelids during recovery.
+The intro capture pass writes `Intro-*.png` under Saved/Screenshots and logs `Opening intro review finished`. Inspect the gate in both directions, the shutter display, the cover hinge, the staff table, the thrown object, both ladder positions and the eyelids during recovery.
+
+For a fixed exterior performance pass, start the Windows game with `-unattended -nosound -dx11 -RenderOffscreen -ResX=1280 -ResY=800 -NoScreenMessages -csvCaptureFrames=500 -csvGpuStats -benchmark -benchmarkseconds=12 -fps=45`. Inspect `FrameTime`, `GPUTime` and `GPU/VolumetricFog` in Saved/Profiling/CSV after discarding warmup. The opening uses a world-scoped fog grid of at least eight pixels per cell with at most 96 depth slices. Explicit console overrides take priority.
 
 ## Local audio review
 

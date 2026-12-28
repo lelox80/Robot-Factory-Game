@@ -4,14 +4,14 @@ actor(u.PlayerStart,'First shift',(-23,-2,1.05),4)
 stage(0,(-23,-2,0),4)
 mesh(works+'Sky',(0,0,0),scale=(3,3,3),material='/Game/Kits/Storm/M_StormSky')
 fog=actor(u.ExponentialHeightFog,'Water suspended in air',(0,0,2)).get_component_by_class(u.ExponentialHeightFogComponent)
-fog.set_editor_properties(dict(fog_density=.071,fog_height_falloff=.09,fog_inscattering_luminance=C(.012,.021,.025,1),
-    start_distance=0.,enable_volumetric_fog=True,volumetric_fog_distance=6200.,
-    volumetric_fog_extinction_scale=1.27,volumetric_fog_scattering_distribution=.18))
+fog.set_editor_properties(dict(fog_density=.154,fog_height_falloff=.16,fog_inscattering_luminance=C(.023,.037,.053,1),
+    start_distance=0.,enable_volumetric_fog=True,volumetric_fog_distance=5200.,
+    volumetric_fog_extinction_scale=2.65,volumetric_fog_scattering_distribution=.31))
 sun=actor(u.DirectionalLight,'Cloud cover',(-40,10,40),-34,-54).light_component
 sun.set_mobility(u.ComponentMobility.MOVABLE)
 sun.set_light_color(C(.39,.58,.72,1))
 sun.set_intensity(.255)
-sun.set_editor_property('volumetric_scattering_intensity',.65)
+sun.set_editor_property('volumetric_scattering_intensity',1.18)
 for i in range(4):
     drops=mesh(works+'Drops%d'%i,(-17.4,0,0),scale=(.68,.94,1.7),key='Drops%d'%i,
                material='/Game/Kits/Entry/M_Rain')
@@ -29,12 +29,12 @@ zone('01 Yard/Service road')
 for x,y,a in [(-17,-6,9),(-33,12,-10)]:
     mesh(works+'Car',(x,y,0),a)
     block((x,y,.78),(4.5,2.1,1.56),a)
-for x,y in [(-30,-18),(-10,18),(-7,-16),(-34,17)]:
+for x,y in [(-30,-18),(-10,18),(-22,-16),(-34,17)]:
     mesh(works+'Birch',(x,y,0),122+x)
     block((x,y,1),(.48,.48,2))
-for y in [-11,17]:
-    for j in range(4):
-        mesh('Cargo',(-6-1.66*j,y,.01),rng.uniform(-5,5),solid=True)
+for y in [-10.05,17]:
+    for j in range(2):
+        mesh('Cargo',(-13.7-1.66*j,y,.01),rng.uniform(-5,5),solid=True)
 for y in [-33,33]:
     mesh(works+'Tower',(7,y,0))
     mesh(works+'Stack',(16,y+5,0))

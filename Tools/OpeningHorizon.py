@@ -1,4 +1,4 @@
-"""Rear checkpoint, descending spur road and down-valley skyline, in metres.
+"""Rear checkpoint, descending spur road and forest, in metres.
 Loaded by BuildOpening.sub. The playable yard ends at the closed boom.
 """
 horizon='/Game/Kits/Horizon/'
@@ -29,10 +29,22 @@ box((-38.64,4.47,5.51),(.96,.075,.075),iron,False,yaw=-90,pitch=42)
 lamp((-38.64,3.54,5.67),(.96,.68,.39),3.7,11,45,-64,-51,True)
 point((-36.8,-1.7,2.8),cold,.76,7)
 zone('01 Yard/Spur road')
-for piece in ('ForestRidge','SpurRoad','RoadPosts','FarDistrict'):
+for piece in ('ForestRidge','SpurRoad','RoadPosts'):
     mesh(horizon+piece,(0,0,0))
 # The curve catches the cool storm light beyond the amber checkpoint.
 point((-52,1.8,4.2),cold,.92,12)
 zone('01 Yard/Tree line')
 for name,pos,angle,scale in profile['wood']():
     mesh(horizon+name,pos,angle,scale)
+# Fill the old clear-cut without changing any existing trees or planting on asphalt.
+stand=random.Random(437)
+for row in range(4,27):
+    s=row*4.4
+    for index in range(-9,4):
+        y=index*4.15+stand.uniform(-1.46,1.46)
+        t=s+stand.uniform(-1.7,1.7)
+        if not -.40*(t+14)<y<.105*(t+14) or abs(y-profile['lane'](t))<7.2:continue
+        h=stand.uniform(.87,1.49)
+        name=stand.choice(('SilverFir','Spruce')) if t<43 else 'FarFir'
+        mesh(horizon+name,(-40-t,y,profile['root_height'](t,y)-.42),
+             stand.uniform(0,360),(h,h,h*stand.uniform(.92,1.31)))

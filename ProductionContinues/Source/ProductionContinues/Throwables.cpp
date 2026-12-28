@@ -98,6 +98,16 @@ void FFieldInteractions::PickUp(int Index)
     G->Part(Throwables[Item].Name)->SetActorScale3D(Throwables[Item].Home.GetScale3D() * .56);
 }
 
+void FFieldInteractions::PutBack()
+{
+    if (!bHeld || !Throwables.IsValidIndex(Item)) return;
+    const auto& Object=Throwables[Item];
+    G->Part(Object.Name)->SetActorTransform(Object.Home);
+    Preview({});
+    bHeld=false;
+    Item=INDEX_NONE;
+}
+
 FString FFieldInteractions::Update(double Dt)
 {
     if (Item == INDEX_NONE)

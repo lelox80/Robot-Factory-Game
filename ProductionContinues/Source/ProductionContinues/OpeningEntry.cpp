@@ -1,6 +1,77 @@
 #include "FactoryOpening.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+
+// Limit the cost of the volume for this world only. Respect explicit launch options.
+void FFactoryOpening::ConfigureFog()
+{
+    if (!FApp::CanEverRender()) return;
+    auto& M=IConsoleManager::Get();
+    auto* Pixel=M.FindConsoleVariable(TEXT("r.VolumetricFog.GridPixelSize"));
+    auto* Steps=M.FindConsoleVariable(TEXT("r.VolumetricFog.GridSizeZ"));
+    if (!Pixel || !Steps) return;
+    const FName Tag("FactoryOpeningFog");
+    Pixel->Set(FMath::Max(8,Pixel->GetInt()),ECVF_SetByGameOverride,Tag);
+    Steps->Set(FMath::Min(96,Steps->GetInt()),ECVF_SetByGameOverride,Tag);
+    FogOverride=true;
+    UE_LOG(LogTemp,Display,TEXT("Opening fog grid: %d px x %d slices"),Pixel->GetInt(),Steps->GetInt());
+}
+
+FFactoryOpening::~FFactoryOpening()
+{
+    if (FogOverride)
+        IConsoleManager::Get().UnsetAllConsoleVariablesWithTag(TEXT("FactoryOpeningFog"),ECVF_SetByGameOverride);
+}
+
+bool FFactoryOpening::StrikeRail(AActor* HitActor)
+{
+    if (HitActor!=Part("RailHit") || Drop>=0 || RailDown) return false;
+    Drop=0.;
+    RailBlocks=false;
+    Part("RailHit")->GetStaticMeshComponent()->SetCollisionResponseToChannel(ECC_Pawn,ECR_Ignore);
+    UGameplayStatics::PlaySoundAtLocation(World,Sounds.FindRef("Rattle"),Pos("Latch"),.87f);
+    return true;
+}
+
+void FFactoryOpening::MoveHardware()
+{
+    if (Lid!=LastLid)
+    {
+        LastLid=Lid;
+        const FQuat Swing=FRotator(0,148.*Factory::Smooth(Lid),0).Quaternion();
+        const FVector Hinge=Pos("CoverHinge");
+        for (FName Key : {FName("FuseCover"),FName("CoverGrip"),FName("CoverPlate"),FName("Bolt0"),FName("Bolt1"),FName("Bolt2")})
+        {
+            const auto& Home=Base.FindChecked(Key);
+            Part(Key)->SetActorLocationAndRotation(Hinge+Swing.RotateVector(Home.GetLocation()-Hinge),
+                                                   Swing*Home.GetRotation());
+        }
+    }
+    if (!RailBlocks && (Drop<0 || (RailDown && (Feet()-Pos("RailHit")).Size2D()>110)))
+    {
+        Part("RailHit")->GetStaticMeshComponent()->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+        RailBlocks=true;
+    }
+    if (LastDrop==Drop) return;
+    LastDrop=Drop;
+    const double T=FMath::Max(0.,Drop);
+    const double Dist=Pos("SlideRail").Z-Pos("Climb0").Z-4.;
+    const double Z=-Dist*FMath::Square(FMath::Min(1.,T/.84))+
+                   7.*FMath::Sin(UE_DOUBLE_PI*Factory::Smooth(T,.84,1.));
+    for (FName Key : {FName("SlideRail"),FName("Latch"),FName("RailHit"),FName("Shoe0"),FName("Shoe1"),FName("Brake")})
+        Move(Key,Pos(Key)+FVector(0,0,Z));
+}
+
+bool FFactoryOpening::AtLadder(int Index) const
+{
+    if (!RailDown || Movement->IsFalling()) return false;
+    const auto& Stand=Base.FindChecked(Factory::Indexed(TEXT("Climb"),Index));
+    const FVector Offset=Stand.InverseTransformPositionNoScale(Feet());
+    // Board from the approach side. Looking up at the rungs is allowed.
+    return FMath::Abs(Offset.Z)<36 && FMath::Abs(Offset.Y)<102 && Offset.X>=-142 &&
+           Offset.X<54 && (Forward|Stand.GetRotation().GetForwardVector())>-.15;
+}
 
 bool FFactoryOpening::Facing(FName Name,double Radius,double Cone) const
 {
@@ -30,7 +101,17 @@ FString FFactoryOpening::Entrance(bool Press,double Dt)
         Charge=0;
         return true;
     };
-    if (!Powered && Feet().X<Pos("Personnel").X && Facing("BreakerHandle",191,.60))
+    if (!Cabinet && Feet().X<Pos("Personnel").X && Facing("FuseCover",197,.58))
+    {
+        if (Press)
+        {
+            Cabinet=true;
+            Sound("Latch",.5f);
+            Sound("Rattle",.18f,.76f);
+        }
+        return TEXT("E   Open fuse box");
+    }
+    if (Lid>=1 && !Powered && Feet().X<Pos("Personnel").X && Facing("BreakerHandle",191,.60))
     {
         if (Work("BreakerHandle",.85))
         {
@@ -79,17 +160,6 @@ FString FFactoryOpening::Entrance(bool Press,double Dt)
         }
         if (Time<NoticeUntil) return Message;
         return Entry ? FString() : TEXT("E   Open shutter");
-    }
-    if (!Roof && Entry && Feet().X>Pos("RoofPower").X && Facing("RoofPower",205,.59))
-    {
-        if(Press)
-        {
-            Roof=true;
-            Checkpoint=1;
-            Sound("Latch",.67f,.8f);
-            Sound("Rattle",.34f,.78f);
-        }
-        return TEXT("E   Slide latch");
     }
     return {};
 }

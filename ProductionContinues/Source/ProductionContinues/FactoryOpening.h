@@ -10,6 +10,7 @@
 class FFactoryOpening final : public FFactoryGame
 {
   public:
+    ~FFactoryOpening() override;
     bool Setup() override;
     void Play(double Dt) override;
     void Action(FName Command) override;
@@ -25,6 +26,7 @@ class FFactoryOpening final : public FFactoryGame
     void WalkTest();
     void AudioTest(int Frame);
     void IntroReview();
+    void AimThrow();
     int Leg=0, LastArrival=0;
     bool JumpIssued=false;
     int ShotFrame=0;
@@ -37,8 +39,14 @@ class FFactoryOpening final : public FFactoryGame
     FOpeningHUD HUD;
     FOpeningRecovery Recovery;
     TWeakObjectPtr<class UTextRenderComponent> PanelLabel;
-    bool Pushed=false, Powered=false, PanelTried=false;
-    double Push=0, Breaker=0, LatchTravel=0, Hold=-1, Charge=0, RestAt=0, LastReserve=6.5;
+    bool Pushed=false, Powered=false, PanelTried=false, Cabinet=false, RailBlocks=false;
+    double Push=0, Breaker=0, Lid=0, Drop=-1, Hold=-1, Charge=0, RestAt=0, LastReserve=6.5;
+    double LastLid=-1, LastDrop=-2;
+    void MoveHardware();
+    bool StrikeRail(AActor* HitActor);
+    bool AtLadder(int Index) const;
+    void ConfigureFog();
+    bool FogOverride=false;
     double StandingHalfHeight=0;
     FName HeldTask, DisplayState;
     void ReleaseRecovery();
@@ -53,7 +61,7 @@ class FFactoryOpening final : public FFactoryGame
     FVector Pos(FName Key) const { return Base.FindChecked(Key).GetLocation(); }
     FVector Feet() const { return Pawn->GetActorLocation()-FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()); }
     bool Near(FName Key, double Radius=220.) const;
-    void JumpTo(int Index);
+    void JumpTo(int Index,bool Retry=false);
     void Fixtures();
     void GridPower(bool Power);
     void Environment(double Dt);
@@ -66,7 +74,7 @@ class FFactoryOpening final : public FFactoryGame
     void Atmosphere(FName At, FName Effect, float Volume, float Pitch);
     FVector Footing;
     int Climbing=-1, Checkpoint=0, LastStep=0;
-    bool Entry=false, Roof=false, Fallen=false, OnBelt=false, Open=false, Awake=false;
+    bool Entry=false, RailDown=false, Fallen=false, OnBelt=false, Open=false, Awake=false;
     bool Safe=false, Dark=false, Fuse=false, Hoisting=false, Clear=false, ReadPhone=false;
     double Door=0, Lift=0, Cart=0, Shutter=0, Collapse=0, Seal=0, Progress=0, Dead=0, Warn=0;
     double NextNoise=0, NoticeUntil=0, WeatherMix=0, Rumble=0, Trip=-10;

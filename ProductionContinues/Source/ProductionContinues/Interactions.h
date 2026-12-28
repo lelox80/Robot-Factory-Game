@@ -24,6 +24,7 @@ class FFieldInteractions
     FString Update(double Dt);
     void Reset(bool RestoreKits = false);
     void PickUp(int Index);
+    void PutBack();
     bool Busy() const { return Item != INDEX_NONE; }
     TFunction<bool(FVector, AActor *)> OnImpact;
     struct FThrowable
