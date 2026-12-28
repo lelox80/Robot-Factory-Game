@@ -243,9 +243,8 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     const double Cross = FMath::Lerp(Foot.Y,C.Y,1./3.);
     Q.Route(TEXT("Deep storage to optional lighting circuit"),
             {Lane,{Lane.X,Cross,Lane.Z},{C.X,Cross,C.Z},C,D,{Fuse.X,D.Y,Fuse.Z},Fuse});
-    const FVector DeskTop(Start[8].X,Crane.Y,Start[8].Z);
-    Q.Route(TEXT("Picking lane and crane stairs"),{Lane,Crane,DeskTop,Start[8]});
-    Q.Route(TEXT("Crane stair return to floor"),{Start[8],DeskTop,Crane,Lane});
+    Q.Spawn("DuckPoint");
+    Q.Route(TEXT("Transfer aisle before the rack ascent"),{Lane,Crane});
     const FVector Clear = Q.Mark("Clear");
     Q.Route(TEXT("Return through raised S4 lift"),{Lane,{Clear.X,Lane.Y,Lane.Z},Clear});
     return Q.bPassed;

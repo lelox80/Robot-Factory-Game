@@ -36,6 +36,7 @@ bool FFactoryOpening::Setup()
         !RequireSeries(TEXT("Start"),9) || !RequireSeries(TEXT("Guard"),4)) return false;
 
     for (const auto& Pair:Bindings()) Base.Add(Pair.Key,Pair.Value->GetActorTransform());
+    if (!SetupCab()) return false;
     InstallCircuits();
     for (TActorIterator<AActor> It(World); It; ++It)
         if (It->ActorHasTag("Grid") || It->ActorHasTag("GridTube")) Grid.Add(*It);
@@ -96,7 +97,9 @@ bool FFactoryOpening::Setup()
         {TEXT("Opening"),EKeys::F6,TEXT("Transfer terminal"),"Start5"},
         {TEXT("Opening"),EKeys::F7,TEXT("Dispatch control"),"Start6"},
         {TEXT("Opening"),EKeys::F8,TEXT("High bay gallery"),"Start7"},
-        {TEXT("Opening"),EKeys::F9,TEXT("Crane station"),"Start8"},
+        {TEXT("Opening"),EKeys::F9,TEXT("Crane catwalk"),"Start8"},
+        {TEXT("Opening"),EKeys::B,TEXT("Cabin controls"),"CabTest"},
+        {TEXT("Opening"),EKeys::J,TEXT("Upper rack"),"RackTest"},
         {TEXT("Opening"),EKeys::R,TEXT("Retry checkpoint"),"retry"},
         {TEXT("Robot"),EKeys::P,TEXT("Peaceful"),"peaceful"},
         {TEXT("Robot"),EKeys::K,TEXT("Damage"),"lethal"},
@@ -148,6 +151,7 @@ void FFactoryOpening::GridPower(bool Power)
 }
 void FFactoryOpening::JumpTo(int N,bool Retry)
 {
+    ResetCab();
     Hands.Reset();
     if (Recovery.Active()) { Recovery.Reset(*this); ReleaseRecovery(); }
     if (Hideouts.bHidden) Hideouts.Leave();
@@ -198,14 +202,15 @@ void FFactoryOpening::JumpTo(int N,bool Retry)
     Open=N>=4;
     Awake=Safe=N>=6;
     Dark=N>=8;
-    Fuse=Hoisting=Clear=false;
+    Movement->bUseFlatBaseForFloorChecks=Dark || InitialFlatBase;
+    Movement->bCanWalkOffLedges=Dark || InitialWalkOff;
+    Fuse=Clear=false;
     ReadPhone=N>=4;
     Door=Entry?1:0;
     Collapse=Fallen?1:0;
     Transfer=Safe;
     ExitTravel=Seal=Safe?1:0;
     Shutter=Open?1:0;
-    Lift=0;
     Field.Reset(true);
     RestoreVitals();
     Worker.RefillSprint();
@@ -226,6 +231,13 @@ void FFactoryOpening::Action(FName Command)
 {
     if (Worker.Action(Command)) return;
     if (Command=="retry") JumpTo(Checkpoint,true);
+    if (Command=="CabTest") { JumpTo(8); Pilot(true); }
+    if (Command=="RackTest")
+    {
+        JumpTo(8);
+        Place(Pos("DuckPoint")+FVector(0,0,StandingHalfHeight+3),180.);
+        Checkpoint=7;
+    }
     for (int I=0;I<9;++I)
         if (Command==Indexed(TEXT("Start"),I)) JumpTo(I);
 }
@@ -267,7 +279,6 @@ void FFactoryOpening::Fixtures()
     LastSplit=Split;
     LastExitTravel=ExitTravel;
     Travel("FireDoor",FVector(0,0,370*(1-Smooth(Seal))));
-    Travel("CargoLift",FVector(0,0,600*Smooth(Lift)));
     Part("Brittle")->SetActorEnableCollision(!Fallen);
     auto* Leaf=Part("Leaf");
     const auto Tilt=FRotator(-85*Smooth(Collapse),0,0);
@@ -413,26 +424,15 @@ FString FFactoryOpening::Use(bool Press,double Dt)
         if (Press) { Fuse=true; Sound("Relay"); GridPower(true); Notice(TEXT("Lighting circuit restored")); }
         return TEXT("E   Reset lighting breaker");
     }
-    if (!Hoisting && Near("Hoist",225))
+    // Returning here on foot after a missed manual dismount must not strand the player.
+    if (!Crane.Automatic() && !Crane.Clear() && Near("Start8",130) && !InCab() &&
+        (FMath::Abs(Crane.Cab().X-Pos("Start8").X)>122. || FMath::Abs(Crane.Cab().Y-Pos("Cab0").Y)>45.))
     {
-        if (Press)
-        {
-            Hoisting=true;
-            Sound("Relay",.4f);
-            if(Sounds.Contains("Hoist"))
-            {
-                USoundAttenuation* Range=NewObject<USoundAttenuation>(World);
-                Range->Attenuation.bSpatialize=true;
-                Range->Attenuation.AttenuationShapeExtents=FVector(1400,0,0);
-                Range->Attenuation.FalloffDistance=5800.f;
-                Winch=UGameplayStatics::SpawnSoundAtLocation(World,Sounds["Hoist"],Pos("CargoLift")+FVector(0,0,1120),
-                    FRotator::ZeroRotator,.78f,1.f,0.f,Range);
-            }
-            else Sound("Hydraulics");
-            for (auto& Unit:Units) Unit.HearImpact(Pos("CargoLift"));
-        }
-        return TEXT("E   Hoist cargo at S4");
+        if (Press) { ResetCab(); Notice(TEXT("Automatic cycle restored"),2.); }
+        return TEXT("E   Reset crane and freight");
     }
+    if (InCab() && !Movement->IsFalling())
+        return Crane.Automatic()?TEXT("E   Take manual control"):TEXT("E   Use crane controls");
     return {};
 }
 void FFactoryOpening::Hurt(int Loss)
@@ -477,15 +477,6 @@ void FFactoryOpening::Advance(double Dt)
     if (Entry) Inc(Door,2.2);
     if (Open) Inc(Shutter,2.3);
     UpdateAccess(Dt);
-    if (Hoisting && Lift<1)
-    {
-        Inc(Lift,4.6);
-        if(Lift>=1)
-        {
-            if(!Sounds.Contains("Hoist")) Sound("Chain",.48f);
-            Notice(TEXT("S4 passage clear"));
-        }
-    }
     if (!Fallen && P.X>=Pos("Snap").X-40 && P.X<Pos("Snap").X+320)
     {
         Fallen=true;
@@ -530,6 +521,9 @@ void FFactoryOpening::Advance(double Dt)
     if (Safe && !Dark && P.X>Pos("Start7").X-430 && P.Z<Pos("Blackout").Z+145)
     {
         Dark=true;
+        // A round capsule can perch on the rail-less lip of the broken return stairs.
+        Movement->bUseFlatBaseForFloorChecks=true;
+        Movement->bCanWalkOffLedges=true;
         Checkpoint=7;
         GridPower(false);
         Trip=Time;
@@ -543,7 +537,7 @@ void FFactoryOpening::Advance(double Dt)
         for(int I=1;I<4;++I) Units[I].Activate();
         Atmosphere("Blackout","Rattle",.45f,.68f);
     }
-    if (!Clear && Lift>.8 && Near("Clear",260))
+    if (!Clear && Crane.Clear() && Near("Clear",260))
     {
         Clear=true;
         for(auto& Unit:Units) Unit.Stop();
@@ -558,6 +552,7 @@ void FFactoryOpening::Play(double Dt)
 #if !UE_BUILD_SHIPPING
     static const bool Shots=FParse::Param(FCommandLine::Get(),TEXT("OpeningShots"));
     if (Shots) Review();
+    if (FParse::Param(FCommandLine::Get(),TEXT("CraneShots"))) CraneReview();
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningIntroShots"))) IntroReview();
 #endif
     Hold=-1;
@@ -585,6 +580,16 @@ void FFactoryOpening::Play(double Dt)
         Forward=View.Vector();
     }
     Advance(Dt);
+    UpdateCab(Dt);
+    if (Dead>0) return;
+    if (Driving)
+    {
+        Worker.Update(Dt,true,false);
+        Worker.Animate(Dt,true);
+        for (auto& Unit:Units) Unit.Tick(Dt,false,true);
+        ShowHUD({},Dt);
+        return;
+    }
     if (Recovery.Active())
     {
         ShowHUD({},Dt,true);
@@ -764,14 +769,10 @@ void FFactoryOpening::AudioTest(int Frame)
     case 1195: Visit(Units[1].Position()+FVector(220,0,0));break;
     case 1211: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
     case 1415: JumpTo(8);break;
-    case 1435: Pressed.Add(EKeys::E);break;
-    case 1450: Expect(Hoisting && Winch.IsValid() && Winch->IsPlaying(),TEXT("Winch starts from crane station"));break;
-    // Offline audio can advance at a different rate than the fixed-step simulation.
-    // Verify the exact motor and brake timing in the capture on the audio clock.
-    case 1555: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch at the desk"));break;
-    case 1655: Expect(Lift==1,TEXT("Hoist clears S4 during mix test"));break;
+    case 1450: Expect(Crane.Automatic() && Winch.IsValid() && Winch->IsPlaying(),TEXT("Crane drive audible on the maintenance walk"));break;
+    case 1555: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch in autonomous travel"));break;
+    case 1655: Expect(Crane.Cab().X<Pos("Cab0").X-300,TEXT("Live trolley takes its motor sound along the tracks"));break;
     case 1775: JumpTo(8);break;
-    case 1785: Pressed.Add(EKeys::E);break;
     case 1790: Visit(Pos("CargoLift")+FVector(400,0,0));break;
     case 1845:
         JumpTo(0);
@@ -787,6 +788,12 @@ void FFactoryOpening::WalkTest()
     // Damage is disabled for this route check. Perception and pursuit stay live.
     bLethal=false;
     // Paused input (e.g. a blackout) is not time spent walking into an obstacle.
+    if (InBayWalk || (Safe && Near("Start7",105)))
+    {
+        if (!InBayWalk) { InBayWalk=true; BayAt=TestStep; }
+        WalkBay();
+        return;
+    }
     if (Recovery.Active() || Climbing>=0 || Worker.Rig.Traverse.Active() || TestStep<6) { LastArrival=TestStep; return; }
     const bool Shortcut=FParse::Param(FCommandLine::Get(),TEXT("OpeningEscape"));
     if (Shortcut && Leg==0)
@@ -886,13 +893,6 @@ void FFactoryOpening::WalkTest()
         FinishTest();
         return;
     }
-    if (Destination->ActorHasTag("TapEnd"))
-    {
-        Expect(Clear && Unbraced && Revealed && Transfer && BridgeCount==3 && Pushed && PanelTried && Powered && Entry && RailDown && JumpIssued && Fallen && Open && ReadPhone && Awake && Safe &&
-               Dark && Lift==1,TEXT("Continuous yard to S4 with no waypoint teleports"));
-        FinishTest();
-        return;
-    }
     if (Destination->ActorHasTag("TapUse")) Pressed.Add(EKeys::E);
     if (Destination->ActorHasTag("TapJump"))
     {
@@ -906,6 +906,8 @@ void FFactoryOpening::WalkTest()
 }
 void FFactoryOpening::TestFrame(int Frame)
 {
+    if (FParse::Param(FCommandLine::Get(),TEXT("CraneTest")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CraneWalk"))) { CheckCrane(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAccessTest"))) { CheckAccess(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningThrough")) || FParse::Param(FCommandLine::Get(),TEXT("OpeningEscape"))) { WalkTest(); return; }
@@ -1055,9 +1057,11 @@ void FFactoryOpening::TestFrame(int Frame)
     case 1615: Pressed.Add(EKeys::E);break;
     case 1617: Expect(Fuse,TEXT("Optional circuit reset"));JumpTo(8);break;
     case 1620: Pressed.Add(EKeys::E);break;
-    case 1621: Expect(Hoisting,TEXT("Crane engaged"));break;
+    case 1621: Expect(Crane.Automatic() && !Driving,TEXT("Catwalk cannot remotely operate the crane"));break;
     case 1841:
-        Expect(Lift==1 && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+550,TEXT("Gate S4 clear"));
+        Expect(Crane.Cab().X<Pos("Cab0").X-300,TEXT("Autonomous trolley works without a passenger"));
+        BenchLift();
+        Expect(Crane.Clear() && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+550,TEXT("Gate S4 clear"));
         for(int I=1;I<=3;++I) Expect(FVector::Dist2D(Units[I].Position(),Pos(Indexed(TEXT("Guard"),I)))>35,TEXT("Patrol moving"));
         Visit("Clear");break;
     case 1844:
@@ -1065,7 +1069,7 @@ void FFactoryOpening::TestFrame(int Frame)
         Seal=0;Fixtures();CheckOpeningRoute(*this);
         JumpTo(0);break;
     case 1847:
-        Expect(!Fallen && !Dark && !Awake && !Hoisting && !Clear && Health==100,TEXT("Clean restart"));
+        Expect(!Fallen && !Dark && !Awake && Crane.Automatic() && !Crane.Clear() && !Clear && Health==100,TEXT("Clean restart"));
         Expect(!Unbraced && !Revealed && !Transfer && LastBus==0 && !Powered && !Pushed && !PanelTried && Breaker==0 && !Cabinet && Lid==0 && !RailDown && Drop<0 &&
                !Part("Stone0")->IsHidden(),TEXT("Reset supply, cabinet, ladder and stone"));
         if(Meter.IsValid()) Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn),0.);

@@ -1,6 +1,6 @@
 # Factory Opening
 
-**Playtest 06 on the feature branch.** Start `Factory Opening.cmd` with the current UE 5.9 Editor module, or launch the staged Windows Development game. The feature's game default is `/Game/FactoryOpening`. The original editor startup map, `THALOS starten.cmd` and the separate Factory Builder plans remain available.
+**Playtest 07 on the feature branch.** Start `Factory Opening.cmd` with the current UE 5.9 Editor module, or launch the staged Windows Development game. The feature's game default is `/Game/FactoryOpening`. The original editor startup map, `THALOS starten.cmd` and the separate Factory Builder plans remain available.
 
 ## First run
 
@@ -16,7 +16,23 @@ The bridge has its own sequential relays, independent of the yard. Cross the bro
 
 **Unit storage.** Use E at the control to the left of the sealed doors. Wait for the pressure to bleed off and the two leaves to slide apart. Pass between the units, turning through the narrow openings in the rows. Look for the two monitors at the transfer desk. CHECK BATCH is safe. OPEN GATE opens the personnel route and wakes the first unit behind you. The unit stays in place for the first 2.35 seconds of its wake sequence. The motor starts before the alarm. Get to the seam and go through as soon as the opening clears your shoulders. Sprint up the escape stair to Dispatch Control. Once inside, turn to the button at the right jamb and press E. Keep clear of the closing shutter. The pursuer stays active until the door locks. The opposite shutter then opens automatically.
 
-**High bay.** Watch the high bay before descending. The lighting circuit is optional. Reach the crane, hoist the load and get to the personnel landing at S4. The back wall is the extension point.
+**High bay.** Look into LS8 from the gallery before descending. The lighting circuit is optional. When the main lights fail, follow the picking lane between the patrols. Look for low freight on the weighbridge. Move close and press Space facing the lip. Press Space again to pull up from a hanging grip. Walk and jump across the two broken rows. If a pallet has been moved, use the fixed bed beside it. Tap C to duck before crossing the raised spine. The two lower flanges of the travelling bridge can knock you off it. Stand up after the steps.
+
+**Boarding.** Follow the service landing to the gap in the handrail. Observe the empty cab. It shuttles freight between weigh plates without waiting for a passenger. Start the jump before the cab reaches you. Stand on the moving deck to ride along and press E to take control. The hook keeps any load already in its jaws.
+
+| Control | Cab function |
+| --- | --- |
+| A / D | Move the entire bridge along the hall |
+| W / S | Move the trolley and cab across the bridge |
+| Space / Ctrl | Raise / lower the spreader |
+| Shift | Hold for fine travel |
+| Mouse / L | Look through the front or floor / toggle torch |
+| Left click | Couple or release when close to a valid surface |
+| E | Leave the controls or take over again |
+
+**Working freight.** The 15 loose loads can be moved individually. Clear the top of a stack first. Lower the spreader close to a lid and click once to centre it. Raise the load clear before travelling. Set it on a level surface or a large enough crate. Release only when the panel confirms support. The map shows a suggested drop bay while carrying ordinary freight.
+
+**S4.** Follow the direction and distance readouts with the empty hook. Lower it over the guided carrier at S4. Click to engage, then raise it until the automatic lock holds the weight six metres above the floor. Return to the service ledge using the panel. Release the controls, turn around and jump back to the gallery. The return stairs descend to the picking lane. Cross to S4 on foot. If the empty cab is stranded after a fall before S4, E on the landing restores the automatic cycle and resets freight. The back wall of the personnel landing is the extension point.
 
 Use WASD and the mouse, L for light, Shift for sprint, C for sneak or hold C to crawl. E interacts, hides and leaves a locker. With a throwable equipped, aim with right mouse and throw with left mouse. A lit, upright worker is easier to detect. R retries after death. Checkpoints are per session.
 
@@ -24,13 +40,13 @@ The opening starts with 6.5 seconds of sprint at the usual speed. A depleted res
 
 ## Playtest controls
 
-Open F1 and select Opening. Home starts over. F2 through F9 lead to personnel, bridge, belt, unit storage, transfer terminal, control, gallery and crane. R retries the current checkpoint. The Robot section toggles peaceful mode or damage. The Graphics section has the optional retro treatments. Setting `thalos.Lamp.LagMs` or `thalos.Lamp.Scatter` to zero isolates the respective effects.
+Open F1 and select Opening. Home starts over. F2 through F9 lead to personnel, bridge, belt, unit storage, transfer terminal, control, gallery and crane catwalk. J starts on the high rack under the moving bridge. B starts at the cab controls. R retries the current checkpoint. The Robot section toggles peaceful mode or damage. The Graphics section has the optional retro treatments. Setting `thalos.Lamp.LagMs` or `thalos.Lamp.Scatter` to zero isolates the respective effects.
 
 ## Editing the level
 
 The map is a native Unreal level. It runs without a Python session. Move individual anchored objects in the editor and retain their unique `Kit_` tags. The nine start markers are on the walking surface. Guard paths use sequential Route markers. The yard uses YardCircuit and the bridge uses Bridge0 through Bridge2. The high bay uses Grid and GridTube. Identical room parts share an editable OpeningBatch. The Pieces component holds their transforms. Collision-only batches remain invisible in game.
 
-The authored files in Tools split the level into OpeningYard, OpeningFront, OpeningAnnex, OpeningBreak, OpeningReclaim, OpeningHorizon, OpeningPacking, OpeningDispatch, OpeningAccess and OpeningBay. BuildOpening provides the shared assembly functions. Dimensions use metres, with positive X pointing into the plant. Map changes made directly in Unreal must be preserved before regeneration. Building from scratch requires the assets produced by DispatchKitImport, ShiftDeskImport, WayfindingImport, EntryImport, OpeningVapour, HorizonImport, ImportReclaim, ImportLastBus and ImportHardware. The latter three scripts have read-only checks via -VerifyReclaim, -VerifyLastBus and -VerifyHardware. Use -AllowCommandletRendering for the import pass. The three Runoff anchors mark the mouths of the drains. The stair landings and inspection viewpoints are stored on OfficeBase, OfficeTop, OfficeStand and OfficeView. OpeningVapour builds the local pressure effect material. Run it with -AllowCommandletRendering for shader validation and again with -VerifyVapour to inspect the saved graph. The saved assets ship with the project. See the [Horizon kit](../AssetKits/Horizon/README.md) for the road, trees and terrain.
+The authored files in Tools split the level into OpeningYard, OpeningFront, OpeningAnnex, OpeningBreak, OpeningReclaim, OpeningHorizon, OpeningPacking, OpeningDispatch, OpeningAccess, OpeningBay and OpeningCrane. BuildOpening provides the shared assembly functions. Dimensions use metres, with positive X pointing into the plant. Map changes made directly in Unreal must be preserved before regeneration. Building from scratch requires the assets produced by DispatchKitImport, ShiftDeskImport, WayfindingImport, EntryImport, OpeningVapour, HorizonImport, ImportReclaim, ImportLastBus and ImportHardware. The latter three scripts have read-only checks via -VerifyReclaim, -VerifyLastBus and -VerifyHardware. Use -AllowCommandletRendering for the import pass. The three Runoff anchors mark the mouths of the drains. The stair landings and inspection viewpoints are stored on OfficeBase, OfficeTop, OfficeStand and OfficeView. OpeningVapour builds the local pressure effect material. Run it with -AllowCommandletRendering for shader validation and again with -VerifyVapour to inspect the saved graph. The saved assets ship with the project. See the [Horizon kit](../AssetKits/Horizon/README.md) for the road, trees and terrain.
 
 Run these in PowerShell from the game root after building the Editor. Reauthor only when deliberately replacing the generated actors. Back up any hand edits to those actors first.
 
@@ -43,6 +59,8 @@ $script = (Resolve-Path Tools\BuildOpening.py).Path
 ```
 
 ## Verification
+
+Run the additional -CraneTest and -CraneWalk checks with the same arguments as -OpeningThrough. The first compares standing and ducking, unattended deliveries, takeover, support and retry. The second starts at the high bay gallery and uses movement and key input through the live boarding jump, manual hoist and descent. The complete -OpeningThrough run starts in the yard. Allow up to 600 simulated seconds for the longer route.
 
 Run the development checks separately. Inspect both the exit code and the fresh log. Look for `Factory test PASSED` or `Opening review finished`. The short escape test picks up a stone and climbs to the bridge without activating the shutter, cart or fuse box. The continuous test enters the staff room first, then throws and climbs before driving the route to S4. Robot perception remains live and damage is disabled for that route. The normal smoke test checks damage, retry and individual encounter states. The separate contact check times a real strike against a stationary player after opening the transfer gate. OpeningDash and OpeningWait test the same terminal with damage enabled at 45 Hz. They sweep the actual player capsule across the opening. The first run uses movement inputs to cross the threshold and reach the fire door. The second stops at the near side and measures a hit. OpeningHesitate sprints through the lobby threshold and waits there for a hit. OpeningAccessTest checks both hand contacts, interruption and re-engagement, the electrical room, blocked handle, obstruction reversal and reset of the fire doors.
 
@@ -65,7 +83,7 @@ For a fixed exterior performance pass, start the Windows game with `-unattended 
 
 ## Local audio review
 
-The opening detects each optional SoundWave at startup. Existing effects cover missing files. The private playtest kit includes stereo rain, dispatch ambience, blackout, wake, sight lock, search and hoist. The rain softens behind the staff entrance and inside the service bridge. Listen for the crane brake 4.6 seconds after pressing E. The rain and dispatch ambience loop. A separate original instrumental loop plays on the portable radio. Set LAST_BUS_AUDIO to the local directory containing A_Radio.wav when running Tools/ImportLastBus.py to include it. Without the recording the set remains silent and the note still works.
+The opening detects each optional SoundWave at startup. Existing effects cover missing files. The private playtest kit includes stereo rain, dispatch ambience, blackout, wake, sight lock, search and hoist. The rain softens behind the staff entrance and inside the service bridge. Listen for the motor travelling with the cab, the brake at a stop and the latch at pickup. The rain and dispatch ambience loop. A separate original instrumental loop plays on the portable radio. Set LAST_BUS_AUDIO to the local directory containing A_Radio.wav when running Tools/ImportLastBus.py to include it. Without the recording the set remains silent and the note still works.
 
 Check authorized sources with `python -B Tools/ImportOpeningAudio.py`. Use the same script with the Unreal Python commandlet to import all seven files and a fresh commandlet with `-VerifyOpeningAudio` to validate them. To verify the fallback, run the usual smoke test on a checkout without the private kit. For an offline mix recording with the kit installed, run the development game with the following options.
 

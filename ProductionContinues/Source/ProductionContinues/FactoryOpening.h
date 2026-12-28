@@ -4,6 +4,7 @@
 #include "Stations.h"
 #include "OpeningLamp.h"
 #include "OpeningHands.h"
+#include "OpeningCrane.h"
 #include "OpeningSentinel.h"
 #include "OpeningHUD.h"
 #include "OpeningRecovery.h"
@@ -35,6 +36,29 @@ class FFactoryOpening final : public FFactoryGame
 #endif
   private:
     FWorkerMovement Worker;
+    FOpeningCrane Crane;
+    TWeakObjectPtr<class UTextRenderComponent> CabPlate;
+    bool Driving=false, InMotion=false, InitialFlatBase=false, InitialWalkOff=false;
+    double NextBrake=0, NextRattle=0, NextStrike=0, NextHoist=0;
+    int32 BeamHits=0;
+    bool SetupCab();
+    bool InCab() const;
+    void Pilot(bool Active);
+    void UpdateCab(double Dt);
+    void BridgeImpact(const FVector& Before,const FVector& After);
+    void SetCabLabel();
+    void MotorCue(bool Started);
+    void ResetCab();
+#if !UE_BUILD_SHIPPING
+    int BayLeg=0, BayMode=0, BayAt=0, CabShotFrame=0;
+    int StrikesBefore=0, BayStage=0;
+    bool InBayWalk=false;
+    void CheckCrane(int Frame);
+    void WalkBay();
+    void CraneReview();
+    void DriveTest(int Frame);
+    void BenchLift();
+#endif
     FOpeningHands Hands;
     FHideouts Hideouts;
     FOpeningLamp Lamp;
@@ -105,8 +129,8 @@ class FFactoryOpening final : public FFactoryGame
     FVector Footing;
     int Climbing=-1, Checkpoint=0, LastStep=0;
     bool Entry=false, RailDown=false, Fallen=false, OnBelt=false, Open=false, Awake=false;
-    bool Safe=false, Dark=false, Fuse=false, Hoisting=false, Clear=false, ReadPhone=false;
-    double Door=0, Lift=0, Shutter=0, Collapse=0, Seal=0, Progress=0, Dead=0, Warn=0;
+    bool Safe=false, Dark=false, Fuse=false, Clear=false, ReadPhone=false;
+    double Door=0, Shutter=0, Collapse=0, Seal=0, Progress=0, Dead=0, Warn=0;
     double NextNoise=0, NoticeUntil=0, WeatherMix=0, Rumble=0, Trip=-10;
     FString Message;
 };

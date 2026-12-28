@@ -2,7 +2,7 @@
 The connector at x144 belongs to Dispatch. S4 can be extended north at y-20.
 """
 
-# 12 m bays carry the roof, with two lower rails for the travelling crane.
+# The crane runs below the roof steel. Its rails belong to OpeningCrane.
 zone('08 High bay/Envelope')
 floor(144, 216, -14, 30, 0)
 floor(144, 216, -14, 30, 24.24, mat='M_Steel')
@@ -41,16 +41,13 @@ mark('Blackout', (162.4, 10.5, 0))
 mesh('Breaker', (144.13, 7.3, 6.62))
 mesh('Trolley', (145.15, -.64, 6), yaw=90, solid=True)
 sign('LS8', (144.24, 8.75, 8.72), yaw=0, size=.9, color=cold)
-sign('PICKING   >', (144.24, 8.75, 8.05), yaw=0, size=.28, color=amber)
+sign('PICKING', (144.24, 8.75, 8.05), yaw=0, size=.28, color=amber)
 sign('08', (150.09, 3, 4.62), yaw=0, size=.85, color=amber)
 box((149.88, 3, 4.62), (.36, 3.2, 1.6), solid=False)
-mesh('Cargo', (146, 6.33, 0), yaw=90, solid=True)
-mesh('Cargo', (147.25, 6.65, 0), yaw=90, solid=True)
-mesh('Cargo', (147.3, 6.56, 1.16), yaw=90)
 dust((147.7, 4.9, 7.9), (4.4, 10.6, 3.6))
 point((146.7, 4.6, 8.1), color=cold, power=.86, radius=5.8)
 
-# North stacks leave a diagonal sightline between the hoist and the S4 gate.
+# The cross aisle between returns and dispatch leads to the S4 gate.
 # Different pallet count and orientation between the intake and dispatch banks.
 zone('08 High bay/A - Returns')
 for _bi, _bx in enumerate((146, 150, 154, 158)):
@@ -58,7 +55,7 @@ for _bi, _bx in enumerate((146, 150, 154, 158)):
         if _bj == 2 and _bx <= 150:
             continue  # Keep the observation deck and its piers clear.
         mesh('Rack1500', (_bx, _by, 0), yaw=180*((_bi+_bj) % 2),
-             scale=(1, 1, (1.14, 1.04, .94, 1.1)[_bi]), solid=True)
+             scale=(1, 1, (.83, .77, .70, .81)[_bi]), solid=True)
     sign('A%02d' % (_bi+1), (_bx, -5.2 if _bx <= 150 else .35, 3.2), yaw=90, size=.46, color=cold)
 zone('08 High bay/B - Cross picking')
 for _bi, _bx in enumerate(range(174, 215, 4)):
@@ -68,57 +65,81 @@ for _bi, _bx in enumerate(range(174, 215, 4)):
         if _bj == 2 and _bx > 182:
             continue
         mesh('Rack1500', (_bx, _by, 0), yaw=180*((_bi+_bj) % 2),
-             scale=(1, 1, (1.11, 1.11, 1.04, .97)[_bi % 4]), solid=True)
+             scale=(1, 1, (.84, .82, .76, .71)[_bi % 4]), solid=True)
     if _bx < 184 or _bx > 188:
         sign('B%02d' % (_bi+1), (_bx, .56 if _bx < 184 else -3.44, 3.2),
              yaw=90, size=.46, color=cold)
 
-# The south bank has two-metre slots. Staggered interruptions let the player
-# break sight without being trapped in a blind slot when the patrol doubles back.
+# Deep storage. The west bank frames two entrances to the local-power bay.
+# East of the patrol turn the low picking bays take the place of five aisles.
 zone('08 High bay/C - Deep storage')
 for _bi, (_by, _bblocks) in enumerate((
-        (10, ((166, 2), (177, 2), (188, 1))),
-        (14, ((145, 3), (159, 3), (174, 2), (185, 2), (196, 2), (207, 2))),
-        (18, ((145, 2), (159, 2), (169, 2), (178, 1), (185, 2), (196, 2), (207, 2))),
-        (22, ((145, 3), (159, 3), (174, 2), (185, 2), (196, 1), (202, 3))),
+        (10, ((166, 2), (177, 2), (193, 1), (197, 1))),
+        (14, ((145, 3), (159, 3), (174, 2))),
+        (18, ((145, 2), (159, 2), (169, 2), (178, 1))),
+        (22, ((145, 3), (159, 3), (174, 2), (209, 1))),
         (26, ((145, 3), (160, 3), (185, 3), (200, 1), (207, 2))))):
     for _bj, (_bx, _bcount) in enumerate(_bblocks):
         for _bk in range(_bcount):
             mesh('Rack1500', (_bx+2+4*_bk, _by, 0), yaw=90+180*((_bi+_bj+_bk) % 2),
-                 scale=(1, 1, (.85, 1.12, .94, 1.18, 1.04)[_bi]), solid=True)
+                 scale=(1, 1, (.77, .83, .71, .84, .79)[_bi]), solid=True)
         sign('C%d-%02d' % (_bi+1, _bj+1), (_bx-.05, _by, 2.54), yaw=180, size=.27, color=amber)
 
-# Stock in transfer. Solid cover splits the exposed central lane into two paths.
+# Every loose load, including the ones on the racks, belongs to the same
+# pickable series. The default NoTraversal tag is for doors and fixtures.
+# Resting cargo needs the same handholds as the permanent steel around it.
+_freight_count = 0
+
+
+def freight(x, y, z=0, width=1.6, depth=1., height=1.16, yaw=0):
+    global _freight_count
+    key = 'Freight%d' % _freight_count
+    _freight_count += 1
+    scale = (width/1.6, depth, height/1.16) if yaw % 180 == 0 else (depth/1.6, width, height/1.16)
+    load = mesh('Cargo', (x, y, z), yaw=yaw, scale=scale, solid=True, key=key)
+    load.set_editor_property('tags', ['OpeningAuthor', 'Kit_'+key])
+
+
 zone('08 High bay/Transfer lane')
-for _bx, _by, _byaw, _bheight in (
-        (154, 4.3, 90, 2), (155.27, 4.52, 90, 1), (159, 2.12, 0, 1),
-        (169, 3.83, 90, 2), (170.22, 3.6, 90, 1), (179.5, 3.82, 0, 2),
-        (181.31, 3.67, 0, 1), (189.7, 3.86, 90, 1), (190.92, 3.81, 90, 2),
-        (198, 10.65, 0, 2), (199.77, 10.71, 0, 1), (212.8, 3.2, 90, 1)):
-    for _bk in range(_bheight):
-        mesh('Cargo', (_bx, _by, 1.16*_bk), yaw=_byaw+180*_bk, solid=True)
+mark('TransferA', (190, -.8, 0))
+mark('TransferB', (208, -.8, 0))
+freight(190, -.8)
+for _bx in (190, 208):
+    # Recessed scale plates sit flush with the slab.
+    box((_bx, -.8, .003), (3.8, 2.45, .006), iron, False)
+    for _side in (-1, 1):
+        box((_bx+1.79*_side, -.8, .009), (.11, 2.31, .008), 'M_Steel', False)
+
+# Leave the shadow of each spreader clear even with the adjacent load down.
+# The transfer patrol can pass on either side of the crated assemblies.
+for _bx, _by, _bw, _bd, _bh, _yaw in (
+        (154, 4.3, 1.14, 1.72, 1.96, 90), (156.62, 4.52, 1.12, 1.6, 1.16, 90),
+        (159, 2.12, 1.6, 1., 1.16, 0), (169.2, 3.83, 1.65, 1.82, 2.15, 90),
+        (172.04, 3.6, 1., 1.6, 1.16, 90), (179.5, 3.82, 2.36, 1.6, 1.98, 0),
+        (182.6, 3.67, 1.6, 1., 1.16, 0), (189.65, 3.86, 1., 1.6, 1.16, 90),
+        (194.77, 3.81, 1.3, 1.6, 2.02, 90), (197.5, 3.14, 1.6, 1., 1.16, 180),
+        (178.5, -5.5, 1., 1.6, 1.16, 90)):
+    freight(_bx, _by, 0, _bw, _bd, _bh, _yaw)
 for _bx, _by, _byaw in ((153, 7.4, 0), (175, 3.8, 90), (186, 3.8, 0),
-                         (192, -13.30, 180), (149, 28.45, 180), (205.66, 12, 90)):
+                         (192, -13.30, 180), (149, 28.45, 180)):
     mesh('Trolley', (_bx, _by, 0), yaw=_byaw, solid=True)
 for _bx in (154, 166, 178, 190, 202):
-    box((_bx, 3.8, 19.42), (.09, .09, 6.12), solid=False)
-    box((_bx, 3.8, 16.36), (12, .12, .09), solid=False)
     for _by in (1.15, 6.7):
         for _bk in range(4):
             box((_bx-4.5+3*_bk, _by, .005), (1.73, .1, .008), mat='M_Wall', solid=False)
 dust((177, 3.8, 2.25), (34, 5.2, 4.5))
 dust((187, 16, 1.88), (35, 1.9, 3.74))
 
-# Only the area lights go down. Control, exit and fault circuits stay readable.
+# All Grid fixtures and their drops stay above the bridge's travel envelope.
 zone('08 High bay/Grid')
-for _bx, _by, _bz, _bpower, _brange, _bshadow in (
-        (150, 3.8, 12, 6, 18, False), (159, 10.5, 11, 6, 17, True),
-        (166, 3.8, 13, 7, 21, False), (179, 3.8, 13, 6, 20, True),
-        (193, 3.8, 13, 7, 21, False), (207, 3.8, 13, 6, 18, False),
-        (153, 16, 11, 5, 17, False), (178, 16, 11, 6, 16, False),
-        (192, 24, 10, 5, 16, True), (207, 20, 10, 5, 16, False),
-        (166.5, -4.55, 10, 6, 16, False), (190, -8.35, 10, 5, 16, False)):
-    hang(_bx, _by, _bz, 22.42, cold, _bpower, radius=_brange, angle=47, shadow=_bshadow, tag='Grid')
+for _bx, _by, _bpower, _brange, _bshadow in (
+        (151, 3.8, 10, 28, False), (159, 10.5, 11, 28, True),
+        (166, 3.8, 11, 30, False), (179, 3.8, 11, 29, True),
+        (193, 3.8, 11, 30, False), (207, 3.8, 10, 28, False),
+        (153, 16, 9, 28, False), (178, 16, 9, 27, False),
+        (192, 24, 8, 25, True), (207, 20, 7, 24, False),
+        (166.5, -4.55, 10, 27, False), (190, -8.35, 9, 27, False)):
+    hang(_bx, _by, 21.52, 22.42, cold, _bpower, radius=_brange, angle=38, shadow=_bshadow, tag='Grid')
 
 # The fault bay has two open sides. A lit label and a view under the canopy
 # are visible on the return leg of the deep-storage patrol.
@@ -145,61 +166,161 @@ prop('EnamelCup', (180.28, 29, .94))
 prop('Tin', (181.02, 29.17, .94))
 sign('CALL S4   /   EXT 116', (180.58, 29.68, 1.47), yaw=-90, size=.125, color=cold)
 
-# The operator faces west. A gap between B racks frames the raised load.
-zone('08 High bay/Crane desk')
-floor(201.5, 211.5, 0, 8.4, 3.5, mat='M_Steel')
-stairs(194.5, 201.5, 6.5, 2.5, 0, 3.5)
-for _bx in (202, 206.5, 211):
-    for _by in (.5, 7.9):
-        mesh('Pier600', (_bx, _by, 0), scale=(.54, .54, .55), solid=True)
-rail(201.56, .06, 201.56, 5.25, 3.5)
-rail(201.56, 7.75, 201.56, 8.34, 3.5)
-rail(201.56, .06, 211.42, .06, 3.5)
-rail(201.56, 8.34, 211.42, 8.34, 3.5)
-rail(211.42, .06, 211.42, 8.34, 3.5)
-for _bx in (202.18, 211):
-    for _by in (.5, 7.94):
-        mesh('Pier600', (_bx, _by, 3.5), scale=(.34, .34, .74), solid=True)
-floor(201.51, 211.48, .02, 8.36, 8.12, mat='M_Steel')
-mesh('RibPanel', (211.24, 2.2, 3.5), yaw=180, scale=(1, 1, 1.1), solid=True)
-mesh('RibPanel', (211.24, 5.2, 3.5), yaw=180, scale=(1, 1, 1.1), solid=True)
-mesh('UtilityRun', (211.06, 3.59, 5.82), yaw=180, scale=(.85, 1, .76))
-mesh('Extractor', (211.06, 5.08, 3.86), yaw=180, solid=True)
-locker(210.14, 1.7, 3.5, 180)
-locker(210.14, 2.65, 3.5, 180)
-mesh('/Game/Kits/ShiftDesk/HoistDesk', (203.06, 3.2, 3.5), solid=True)
-mark('Hoist', (203.92, 3.2, 3.5), yaw=180)
-mark('Start8', (205.1, 3.2, 3.5), yaw=180)
-box((201.56, 4.21, 7.19), (.23, 8.35, 1.32), solid=False)
-sign('CRANE    08', (201.41, 4.21, 7.19), yaw=180, size=.76, color=amber)
-sign('RETURN   /   S4', (201.7, 4.21, 7.19), yaw=0, size=.4, color=amber)
-lamp((204.08, 3.16, 7.68), color=amber, power=4.2, radius=8.5, angle=47, shadow=True)
-point((202.68, 6.1, 5.15), color=amber, power=1.27, radius=5.7)
-point((201.11, 3.58, 7.49), color=amber, power=1.5, radius=5.6)
-point((195.32, 6.15, 1.02), color=red, power=.65, radius=2.7)
-dust((206.43, 4.15, 5.48), (9.1, 7, 3.73))
+# Racks use one solid UBX up to the walkable cap. Keep the cap on the same
+# collision component as the face so both hand traces find the same support.
+# Low weigh tables have rigid sheet aprons and welded feet instead of pallets.
+def picking_bay(x1, x2, y1, y2, top, reverse=False):
+    x, y = (x1+x2)/2, (y1+y2)/2
+    w, d = x2-x1, y2-y1
+    if top >= 7:
+        across = w > d
+        scale = (d/2, w/4, top/15) if across else (w/2, d/4, top/15)
+        mesh('Rack1500', (x, y, 0), yaw=90*across+180*reverse, scale=scale, solid=True)
+        box((x, y, top-.045), (w, d, .09), 'M_Steel', False)
+    else:
+        apron = top if top < 3.5 else 1.43
+        box((x, y, top-apron/2), (w, d, apron))
+        if top > apron:
+            for px in (x1+.16, x2-.16):
+                for py in (y1+.16, y2-.16):
+                    mesh('Pier600', (px, py, 0), scale=(.3, .3, (top-apron)/6), solid=True)
+            for py in (y1+.18, y2-.18):
+                box((x, py, top-apron-.12), (w-.32, .19, .24), iron, False)
+    for side in (-1, 1):
+        for dz in (.07, .29):
+            box((x+side*w/2, y, top-dz), (.022, d, .08), iron, False)
+            box((x, y+side*d/2, top-dz), (w, .022, .08), iron, False)
 
-# Telescoping side guides leave a clear human passage below the lift at +6m.
+
+# The dock faces the centre patrol. The spreader's two-metre jaw fits
+# around each of the three loose loads. A narrow fixed bed alongside
+# each load preserves the climb if that particular shelf has been emptied.
+zone('08 High bay/C1 - Weighbridge')
+freight(188.8, 8.70, 0, 3.30, 2.10, 1.16, 180)
+picking_bay(185.36, 187.10, 7.65, 9.75, 1.16)
+picking_bay(185.36, 190.50, 9.80, 11.75, 2.26)
+picking_bay(187.00, 190.50, 11.75, 14.15, 3.97)
+picking_bay(187.00, 190.50, 15.10, 21.40, 3.97)
+# A recessed roller bed catches a missed jump. There is room to step out.
+box((188.75, 14.625, 2.78), (3.5, .95, .28))
+for _by in (14.29, 14.51, 14.73, 14.95):
+    box((188.75, _by, 2.92), (3.38, .11, .04), iron, False)
+picking_bay(190.50, 195.30, 16.97, 21.40, 5.07)
+freight(193.60, 18.20, 5.07, 3.30, 2.16)
+box((193.625, 20.37, 5.65), (3.35, 2.06, 1.16))
+# Underframe lights belong to the scales, independent of the shed lighting.
+for _bx, _by, _bz, _yaw in ((186.25, 7.63, .82, 0), (190.48, 18.20, 4.76, 90)):
+    box((_bx, _by, _bz), (.88, .04, .055), tube, False, yaw=_yaw)
+point((187.4, 7.44, 1.57), color=amber, power=1.18, radius=4.8)
+point((190.1, 17.68, 5.63), color=amber, power=1.27, radius=5.1)
+sign('2.5 t', (186.24, 7.62, .53), yaw=-90, size=.21, color=cold)
+
+zone('08 High bay/C4 - Stock rotation')
+picking_bay(195.30, 197.70, 16.97, 21.40, 7.40)
+picking_bay(195.30, 197.70, 21.40, 23.90, 8.52, True)
+picking_bay(197.70, 200.45, 21.40, 23.90, 10.27)
+picking_bay(201.40, 205.95, 21.40, 23.90, 10.27, True)
+box((200.925, 22.65, 9.06), (.95, 2.50, .26))
+for _by in (21.47, 23.83):
+    box((200.925, _by, 8.85), (.95, .13, .22), iron)
+picking_bay(201.40, 205.95, 19.00, 21.40, 10.27)
+freight(202.75, 20.20, 10.27, 2.56, 2.22, 1.16, 90)
+box((205.025, 20.20, 10.85), (1.85, 2.40, 1.16))
+picking_bay(200.00, 205.95, 16.85, 19.00, 12.56, True)
+point((197.16, 22.23, 10.44), color=cold, power=1.51, radius=6.7)
+point((202.68, 19.83, 13.42), color=cold, power=1.24, radius=5.7)
+
+# The back-to-back bank projects above normal stock height. A worker
+# can crouch before stepping onto the spine and stay low until the far lip.
+# At its crest the travelling steel at 18.40 leaves 1.37 m headroom.
+zone('08 High bay/C3 - Upper rack')
+picking_bay(197.70, 200.00, 16.85, 19.00, 13.67)
+picking_bay(197.70, 200.00, 14.30, 16.85, 14.80, True)
+picking_bay(195.05, 197.70, 11.80, 16.85, 15.98)
+picking_bay(197.70, 202.10, 11.80, 14.30, 15.98, True)
+for _i in range(6):
+    _x1, _x2 = 197.70+.32*_i, 202.10-.32*_i
+    box((199.90, 13.05, 15.98+.175*(_i+.5)), (_x2-_x1, 2.50, .175))
+    for _bx in (_x1+.04, _x2-.04):
+        box((_bx, 13.05, 16.16+.175*_i), (.06, 2.50, .01), iron, False)
+mark('DuckPoint', (199.85, 13.05, 17.03))
+picking_bay(202.10, 203.74, 11.80, 14.30, 15.98)
+picking_bay(202.10, 203.74, 9.40, 11.80, 15., True)
+# Six service treads down to the gallery. No capsule perch on the rack seam.
+for _i in range(5):
+    _rise = (5-_i)*.98/6
+    box((202.92, 11.64-.32*_i, 15+_rise/2), (1.64, .32, _rise))
+    box((202.92, 11.51-.32*_i, 15+_rise+.004), (1.64, .044, .008), iron, False)
+point((203.46, 13.95, 16.72), color=amber, power=1.2, radius=5.1)
+
+# A single docking gap on the back of the cab. The crossbeam takes the
+# landing over the floor lane, with no struts in the path of the trolley.
+zone('08 High bay/Service landing')
+floor(201.75, 206.05, 5.45, 7.60, 15, mat='M_Steel')
+floor(202.10, 204.60, 7.60, 9.40, 15, mat='M_Steel')
+floor(203.74, 204.60, 9.40, 11.80, 15, mat='M_Steel')
+for _bx in (202.18, 204.52):
+    rail(_bx, 7.60, _bx, 11.78, 15)
+    box((_bx, 8.50, 14.58), (.18, 1.80, .44))
+rail(201.82, 5.52, 201.82, 7.53, 15)
+rail(201.82, 5.52, 202.55, 5.52, 15)
+rail(205.45, 5.52, 206.05, 5.52, 15)
+rail(204.52, 7.53, 206.05, 7.53, 15)
+for _bx in (201.99, 205.81):
+    for _bz, _bh in ((0, 6), (6, 6), (12, 2.32)):
+        mesh('Pier600', (_bx, 7.22, _bz), scale=(.39, .39, _bh/6), solid=True)
+box((203.90, 7.22, 14.56), (4.28, .45, .48))
+box((203.90, 5.56, 14.58), (4.28, .22, .44))
+box((203.90, 5.435, 14.59), (1.74, .026, .065), tube, False)
+mark('Start8', (204, 6.30, 15), yaw=-90)
+mark('Hoist', (204, 6.30, 15), yaw=-90)
+point((204, 6.15, 16.37), color=amber, power=1.84, radius=5.8)
+
+# Four alternating flights occupy the former service stair tower. The
+# missing lowest flight leaves a one-way drop onto the unloading mat.
+# Keep the entire walk back under the landing clear of supports.
+zone('08 High bay/Return flights')
+for _i in range(4):
+    _left, _right = (206.05, 212.37) if _i % 2 == 0 else (212.37, 206.05)
+    _top = 15-3.16*_i
+    stairs(_left, _right, 6.50+2.28*_i, 2.00, _top, _top-3.16)
+for _x1, _x2, _y1, _y2, _z, _outside in (
+        (212.37, 214.61, 5.45, 9.83, 11.84, 214.54),
+        (203.81, 206.05, 7.73, 12.11, 8.68, 203.88),
+        (212.37, 214.61, 10.01, 14.39, 5.52, 214.54),
+        (203.81, 206.05, 12.29, 14.39, 2.36, 203.88)):
+    floor(_x1, _x2, _y1, _y2, _z, mat='M_Steel')
+    rail(_outside, _y1+.06, _outside, _y2-.06, _z)
+    rail(_x1, _y2-.06, _x2, _y2-.06, _z)
+    if _z > 3:
+        rail(_x1, _y1+.06, _x2, _y1+.06, _z)
+    for _by in (_y1+.17, _y2-.17):
+        box(((_x1+_x2)/2, _by, _z-.35), (_x2-_x1, .24, .30))
+        box((_outside, _by, (_z-.5)/2), (.20, .21, _z-.50))
+    box((_outside, (_y1+_y2)/2, _z-.58), (.14, _y2-_y1, .16), iron)
+    box((_outside, (_y1+_y2)/2, _z+.66), (.16, .58, .08), tube, False)
+    point(((_x1+_x2)/2, (_y1+_y2)/2, _z+1.50), color=cold, power=1.12, radius=4.8)
+box((204.93, 10.84, .008), (2.03, 2.54, .016), iron, False)
+point((204.93, 10.91, 1.82), color=amber, power=.93, radius=4.2)
+
+# S4 keepers and signs flank the load. The pickup column stays open from
+# the pallet's footprint up to the crane.
 zone('08 High bay/S4 lift')
 mesh('Cargo', (166.5, -12.1, 0), scale=(3.9/1.6, 3.55, 3.8/1.16), solid=True, key='CargoLift')
-for _bx in (164.2, 168.8):
-    for _bz in (0, 6, 12):
-        mesh('Pier600', (_bx, -12.12, _bz), scale=(.62, .62, 1), solid=True)
-    for _by in (-13.59, -10.52):
-        box((_bx, _by, 9.11), (.5, .41, 18.22))
-        box((_bx, _by+.21, 9), (.13, .12, 17.94), 'M_Wall', False)
-        box((_bx, _by, 1), (.59, .54, 2))
-    mesh('UtilityRun', (_bx, -12.1, 11.59), yaw=90, scale=(.65, .61, .62))
-    box((_bx, -11.71, 20), (.61, 3.71, 4), solid=False)
-for _by in (-12.9, -10.45):
-    mesh('Truss1200', (166.5, _by, 17.89), scale=(.72, 1.42, 1.08))
-    mesh('Truss1200', (166.5, _by, 20.25), scale=(.92, 1.6, 1.08))
-    box((166.5, _by, 10.32), (5.71, .66, .72), solid=False)
-box((166.5, -10.21, 8.05), (5.74, .33, 1.93), solid=False)
-sign('S4', (166.5, -10, 8.06), yaw=90, size=1.48, color=amber)
-box((166.5, -10.21, 9.23), (4.96, .18, .085), mat='/Game/Arrival/Works/M_Window', solid=False)
-sign('PERSONNEL', (166.5, -13.78, 5.32), yaw=90, size=.37, color=mint)
-point((166.5, -9.27, 8.6), color=amber, power=2.1, radius=5.7)
+for _bx, _sign in ((163.06, 1), (169.94, -1)):
+    for _bz, _h in ((0, 6), (6, 4.6)):
+        mesh('Pier600', (_bx, -12.12, _bz), scale=(.68, .68, _h/6), solid=True)
+    for _by in (-13.48, -10.6):
+        box((_bx, _by, 5.27), (.54, .47, 10.54))
+        box((_bx, _by+.24, 5.25), (.14, .10, 10.48), 'M_Wall', False)
+        box((_bx, _by, 1), (.67, .57, 2))
+        box((_bx+.72*_sign, _by, 6.22), (1.40, .42, .42))
+        box((_bx+1.413*_sign, _by, 6.22), (.15, .52, .58), iron)
+    box((_bx, -12.06, 10.48), (.58, 3.45, .24))
+    box((_bx, -10.22, 8.12), (1.94, .33, 1.68), solid=False)
+    sign('S4', (_bx, -10.01, 8.12), yaw=90, size=.97, color=amber)
+    box((_bx, -10.22, 9.06), (1.76, .18, .085), tube, False)
+    point((_bx, -9.60, 8.65), color=amber, power=1.6, radius=5.5)
 point((166.5, -9.63, 2.89), color=red, power=1.61, radius=5.2)
 dust((166.5, -7, 2.45), (6.86, 4.7, 4.76))
 
@@ -228,5 +349,47 @@ mark('Clear', (166.5, -17.5, 0), yaw=-90)
 # Centre lines retain at least .8 m to the nearest solid rack or pallet.
 zone('08 High bay/Patrol markers')
 path(1, [(158, 16, 0), (183.5, 16, 0), (183.5, 24, 0), (158, 24, 0)])
-path(2, [(184, -8.35, 0), (212, -8.35, 0), (212, -1.8, 0), (184, -1.8, 0)])
+path(2, [(184, -8.35, 0), (212, -8.35, 0), (212, -2.22, 0), (184, -2.22, 0)])
 path(3, [(192.5, 5.9, 0), (164.2, 5.9, 0), (164.2, 1.8, 0), (192.5, 1.8, 0)])
+
+
+# Hidden movement probes only. Actions belong to the take-off point and
+# its yaw faces the next landing. The two sequences meet at the cab gap.
+zone('00 System/Traversal checks')
+
+
+def bay_route(prefix, nodes):
+    for i, (x, y, z, *action) in enumerate(nodes):
+        key = prefix+str(i)
+        yaw = -90
+        if i+1 < len(nodes):
+            nx, ny = nodes[i+1][:2]
+            yaw = degrees(atan2(ny-y, nx-x))
+        probe = mark(key, (x, y, z), yaw)
+        if action:
+            probe.set_editor_property('tags', ['OpeningAuthor', 'Kit_'+key, 'Tap'+action[0]])
+
+
+bay_route('BayWalk', [
+    (148.60, 3, 6), (148.60, 10.50, 6), (162.40, 10.50, 0), (164.20, 10.50, 0),
+    (164.20, 5.90, 0), (188.80, 5.90, 0),
+    (188.80, 6.96, 0, 'Step'), (188.80, 9.11, 1.16, 'Step'),
+    (188.80, 11.06, 2.26, 'Grip'), (188.80, 13.82, 3.97, 'Jump'),
+    (188.80, 18.20, 3.97), (189.81, 18.20, 3.97, 'Step'),
+    (191.26, 18.20, 5.07, 'Step'), (194.61, 18.20, 6.23, 'Step'),
+    (196.50, 18.20, 7.40), (196.50, 20.71, 7.40, 'Step'),
+    (196.50, 22.65, 8.52), (197.01, 22.65, 8.52, 'Grip'),
+    (200.12, 22.65, 10.27, 'Jump'), (202.75, 22.65, 10.27),
+    (202.75, 21.99, 10.27, 'Step'), (202.75, 19.69, 11.43, 'Step'),
+    (202.75, 17.93, 12.56), (200.69, 17.93, 12.56, 'Step'),
+    (198.85, 17.93, 13.67), (198.85, 17.54, 13.67, 'Step'),
+    (198.85, 15.57, 14.80), (198.39, 15.57, 14.80, 'Step'),
+    (196.38, 15.57, 15.98), (196.38, 13.05, 15.98, 'Duck'),
+    (199.85, 13.05, 17.03), (202.92, 13.05, 15.98, 'Rise'),
+    (202.92, 9.82, 15), (202.92, 6.30, 15), (204, 6.30, 15)])
+bay_route('BayReturn', [
+    (204, 6.30, 15), (205.66, 6.50, 15), (213.50, 6.50, 11.84),
+    (213.50, 8.78, 11.84), (204.93, 8.78, 8.68), (204.93, 11.06, 8.68),
+    (213.50, 11.06, 5.52), (213.50, 13.34, 5.52), (204.93, 13.34, 2.36),
+    (204.93, 10.84, 0), (204.93, 5.90, 0), (166.50, 5.90, 0),
+    (166.50, -17.50, 0)])
