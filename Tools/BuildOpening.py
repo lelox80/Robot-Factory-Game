@@ -71,7 +71,7 @@ def setmesh(c,name,mat,solid):
     c.set_static_mesh(asset(name))
     if mat:c.set_material(0,asset(mat))
     c.set_collision_profile_name('BlockAll' if solid else 'NoCollision')
-    if mat==tube or name==works+'Sky':c.set_cast_shadow(False)
+    if mat==tube or name==works+'Sky' or name.startswith('/Game/Kits/Horizon/Far'):c.set_cast_shadow(False)
 def mesh(name,p,yaw=0,scale=(1,1,1),solid=False,key=None,material=None,pitch=0):
     if not key:
         parts[folder,name,material,solid].append((p,yaw,pitch,scale))

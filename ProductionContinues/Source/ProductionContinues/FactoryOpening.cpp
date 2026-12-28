@@ -1,5 +1,6 @@
 #include "FactoryOpening.h"
 #include "NightDust.h"
+#include "Components/TextRenderComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/LightComponent.h"
 #include "EngineUtils.h"
@@ -17,7 +18,7 @@ using namespace Factory;
 
 bool FFactoryOpening::Setup()
 {
-    if (!Require({"EntrancePower","Personnel","RoofPower","Latch","Snap","Brittle","DropZone","Leaf",
+    if (!Require({"Obstruction","DoorPanel","BreakerHandle","EntrancePower","Personnel","RoofPower","Latch","Snap","Brittle","DropZone","Leaf",
                   "Phone","BypassSwitch","Bypass","Carrier","CarrierFrame","Release","FireDoor","Refuge",
                   "Blackout","Fuse","Hoist","CargoLift","Clear","Outside","Landing"}) ||
         !RequireSeries(TEXT("Drops"),4) || !RequireSeries(TEXT("Spatter"),5) ||
@@ -62,7 +63,7 @@ bool FFactoryOpening::Setup()
         Sounds.Contains("Rain")?TEXT("Rain"):TEXT("Drizzle"));
     if(Sounds.Contains("DispatchAir"))
         Air=UGameplayStatics::SpawnSound2D(World,Sounds["DispatchAir"],.001f);
-    Rain=UGameplayStatics::SpawnSound2D(World,Sounds.Contains("Rain")?Sounds["Rain"]:Sounds["Drizzle"],.58f);
+    Rain=UGameplayStatics::SpawnSound2D(World,Sounds.Contains("Rain")?Sounds["Rain"]:Sounds["Drizzle"],.36f);
     Hum=UGameplayStatics::SpawnSound2D(World,Sounds["Plant"],.12f);
     Field.OnImpact=[this](FVector Impact,AActor*){
         for (auto& Unit:Units) Unit.HearImpact(Impact);
@@ -89,7 +90,20 @@ bool FFactoryOpening::Setup()
     Worker.Setup(*this);
     // Seconds. SetupVitals copies this to both live character fields after Setup.
     SprintCapacity=6.5;
+    StandingHalfHeight=Pawn->GetSimpleCollisionHalfHeight();
     Hideouts.Setup(*this);
+    HUD.Attach(World);
+    auto* Panel=Part("DoorPanel");
+    auto* Text=NewObject<UTextRenderComponent>(Panel);
+    Text->SetupAttachment(Panel->GetRootComponent());
+    Text->SetAbsolute(true,true,true);
+    Text->SetWorldLocationAndRotation(Pos("DoorPanel")+Panel->GetActorForwardVector()*12.5,Panel->GetActorRotation());
+    Text->SetHorizontalAlignment(EHTA_Center);
+    Text->SetVerticalAlignment(EVRTA_TextCenter);
+    Text->SetWorldSize(9.4f);
+    Text->SetCastShadow(false);
+    Text->RegisterComponent();
+    PanelLabel=Text;
     Fixtures();
     Player->SetControlRotation(FRotator(9,4,0));
     return true;
@@ -115,6 +129,7 @@ void FFactoryOpening::GridPower(bool Power)
 }
 void FFactoryOpening::JumpTo(int N)
 {
+    if (Recovery.Active()) { Recovery.Reset(*this); ReleaseRecovery(); }
     if (Hideouts.bHidden) Hideouts.Leave();
     if (Climbing>=0) Player->SetIgnoreMoveInput(false);
     Movement->SetMovementMode(MOVE_Walking);
@@ -125,8 +140,15 @@ void FFactoryOpening::JumpTo(int N)
     if (Winch.IsValid()) Winch->Stop();
     if (Wake.IsValid()) Wake->Stop();
     Trip=-10;
-    Entry=N>=1;
+    Entry=Pushed=Powered=PanelTried=N>=1;
+    Charge=0;
+    HeldTask=NAME_None;
+    Hold=-1;
+    Push=Breaker=Entry?1.:0.;
+    LastReserve=SprintCapacity;
+    RestAt=0;
     Roof=N>=2;
+    LatchTravel=Roof?1.:0.;
     Fallen=OnBelt=N>=3;
     Open=N>=4;
     Awake=Safe=N>=6;
@@ -141,13 +163,14 @@ void FFactoryOpening::JumpTo(int N)
     Field.Reset(true);
     RestoreVitals();
     Worker.RefillSprint();
+    if (N==3) Health=18;
     Lamp.Reset();
     for (auto& Unit:Units) Unit.Reset();
     if (Dark) for(int I=1;I<4;++I) Units[I].Activate();
     GridPower(!Dark);
     Fixtures();
     const auto& Start=Base.FindChecked(Indexed(TEXT("Start"),N));
-    Place(Start.GetLocation()+FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()+4),Start.Rotator().Yaw);
+    Place(Start.GetLocation()+FVector(0,0,StandingHalfHeight+4),Start.Rotator().Yaw);
     Player->SetControlRotation(Start.Rotator());
     Pressed.Reset();
     bOpen=false;
@@ -167,8 +190,18 @@ void FFactoryOpening::Fixtures()
         const FVector P=Pos(Key)+Shift;
         if(!A->GetActorLocation().Equals(P,.001)) Move(Key,P);
     };
+    Travel("Obstruction",FVector(0,280*Smooth(Push),0));
+    Travel("BreakerHandle",FVector(0,0,36*Smooth(Breaker)));
+    Travel("RoofPower",FVector(0,37*Smooth(LatchTravel),0));
+    const FName Status=Entry?"OPEN":Powered?"READY":PanelTried?"NO POWER":"ACCESS";
+    if (Status!=DisplayState && PanelLabel.IsValid())
+    {
+        DisplayState=Status;
+        PanelLabel->SetText(FText::FromString(Status.ToString().ToUpper()));
+        PanelLabel->SetTextRenderColor(Powered?FColor(112,252,174):PanelTried?FColor(255,87,46):FColor(198,180,136));
+    }
     Travel("Personnel",FVector(0,0,350*Smooth(Door)));
-    Travel("Latch",FVector(0,0,Roof?280:0));
+    Travel("Latch",FVector(0,0,280*Smooth(LatchTravel)));
     Travel("Bypass",FVector(0,0,395*Smooth(Shutter)));
     Travel("Carrier",FVector(0,-346*Smooth(Cart),0));
     Travel("CarrierFrame",FVector(0,0,372*Smooth(Cart)));
@@ -190,12 +223,14 @@ void FFactoryOpening::Atmosphere(FName At,FName Effect,float Volume,float Pitch)
 void FFactoryOpening::Environment(double Dt)
 {
     const FVector P=Feet();
-    const double Inside=Smooth(P.X,Pos("Outside").X,Pos("Outside").X+320);
+    // The booth window is beside the shutter. Finish the fade on the
+    // interior side of the door so using the latch does not expose the yard mix.
+    const double Inside=Smooth(P.X,Pos("Outside").X,Pos("Personnel").X+100.);
     WeatherMix+=(Inside-WeatherMix)*FMath::Min(1.,4*Dt);
     if (Rain.IsValid())
     {
         const float Enclosed=float(WeatherMix);
-        Rain->SetVolumeMultiplier(.58f-.55f*Enclosed);
+        Rain->SetVolumeMultiplier(.36f-.34f*Enclosed);
         // Steel walls screen out splashes while the roof still carries distant rain.
         Rain->SetLowPassFilterEnabled(Enclosed>.01f);
         Rain->SetLowPassFilterFrequency(900.f+18100.f*FMath::Square(1.f-Enclosed));
@@ -205,17 +240,19 @@ void FFactoryOpening::Environment(double Dt)
     if (Air.IsValid())
         Air->SetVolumeMultiplier(FMath::Max(.001,.23*Smooth(P.X,Pos("Snap").X-550,Pos("Snap").X)*
                                  (1-Smooth(P.X,Pos("Bypass").X,Pos("Start4").X))));
-    const bool Outside=P.X<Pos("Snap").X;
+    // Keep the outside world alive through the booth window. The actual rain
+    // volume ends at the edge of the porch, short of the personnel door.
+    const bool Outside=P.X<Pos("Snap").X-1100;
     for(int I=0;I<4;++I)
     {
         const FName Key=Indexed(TEXT("Drops"),I);
         Hide(Key,!Outside);
         if (!Outside) continue;
         const double Fall=Wrap(Time*(690+I*73)+I*89,657.9);
-        Move(Key,Pos(Key)+FVector(-.09*Fall,.09*Fall,-Fall));
+        Move(Key,Pos(Key)+FVector(0,0,-Fall));
     }
     for(int I=0;I<5;++I) Hide(Indexed(TEXT("Spatter"),I),!Outside || int(Time*15)%5!=I);
-    if (Fallen && !Clear && Time>NextNoise)
+    if (OnBelt && !Recovery.Active() && !Clear && Time>NextNoise)
     {
         NextNoise=Time+FMath::FRandRange(10.f,19.f);
         if (!ReadPhone) Atmosphere("Phone","Call",.41f,.84f);
@@ -251,29 +288,26 @@ void FFactoryOpening::Climb(double Dt)
     }
     if (Progress>=1)
     {
-        if(Climbing==1) Notice(TEXT("Follow the walkway"),2);
         Movement->SetMovementMode(MOVE_Walking);
         Player->SetIgnoreMoveInput(false);
         Climbing=-1;
     }
 }
-FString FFactoryOpening::Use(bool Press)
+FString FFactoryOpening::Use(bool Press,double Dt)
 {
-    if (!Entry && Near("EntrancePower"))
+    if (!Roof)
     {
-        if (Press) { Entry=true; Sound("Relay"); Sound("Slide"); }
-        return TEXT("E   Restore staff entrance");
-    }
-    if (!Entry && Near("Personnel",315)) return TEXT("Power off   /   Check the wall box");
-    if (!Roof && Near("RoofPower"))
-    {
-        if(Press) { Roof=true; Checkpoint=1; Sound("Relay"); Notice(TEXT("Roof access released outside")); }
-        return TEXT("E   Release outside ladder");
+        FString Front=Entrance(Press,Dt);
+        if (!Front.IsEmpty()) return Front;
     }
     for(int I=0;I<2;++I)
         if (Near(Indexed(TEXT("Climb"),I),154))
         {
-            if (!Roof) return TEXT("Locked   /   Release in staff room");
+            if (!Roof)
+            {
+                if (Press) Sound("Rattle",.4f);
+                return TEXT("E   Check latch");
+            }
             if (Press && !Movement->IsFalling()) BeginClimb(I);
             return TEXT("E   Climb");
         }
@@ -284,10 +318,14 @@ FString FFactoryOpening::Use(bool Press)
     }
     if (!Open && Near("BypassSwitch",233))
     {
-        if (Press) { Open=true; Sound("Relay"); Sound("Slide",.37f); Notice(TEXT("Goods In   /   Access restored")); }
+        if (Press) { Open=true; Sound("Relay"); Sound("Slide",.37f); }
         return TEXT("E   Release conveyor bypass");
     }
-    if (!Open && Near("Bypass",370)) return TEXT("Locked   /   Bypass in shift office");
+    if (!Open && Near("Bypass",210) && Forward.X>.45)
+    {
+        if(Press) { Sound("Rattle",.4f); Notice(TEXT("Conveyor interlock"),1.7); }
+        return Time<NoticeUntil ? Message : TEXT("E   Try shutter");
+    }
     if (!Awake && Near("Release",265))
     {
         if(Press)
@@ -354,6 +392,8 @@ void FFactoryOpening::Advance(double Dt)
 {
     const FVector P=Feet();
     const auto Inc=[Dt](double& X,double Duration){X=FMath::Min(1.,X+Dt/Duration);};
+    if (Pushed) Inc(Push,1.08);
+    if (Roof) Inc(LatchTravel,.67);
     if (Entry) Inc(Door,2.2);
     if (Open) Inc(Shutter,2.3);
     if (Awake) Inc(Cart,1.08);
@@ -369,7 +409,7 @@ void FFactoryOpening::Advance(double Dt)
         if(Lift>=1)
         {
             if(!Sounds.Contains("Hoist")) Sound("Chain",.48f);
-            Notice(TEXT("S4   /   Passage clear"));
+            Notice(TEXT("S4 passage clear"));
         }
     }
     if (!Fallen && P.X>=Pos("Snap").X-40 && P.X<Pos("Snap").X+320)
@@ -396,9 +436,18 @@ void FFactoryOpening::Advance(double Dt)
                 OnBelt=true;
                 Checkpoint=3;
                 Sound("Landing",.94f);
-                ChangeHealth(-37);
-                Wound=1;
-                Notice(TEXT("Old Dispatch   /   L   Flashlight"),4.);
+                Health=18;
+                Wound=0;
+                NoticeUntil=0;
+                NextNoise=Time+9.;
+                Player->SetIgnoreMoveInput(true);
+                Player->SetIgnoreLookInput(true);
+                Movement->StopMovementImmediately();
+                Movement->DisableMovement();
+                Pressed.Remove(EKeys::L);
+                Worker.Update(Dt,true,false);
+                Worker.Animate(Dt,true);
+                Recovery.Start(*this);
             }
         }
     }
@@ -431,7 +480,7 @@ void FFactoryOpening::Advance(double Dt)
     {
         Clear=true;
         for(auto& Unit:Units) Unit.Stop();
-        Notice(TEXT("S4   /   End of first section"),7.);
+        Notice(TEXT("S4    ·    End of first section"),7.);
         Sound("Call",.3f,.83f);
     }
     Fixtures();
@@ -442,18 +491,20 @@ void FFactoryOpening::Play(double Dt)
 #if !UE_BUILD_SHIPPING
     static const bool Shots=FParse::Param(FCommandLine::Get(),TEXT("OpeningShots"));
     if (Shots) Review();
+    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningIntroShots"))) IntroReview();
 #endif
+    Hold=-1;
     Environment(Dt);
     Lamp.Tick(Dt);
     if (Dead>0)
     {
         Dead+=Dt;
         Hide("Aim",true);
-        Prompt(Dead>.65?TEXT("R   Retry checkpoint"):TEXT(""));
+        ShowHUD(Dead>.65?TEXT("R   Retry checkpoint"):TEXT(""),Dt);
         if(Dead>.65 && Hit(EKeys::R)) JumpTo(Checkpoint);
         return;
     }
-    if (bOpen) { Prompt({}); return; }
+    if (bOpen) { ShowHUD({},Dt,true); return; }
     if (Worker.Rig.Third)
     {
         Eye=Camera->GetComponentLocation();
@@ -461,11 +512,18 @@ void FFactoryOpening::Play(double Dt)
         Forward=View.Vector();
     }
     Advance(Dt);
+    if (Recovery.Active())
+    {
+        ShowHUD({},Dt,true);
+        Recovery.Tick(*this,Dt);
+        if (!Recovery.Active()) ReleaseRecovery();
+        return;
+    }
     if (Climbing>=0)
     {
         Climb(Dt);
         Worker.Animate(Dt,true);
-        Prompt({});
+        ShowHUD({},Dt,true);
         Hide("Aim",true);
         return;
     }
@@ -473,6 +531,7 @@ void FFactoryOpening::Play(double Dt)
     if (Movement->IsFalling()) Pressed.Remove(EKeys::C);
     Locomotion(Dt,Concealed || Worker.Rig.Traverse.Active());
     Worker.Update(Dt,Concealed,false);
+    Recharge(Dt);
     Worker.Animate(Dt,Concealed);
     const bool Lit=Worker.Value("torch")==TEXT("On") || !Dark || Fuse;
     if (!Clear)
@@ -483,6 +542,7 @@ void FFactoryOpening::Play(double Dt)
                 Hurt(36);
                 Warn=Time+1.24;
             }
+    if (HasDied()) { ShowHUD({},Dt,true); return; }
     const bool Flying=Field.Busy() && !Field.bHeld;
     if(Flying) Field.Update(Dt);
     FString Hint;
@@ -502,12 +562,28 @@ void FFactoryOpening::Play(double Dt)
         else
         {
             if (!Flying) Hint=Field.Update(Dt);
-            if (Hint.IsEmpty() && !Field.Busy()) Hint=Use(Hit(EKeys::E));
+            if(Hint==TEXT("E"))
+            {
+                bool Medicine=false;
+                for (FName Kit:Field.Kits)
+                {
+                    const FVector Dir=Part(Kit)->GetActorLocation()-Eye;
+                    if (Health<100 && !Part(Kit)->IsHidden() && Dir.Size()<221 && (Dir.GetSafeNormal()|Forward)>.974)
+                        Medicine=true;
+                }
+                Hint=Medicine?TEXT("E   Use first aid"):TEXT("E   Pick up");
+            }
+            if (Hint.IsEmpty() && !Field.Busy()) Hint=Use(Hit(EKeys::E),Dt);
         }
     }
     if (Hint.IsEmpty() && Time<NoticeUntil && !Concealed) Hint=Message;
-    Prompt(Hint);
-    Hide("Aim",Concealed || Worker.Rig.Third || Worker.Rig.Traverse.Active());
+    if(Hold<0)
+    {
+        Charge=0;
+        HeldTask=NAME_None;
+        if(!Powered) Breaker=FMath::Max(0.,Breaker-Dt*4.);
+    }
+    ShowHUD(Hint,Dt,Worker.Rig.Traverse.Active());
 }
 #if !UE_BUILD_SHIPPING
 bool CheckOpeningRoute(FFactoryGame& Game);
@@ -529,11 +605,21 @@ void FFactoryOpening::AudioTest(int Frame)
     switch(Frame)
     {
     case 10:
-        Expect(LocalSounds.Num()==7 && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain"),
+        Expect(LocalSounds.Num()==7 && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain") && WeatherMix<.01,
                TEXT("Opening kit and exterior rain playing"));
         UAudioMixerBlueprintLibrary::StartRecordingOutput(World,40.f);break;
-    case 301: JumpTo(1);Visit(Pos("RoofPower"));break;
-    case 365: Expect(WeatherMix>.95,TEXT("Staff room screens the rain"));JumpTo(3);break;
+    case 301: JumpTo(1);break;
+    case 338:
+    {
+        Expect(WeatherMix>.95,TEXT("Staff room screens the rain"));
+        const auto Latch=Pos("RoofPower");
+        Visit(FVector(Latch.X+105.,Latch.Y,Pos("Start1").Z));
+        break;
+    }
+    case 365:
+        Expect(WeatherMix>.95 && Rain.IsValid() && Rain->VolumeMultiplier<.04f,
+               TEXT("Rain stays muffled at the window latch"));
+        JumpTo(3);break;
     case 570: JumpTo(5);Visit(Pos("Release")+FVector(-155,0,-64));break;
     case 580: Pressed.Add(EKeys::E);break;
     case 590: Expect(Awake && Wake.IsValid() && Wake->IsPlaying(),TEXT("Wake playing at the first worker"));break;
@@ -575,7 +661,7 @@ void FFactoryOpening::WalkTest()
     // Validate the actual capsule, including turns, inertia and climbing.
     // Damage is disabled for this route check. Perception and pursuit stay live.
     bLethal=false;
-    if (Climbing>=0 || Worker.Rig.Traverse.Active() || TestStep<6) return;
+    if (Recovery.Active() || Climbing>=0 || Worker.Rig.Traverse.Active() || TestStep<6) return;
     const FName Key=Indexed(TEXT("Walk"),Leg);
     if (!Base.Contains(Key) || TestStep-LastArrival>980)
     {
@@ -597,9 +683,23 @@ void FFactoryOpening::WalkTest()
         Pawn->AddMovementInput(Direction,1.f);
         return;
     }
+    auto Try=[&](FName Name,bool Done,bool HoldKey){
+        if (Done) return false;
+        FVector Target=Pos(Name);
+        if(Name=="Obstruction")Target.Z+=110;
+        Player->SetControlRotation((Target-Eye).Rotation());
+        if (HoldKey) Held.Add(EKeys::E);
+        Pressed.Add(EKeys::E);
+        return true;
+    };
+    if ((Destination->ActorHasTag("TapCart") && Try("Obstruction",Pushed,true)) ||
+        (Destination->ActorHasTag("TapCheck") && Try("DoorPanel",PanelTried,false)) ||
+        (Destination->ActorHasTag("TapFuse") && Try("BreakerHandle",Powered,true)) ||
+        (Destination->ActorHasTag("TapShutter") && (Try("DoorPanel",Entry,false) || Door<.94)) ||
+        (Destination->ActorHasTag("TapCatch") && Try("RoofPower",Roof,false))) return;
     if (Destination->ActorHasTag("TapEnd"))
     {
-        Expect(Clear && Entry && Roof && JumpIssued && Fallen && Open && ReadPhone && Awake && Safe &&
+        Expect(Clear && Pushed && PanelTried && Powered && Entry && Roof && JumpIssued && Fallen && Open && ReadPhone && Awake && Safe &&
                Dark && Lift==1,TEXT("Continuous yard to S4 with no waypoint teleports"));
         FinishTest();
         return;
@@ -622,6 +722,12 @@ void FFactoryOpening::TestFrame(int Frame)
     auto Visit=[this](FName Name){
         Place(Pos(Name)+FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()+3),0);
     };
+    auto Stand=[this](FName Key,double X,double Z,double Yaw){
+        const FVector P=Pos(Key);
+        Place({P.X+X,P.Y,Z+Pawn->GetSimpleCollisionHalfHeight()+3},Yaw);
+    };
+    if ((Frame>=9 && Frame<55) || (Frame>=80 && Frame<90) || (Frame>=112 && Frame<165))
+        Held.Add(EKeys::E);
     switch(Frame)
     {
     case 3:
@@ -632,46 +738,84 @@ void FFactoryOpening::TestFrame(int Frame)
         Expect(Hideouts.Lockers.Num()>=6 && Field.Throwables.Num()>=3,TEXT("Functional lockers and props"));
         Expect(Grid.Num()>=13,TEXT("Lighting bus and fixture group"));
         Expect(!Entry && !Roof && !Fallen && !Awake && !Units[0].HasSearchlight(),TEXT("Cold start"));
-        Visit("EntrancePower"); break;
-    case 4: Pressed.Add(EKeys::E);break;
-    case 7: Expect(Entry,TEXT("Staff entry released"));Visit("RoofPower");break;
-    case 8: Pressed.Add(EKeys::E);break;
-    case 9: Expect(Roof,TEXT("Staff room released ladder")); Visit("Climb0");break;
-    case 13: Pressed.Add(EKeys::E);break;
-    case 162: Expect(Near("Top0",50),TEXT("Facade ladder landing"));Visit("Climb1");break;
-    case 167: Pressed.Add(EKeys::E);break;
-    case 316: Expect(Near("Top1",50),TEXT("Upper ladder landing"));Visit("Snap");break;
-    case 394: Expect(Fallen && OnBelt && Health==63,TEXT("Bridge fall onto belt and injury"));Visit("BypassSwitch");break;
-    case 395: Pressed.Add(EKeys::E);break;
-    case 396: Expect(Open,TEXT("Bypass released")); JumpTo(5);Visit("Release");break;
-    case 398: Pressed.Add(EKeys::E);break;
-    case 400: Expect(Awake && Units[0].IsChasing() && Units[0].HasSearchlight(),TEXT("First unit tracking and lit"));break;
-    case 456: Expect(FVector::Dist2D(Units[0].Position(),Pos("Guard0"))>55,TEXT("First unit moves"));
+        Stand("DoorPanel",-115,0,0);break;
+    case 6: Pressed.Add(EKeys::E);break;
+    case 8:
+        Expect(!Entry && PanelTried && DisplayState=="NO POWER",TEXT("Door reports no power on attempt"));
+        Stand("Obstruction",-145,0,0); break;
+    case 60: Expect(Pushed && !Entry,TEXT("Cart moves separately from door"));break;
+    case 77: Stand("BreakerHandle",-105,0,0);break;
+    case 88: Expect(!Powered && Breaker>0,TEXT("Fuse travels before latching"));break;
+    case 110: Expect(!Powered && Breaker==0,TEXT("Released fuse returns to off"));break;
+    case 166:
+        Expect(Powered && Push==1 && !Entry,TEXT("Supply live, shutter still closed"));Stand("DoorPanel",-115,0,0);break;
+    case 170: Pressed.Add(EKeys::E);break;
+    case 174: Expect(Entry,TEXT("Staff entry released")); Stand("RoofPower",115,0,180);break;
+    case 179: Pressed.Add(EKeys::E);break;
+    case 182: Expect(Roof,TEXT("Window release frees ladder")); Visit("Climb0");break;
+    case 219: Pressed.Add(EKeys::E);break;
+    case 368: Expect(Near("Top0",50),TEXT("Facade ladder landing"));Visit("Climb1");break;
+    case 373: Pressed.Add(EKeys::E);break;
+    case 522: Expect(Near("Top1",50),TEXT("Upper ladder landing"));Visit("Snap");break;
+    case 600:
+        Expect(Fallen && OnBelt && Health==18 && Recovery.Active() && Player->IsMoveInputIgnored(),
+               TEXT("Impact, loss of consciousness and severe injury"));break;
+    case 661: Pressed.Add(EKeys::E);break;
+    case 669: Expect(!Open && Recovery.Active() && !CanOpenMenu(),TEXT("No actions while unconscious"));break;
+    case 847:
+        Expect(!Recovery.Active() && !Player->IsMoveInputIgnored() && !Player->IsLookInputIgnored() && Health==18,
+            TEXT("Regain full control after impact"));
+        JumpTo(3);
+        Expect(Health==18 && OnBelt && !Recovery.Active(),TEXT("Resume injured without replaying impact"));
+        for (FName Kit:Field.Kits)
+            if (FVector::Dist2D(Pos(Kit),Pos("Landing"))<1250)
+            {
+                Stand(Kit,-125,Pos("Start4").Z,0);
+                Player->SetControlRotation(FRotator(-27,0,0));
+                break;
+            }
+        break;
+    case 852: Pressed.Add(EKeys::E);break;
+    case 854:
+        Expect(Health==100 && Field.Kits.ContainsByPredicate([this](FName Name){return Part(Name)->IsHidden();}),
+               TEXT("First aid after the fall restores full health"));
+        Visit("BypassSwitch");break;
+    case 855: Pressed.Add(EKeys::E);break;
+    case 856: Expect(Open,TEXT("Bypass released")); JumpTo(5);Visit("Release");break;
+    case 858: Pressed.Add(EKeys::E);break;
+    case 860: Expect(Awake && Units[0].IsChasing() && Units[0].HasSearchlight(),TEXT("First unit tracking and lit"));break;
+    case 916: Expect(FVector::Dist2D(Units[0].Position(),Pos("Guard0"))>55,TEXT("First unit moves"));
         Visit("Refuge");break;
-    case 458: Expect(Safe,TEXT("Fire door isolates the pursuit")); Visit("Blackout");break;
-    case 500: Expect(Dark && !Fuse && Units[1].HasSearchlight(),TEXT("High bay blackout and searchlights"));Visit("Fuse");break;
-    case 501: Pressed.Add(EKeys::E);break;
-    case 503: Expect(Fuse,TEXT("Optional circuit reset"));JumpTo(8);break;
-    case 506: Pressed.Add(EKeys::E);break;
-    case 507: Expect(Hoisting,TEXT("Crane engaged"));break;
-    case 727:
+    case 918: Expect(Safe,TEXT("Fire door isolates the pursuit")); Visit("Blackout");break;
+    case 960: Expect(Dark && !Fuse && Units[1].HasSearchlight(),TEXT("High bay blackout and searchlights"));Visit("Fuse");break;
+    case 961: Pressed.Add(EKeys::E);break;
+    case 963: Expect(Fuse,TEXT("Optional circuit reset"));JumpTo(8);break;
+    case 966: Pressed.Add(EKeys::E);break;
+    case 967: Expect(Hoisting,TEXT("Crane engaged"));break;
+    case 1187:
         Expect(Lift==1 && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+550,TEXT("Gate S4 clear"));
         for(int I=1;I<=3;++I) Expect(FVector::Dist2D(Units[I].Position(),Pos(Indexed(TEXT("Guard"),I)))>35,TEXT("Patrol moving"));
         Visit("Clear");break;
-    case 730:
+    case 1190:
         Expect(Clear,TEXT("Staff return"));
         Seal=0;Fixtures();CheckOpeningRoute(*this);
         JumpTo(0);break;
-    case 733:
+    case 1193:
         Expect(!Fallen && !Dark && !Awake && !Hoisting && !Clear && Health==100,TEXT("Clean restart"));
+        Expect(!Powered && !Pushed && !PanelTried && Breaker==0,TEXT("Reset local supply and cart"));
+        if(Meter.IsValid()) Meter->SetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn),0.);
+        if(Recovering.IsValid()) Recovering->SetPropertyValue_InContainer(Pawn,true);
         Worker.Action("torch");break;
-    case 737: Player->SetControlRotation({0,75,0});break;
-    case 740: Expect(Lamp.LagDegrees()>.05 && Lamp.LagDegrees()<=11.01,TEXT("Bounded flashlight response"));break;
-    case 775:
+    case 1197: Player->SetControlRotation({0,75,0});break;
+    case 1200: Expect(Lamp.LagDegrees()>.05 && Lamp.LagDegrees()<=11.01,TEXT("Bounded flashlight response"));break;
+    case 1235:
         Expect(Lamp.LagDegrees()<.1,TEXT("Beam settles on centre"));
+        break;
+    case 1335:
+        Expect(LastReserve>=6.49 && !bExhausted,TEXT("Recover full sprint in under 3.2 seconds"));
         Hurt(100);break;
-    case 815: Pressed.Add(EKeys::R);break;
-    case 820:
+    case 1376: Pressed.Add(EKeys::R);break;
+    case 1382:
         Expect(!HasDied() && Health==100 && Near("Start0"),TEXT("Death and retry"));
         Expect(Meter.IsValid() && Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))==6.5
                && !bExhausted,TEXT("Full sprint reserve after retry"));

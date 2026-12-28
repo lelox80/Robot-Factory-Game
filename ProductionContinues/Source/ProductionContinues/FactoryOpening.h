@@ -4,6 +4,8 @@
 #include "Stations.h"
 #include "OpeningLamp.h"
 #include "OpeningSentinel.h"
+#include "OpeningHUD.h"
+#include "OpeningRecovery.h"
 
 class FFactoryOpening final : public FFactoryGame
 {
@@ -14,7 +16,7 @@ class FFactoryOpening final : public FFactoryGame
     FString MenuValue(FName Command) const override { return Worker.Value(Command); }
     bool CanOpenMenu() const override
     {
-        return Climbing<0 && Hideouts.Transition<0 && !Worker.Rig.Traverse.Active();
+        return !Recovery.Active() && Climbing<0 && Hideouts.Transition<0 && !Worker.Rig.Traverse.Active();
     }
     bool HasDied() const override { return Dead>0; }
 #if !UE_BUILD_SHIPPING
@@ -22,6 +24,7 @@ class FFactoryOpening final : public FFactoryGame
     void Review();
     void WalkTest();
     void AudioTest(int Frame);
+    void IntroReview();
     int Leg=0, LastArrival=0;
     bool JumpIssued=false;
     int ShotFrame=0;
@@ -31,6 +34,18 @@ class FFactoryOpening final : public FFactoryGame
     FHideouts Hideouts;
     FOpeningLamp Lamp;
     FOpeningSentinel Units[4];
+    FOpeningHUD HUD;
+    FOpeningRecovery Recovery;
+    TWeakObjectPtr<class UTextRenderComponent> PanelLabel;
+    bool Pushed=false, Powered=false, PanelTried=false;
+    double Push=0, Breaker=0, LatchTravel=0, Hold=-1, Charge=0, RestAt=0, LastReserve=6.5;
+    double StandingHalfHeight=0;
+    FName HeldTask, DisplayState;
+    void ReleaseRecovery();
+    void Recharge(double Dt);
+    void ShowHUD(const FString& Hint,double Dt,bool Suppressed=false);
+    bool Facing(FName Name,double Radius,double Cone=.65) const;
+    FString Entrance(bool Press,double Dt);
     TWeakObjectPtr<class UAudioComponent> Rain, Hum, Air, Winch, Wake;
     TArray<TStrongObjectPtr<USoundBase>> LocalSounds;
     TArray<TWeakObjectPtr<AActor>> Grid;
@@ -47,7 +62,7 @@ class FFactoryOpening final : public FFactoryGame
     void Climb(double Dt);
     void Notice(const TCHAR *Line,double Duration=3.);
     void Hurt(int Loss);
-    FString Use(bool Press);
+    FString Use(bool Press,double Dt=0.);
     void Atmosphere(FName At, FName Effect, float Volume, float Pitch);
     FVector Footing;
     int Climbing=-1, Checkpoint=0, LastStep=0;

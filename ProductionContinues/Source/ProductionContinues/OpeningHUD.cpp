@@ -1,0 +1,148 @@
+#include "OpeningHUD.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SLeafWidget.h"
+
+class SOpeningPrompt final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SOpeningPrompt) {}
+    SLATE_END_ARGS()
+    void Construct(const FArguments&)
+    {
+        SetVisibility(EVisibility::HitTestInvisible);
+        SetCanTick(false);
+    }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D(1,1); }
+    FString Key, Label;
+    double Alpha=0, Reserve=1, StaminaAlpha=0, Hold=-1;
+    int Health=100;
+
+    void Update(const FString& Hint, double Fraction, double Energy, int Life, double Dt, bool Hidden)
+    {
+        if (Hidden)
+        {
+            Alpha=StaminaAlpha=0;
+            Health=100;
+            Label.Reset();
+        }
+        else
+        {
+            if (!Hint.IsEmpty())
+            {
+                FString NewKey,NewLabel;
+                if (!Hint.Split(TEXT("   "),&NewKey,&NewLabel) ||
+                    (NewKey!="E" && NewKey!="R" && NewKey!="LMB" && NewKey!="RMB"))
+                {
+                    NewKey.Reset();
+                    if (Hint==TEXT("E")) { NewKey=Hint; NewLabel=TEXT("Pick up"); }
+                    else if (Hint==TEXT("RMB")) { NewKey=Hint; NewLabel=TEXT("Aim"); }
+                    else if (Hint==TEXT("LMB")) { NewKey=Hint; NewLabel=TEXT("Throw"); }
+                    else NewLabel=Hint;
+                }
+                if (NewLabel!=Label) Alpha=0;
+                Key=NewKey; Label=NewLabel;
+            }
+            Alpha=FMath::FInterpConstantTo(Alpha,Hint.IsEmpty()?0.:1.,Dt,9.);
+            StaminaAlpha=FMath::FInterpConstantTo(StaminaAlpha,Energy<.998?1.:0.,Dt,Energy<.998?7.:1.8);
+            Reserve=FMath::Clamp(Energy,0.,1.);
+            Health=Life;
+            Hold=Fraction;
+        }
+        Invalidate(EInvalidateWidgetReason::Paint);
+    }
+
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
+                  FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+    {
+        const FVector2D Size=G.GetLocalSize();
+        const double Scale=FMath::Clamp(FMath::Min(Size.X/1280.,Size.Y/800.),.75,2.);
+        const double W=Size.X/Scale,H=Size.Y/Scale;
+        const FLinearColor Paper(.94f,.904f,.81f), Ink(.007f,.009f,.009f), Copper(.94f,.55f,.19f);
+        const auto* Brush=FCoreStyle::Get().GetBrush("WhiteBrush");
+        auto Geo=[&](double X,double Y,double Width,double Height){
+            return G.ToPaintGeometry(FVector2f(Width*Scale,Height*Scale),
+                FSlateLayoutTransform(FVector2f(X*Scale,Y*Scale)));
+        };
+        auto Box=[&](int L,double X,double Y,double B,double D,FLinearColor C,double Opacity){
+            if(B<=0 || D<=0 || Opacity<=0) return;
+            C.A=Opacity;
+            FSlateDrawElement::MakeBox(Out,Layer+L,Geo(X,Y,B,D),Brush,ESlateDrawEffect::None,C);
+        };
+        if (Alpha>0 && !Label.IsEmpty())
+        {
+            auto Face=FCoreStyle::GetDefaultFontStyle("Regular",FMath::RoundToInt(13.*Scale));
+            auto Heavy=FCoreStyle::GetDefaultFontStyle("Bold",FMath::RoundToInt(11.*Scale));
+            auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+            const FVector2D TextSize=FVector2D(Measure->Measure(Label,Face))/Scale;
+            const FVector2D KeySize=FVector2D(Measure->Measure(Key,Heavy))/Scale;
+            const double KeyWidth=Key.IsEmpty()?0.:FMath::Max(26.,KeySize.X+14.);
+            const double Span=TextSize.X+(KeyWidth>0 ? KeyWidth+12:0);
+            const double X=(W-Span)*.5, Y=H*.72+(1-Alpha)*4.;
+            auto Text=[&](const FString& S,const FSlateFontInfo& Font,FVector2D Dim,double Left,FLinearColor Colour){
+                Colour.A=Alpha;
+                FSlateDrawElement::MakeText(Out,Layer+4,Geo(Left,Y-Dim.Y*.5,Dim.X+2,Dim.Y+1),
+                    S,Font,ESlateDrawEffect::None,Colour);
+            };
+            // Feather both ends. No opaque panel between the player and the scene.
+            Box(1,X-10,Y-21,Span+20,42,Ink,.69*Alpha);
+            for(int I=0;I<16;++I)
+            {
+                const double A=.69*Alpha*(1.-I/16.);
+                Box(1,X-12-2*I,Y-21,2,42,Ink,A);
+                Box(1,X+Span+10+2*I,Y-21,2,42,Ink,A);
+            }
+            if (KeyWidth>0)
+            {
+                Box(2,X,Y-12,KeyWidth,24,Paper,Alpha);
+                Text(Key,Heavy,KeySize,X+(KeyWidth-KeySize.X)*.5,Ink);
+                if(Hold>=0)
+                {
+                    Box(2,X,Y+17,Span,2,Paper,.23*Alpha);
+                    Box(3,X,Y+17,Span*Hold,2,Copper,Alpha);
+                }
+            }
+            Text(Label,Face,TextSize,X+Span-TextSize.X,Paper);
+        }
+        if (StaminaAlpha>0 || (Health>0 && Health<100))
+        {
+            const double X=W*.056,Y=H*.914;
+            if (Health>0 && Health<100)
+            {
+                const FLinearColor Blood=Health<=25?FLinearColor(.97f,.16f,.08f):Paper;
+                Box(1,X,Y-5,12,4,Blood,.92);Box(1,X+4,Y-9,4,12,Blood,.92);
+                for(int I=0;I<5;++I)
+                {
+                    Box(1,X+22+I*25,Y-5,22,4,Ink,.8);
+                    Box(2,X+22+I*25,Y-5,22*FMath::Clamp(Health/20.-I,0.,1.),4,Blood,.95);
+                }
+            }
+            Box(1,X,Y+10,144,3,Ink,StaminaAlpha*.72);
+            Box(2,X,Y+10,144*Reserve,3,Reserve<.2?Copper:Paper,StaminaAlpha*.88);
+        }
+        return Layer+4;
+    }
+};
+
+FOpeningHUD::~FOpeningHUD()
+{
+    if (Viewport.IsValid() && Prompt.IsValid() && FSlateApplication::IsInitialized())
+        Viewport->RemoveViewportWidgetContent(Prompt.ToSharedRef());
+}
+void FOpeningHUD::Attach(UWorld* World)
+{
+    Viewport=World->GetGameViewport();
+    if (Viewport.IsValid() && FApp::CanEverRender() && FSlateApplication::IsInitialized())
+    {
+        Prompt=SNew(SOpeningPrompt);
+        Viewport->AddViewportWidgetContent(Prompt.ToSharedRef(),15);
+    }
+}
+void FOpeningHUD::Draw(const FString& Hint,double Hold,double Reserve,int Health,double Dt,bool Suppressed)
+{
+    if(Prompt.IsValid()) Prompt->Update(Hint,Hold,Reserve,Health,Dt,Suppressed);
+}
