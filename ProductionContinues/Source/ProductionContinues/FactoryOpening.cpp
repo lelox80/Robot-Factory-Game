@@ -7,6 +7,11 @@
 #include "UnrealClient.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/SoundWave.h"
+#if !UE_BUILD_SHIPPING
+#include "AudioDevice.h"
+#include "AudioMixerBlueprintLibrary.h"
+#endif
 
 using namespace Factory;
 
@@ -39,15 +44,25 @@ bool FFactoryOpening::Setup()
     LoadSounds(TEXT("Kits/Stamping"),{"Chain","Release","Hydraulics","Pipe","Skid"});
     LoadSounds(TEXT("Hall"),{"Fault"});
     // Optional location recordings are kept outside the public kit.
-    for (const TCHAR* Name : {TEXT("Blackout"),TEXT("Wake"),TEXT("Hoist"),TEXT("DispatchAir"),TEXT("Search"),TEXT("Lock")})
+    for (const TCHAR* Name : {TEXT("Rain"),TEXT("Blackout"),TEXT("Wake"),TEXT("Hoist"),TEXT("DispatchAir"),TEXT("Search"),TEXT("Lock")})
     {
         const FString Path=FString(TEXT("/Game/Kits/OpeningAudio/A_"))+Name;
-        if (FPackageName::DoesPackageExist(Path))
-            LoadSounds(TEXT("Kits/OpeningAudio"),{FName(Name)});
+        if (!FPackageName::DoesPackageExist(Path)) continue;
+        // A broken local import must not fail the required game asset checks.
+        USoundWave* Wave=LoadObject<USoundWave>(nullptr,*Path);
+        const FName Key(Name);
+        if (Wave && Wave->Duration>0 && Wave->bLooping==(Key=="Rain" || Key=="DispatchAir"))
+        {
+            LocalSounds.Emplace(Wave);
+            Sounds.Add(Key,Wave);
+        }
+        else UE_LOG(LogTemp,Warning,TEXT("Skipping invalid opening audio %s"),Name);
     }
+    UE_LOG(LogTemp,Display,TEXT("Opening audio: %d/7 local sounds, yard %s"),LocalSounds.Num(),
+        Sounds.Contains("Rain")?TEXT("Rain"):TEXT("Drizzle"));
     if(Sounds.Contains("DispatchAir"))
         Air=UGameplayStatics::SpawnSound2D(World,Sounds["DispatchAir"],.001f);
-    Rain=UGameplayStatics::SpawnSound2D(World,Sounds["Drizzle"],.58f);
+    Rain=UGameplayStatics::SpawnSound2D(World,Sounds.Contains("Rain")?Sounds["Rain"]:Sounds["Drizzle"],.58f);
     Hum=UGameplayStatics::SpawnSound2D(World,Sounds["Plant"],.12f);
     Field.OnImpact=[this](FVector Impact,AActor*){
         for (auto& Unit:Units) Unit.HearImpact(Impact);
@@ -72,6 +87,8 @@ bool FFactoryOpening::Setup()
     InstallNightDust(World);
     Lamp.Setup(*this);
     Worker.Setup(*this);
+    // Seconds. SetupVitals copies this to both live character fields after Setup.
+    SprintCapacity=6.5;
     Hideouts.Setup(*this);
     Fixtures();
     Player->SetControlRotation(FRotator(9,4,0));
@@ -175,12 +192,19 @@ void FFactoryOpening::Environment(double Dt)
     const FVector P=Feet();
     const double Inside=Smooth(P.X,Pos("Outside").X,Pos("Outside").X+320);
     WeatherMix+=(Inside-WeatherMix)*FMath::Min(1.,4*Dt);
-    if (Rain.IsValid()) Rain->SetVolumeMultiplier(.58-.55*WeatherMix);
+    if (Rain.IsValid())
+    {
+        const float Enclosed=float(WeatherMix);
+        Rain->SetVolumeMultiplier(.58f-.55f*Enclosed);
+        // Steel walls screen out splashes while the roof still carries distant rain.
+        Rain->SetLowPassFilterEnabled(Enclosed>.01f);
+        Rain->SetLowPassFilterFrequency(900.f+18100.f*FMath::Square(1.f-Enclosed));
+    }
     const double Dip=Smooth(Time-Trip,.68,2.4);
     if (Hum.IsValid()) Hum->SetVolumeMultiplier(Dip*(.08+.09*WeatherMix-(Dark&&!Fuse?.08:0)));
     if (Air.IsValid())
-        Air->SetVolumeMultiplier(.23*Smooth(P.X,Pos("Snap").X-550,Pos("Snap").X)*
-                                 (1-Smooth(P.X,Pos("Bypass").X,Pos("Start4").X)));
+        Air->SetVolumeMultiplier(FMath::Max(.001,.23*Smooth(P.X,Pos("Snap").X-550,Pos("Snap").X)*
+                                 (1-Smooth(P.X,Pos("Bypass").X,Pos("Start4").X))));
     const bool Outside=P.X<Pos("Snap").X;
     for(int I=0;I<4;++I)
     {
@@ -273,7 +297,14 @@ FString FFactoryOpening::Use(bool Press)
             Sound("Release");
             Sound("Wheels");
             if(Sounds.Contains("Wake"))
-                Wake=UGameplayStatics::SpawnSoundAtLocation(World,Sounds["Wake"],Units[0].Position()+FVector(0,0,130));
+            {
+                USoundAttenuation* Range=NewObject<USoundAttenuation>(World);
+                Range->Attenuation.bSpatialize=true;
+                Range->Attenuation.AttenuationShapeExtents=FVector(900,0,0);
+                Range->Attenuation.FalloffDistance=1900.f;
+                Wake=UGameplayStatics::SpawnSoundAtLocation(World,Sounds["Wake"],Units[0].Position()+FVector(0,0,130),
+                    FRotator::ZeroRotator,.86f,1.f,0.f,Range);
+            }
             Units[0].Activate(true);
             Notice(TEXT("Run to Dispatch Control"),2.8);
         }
@@ -480,6 +511,65 @@ void FFactoryOpening::Play(double Dt)
 }
 #if !UE_BUILD_SHIPPING
 bool CheckOpeningRoute(FFactoryGame& Game);
+// Explicit local mix review. Use -DeterministicAudio at 45 Hz; never run during normal play.
+void FFactoryOpening::AudioTest(int Frame)
+{
+    bLethal=false;
+    // NullRHI skips GameViewportClient::Draw, which normally updates the listener.
+    if (auto Device=World->GetAudioDevice())
+        Device->SetListener(World,0,FTransform(Player->GetControlRotation(),Pawn->GetPawnViewLocation()),0.f);
+    auto Visit=[this](FVector Point){
+        Place(Point+FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()+4),0);
+    };
+    if (Frame>=682 && Frame<890)
+    {
+        Held.Add(EKeys::LeftShift);
+        Pawn->AddMovementInput(FVector::ForwardVector,1.f);
+    }
+    switch(Frame)
+    {
+    case 10:
+        Expect(LocalSounds.Num()==7 && Rain.IsValid() && Air.IsValid() && Rain->Sound==Sounds.FindRef("Rain"),
+               TEXT("Opening kit and exterior rain playing"));
+        UAudioMixerBlueprintLibrary::StartRecordingOutput(World,40.f);break;
+    case 301: JumpTo(1);Visit(Pos("RoofPower"));break;
+    case 365: Expect(WeatherMix>.95,TEXT("Staff room screens the rain"));JumpTo(3);break;
+    case 570: JumpTo(5);Visit(Pos("Release")+FVector(-155,0,-64));break;
+    case 580: Pressed.Add(EKeys::E);break;
+    case 590: Expect(Awake && Wake.IsValid() && Wake->IsPlaying(),TEXT("Wake playing at the first worker"));break;
+    case 681: Visit(Pos("Route0_2"));break;
+    case 886:
+        if (Meter.IsValid())
+        {
+            double Remaining=Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn));
+            UE_LOG(LogTemp,Display,TEXT("Opening sprint test: %.2f seconds left at %s"),Remaining,*Feet().ToString());
+            Expect(!bExhausted && Remaining>0 && Remaining<3.0 && Feet().X>Pos("Route0_3").X,
+                   TEXT("Still sprinting on the escape route after four seconds"));
+        }
+        else Expect(false,TEXT("Live stamina meter"));
+        break;
+    case 895: JumpTo(7);Visit(Pos("Blackout"));break;
+    case 950: Expect(Dark && Units[1].HasSearchlight(),TEXT("Blackout followed by patrol"));break;
+    case 1000: Visit(Units[1].Position()+FVector(220,0,0));break;
+    case 1016: Expect(Units[1].IsChasing(),TEXT("High bay visual lock"));Visit(Pos("Start7"));break;
+    case 1220: JumpTo(8);break;
+    case 1240: Pressed.Add(EKeys::E);break;
+    case 1255: Expect(Hoisting && Winch.IsValid() && Winch->IsPlaying(),TEXT("Winch starts from crane station"));break;
+    // Offline audio can advance at a different rate than the fixed-step simulation.
+    // Verify the exact motor and brake timing in the capture on the audio clock.
+    case 1360: Expect(Winch.IsValid() && Winch->IsPlaying(),TEXT("Continuous winch at the desk"));break;
+    case 1460: Expect(Lift==1,TEXT("Hoist clears S4 during mix test"));break;
+    case 1580: JumpTo(8);break;
+    case 1590: Pressed.Add(EKeys::E);break;
+    case 1595: Visit(Pos("CargoLift")+FVector(400,0,0));break;
+    case 1650:
+        JumpTo(0);
+        Expect(!Winch.IsValid() || !Winch->IsPlaying(),TEXT("Retry stops the winch"));
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(World,EAudioRecordingExportType::WavFile,
+            TEXT("FactoryOpeningMix"),TEXT(""));break;
+    case 1780: FinishTest();break;
+    }
+}
 void FFactoryOpening::WalkTest()
 {
     // Validate the actual capsule, including turns, inertia and climbing.
@@ -527,6 +617,7 @@ void FFactoryOpening::WalkTest()
 }
 void FFactoryOpening::TestFrame(int Frame)
 {
+    if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningThrough"))) { WalkTest(); return; }
     auto Visit=[this](FName Name){
         Place(Pos(Name)+FVector(0,0,Pawn->GetSimpleCollisionHalfHeight()+3),0);
@@ -534,6 +625,9 @@ void FFactoryOpening::TestFrame(int Frame)
     switch(Frame)
     {
     case 3:
+        Expect(SprintCapacity==6.5 && Meter.IsValid() &&
+            Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))==SprintCapacity,
+            TEXT("Opening sprint reserve at spawn"));
         Expect(Lamp.Ready() && Worker.Enabled(),TEXT("Worker and volumetric light"));
         Expect(Hideouts.Lockers.Num()>=6 && Field.Throwables.Num()>=3,TEXT("Functional lockers and props"));
         Expect(Grid.Num()>=13,TEXT("Lighting bus and fixture group"));
@@ -579,6 +673,8 @@ void FFactoryOpening::TestFrame(int Frame)
     case 815: Pressed.Add(EKeys::R);break;
     case 820:
         Expect(!HasDied() && Health==100 && Near("Start0"),TEXT("Death and retry"));
+        Expect(Meter.IsValid() && Meter->GetFloatingPointPropertyValue(Meter->ContainerPtrToValuePtr<void>(Pawn))==6.5
+               && !bExhausted,TEXT("Full sprint reserve after retry"));
         FinishTest();break;
     }
 }

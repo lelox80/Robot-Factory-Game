@@ -21,6 +21,7 @@ class FFactoryOpening final : public FFactoryGame
     void TestFrame(int Frame) override;
     void Review();
     void WalkTest();
+    void AudioTest(int Frame);
     int Leg=0, LastArrival=0;
     bool JumpIssued=false;
     int ShotFrame=0;
@@ -31,6 +32,7 @@ class FFactoryOpening final : public FFactoryGame
     FOpeningLamp Lamp;
     FOpeningSentinel Units[4];
     TWeakObjectPtr<class UAudioComponent> Rain, Hum, Air, Winch, Wake;
+    TArray<TStrongObjectPtr<USoundBase>> LocalSounds;
     TArray<TWeakObjectPtr<AActor>> Grid;
     TMap<FName,FTransform> Base;
     FVector Pos(FName Key) const { return Base.FindChecked(Key).GetLocation(); }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/StrongObjectPtr.h"
 
 class AActor;
 class FFactoryGame;
@@ -30,6 +31,7 @@ private:
     enum class EState : uint8 { Idle, Patrol, Chase, Investigate, Search };
     EState State = EState::Idle;
     FFactoryGame* G = nullptr;
+    TStrongObjectPtr<class USoundAttenuation> Directional;
     TWeakObjectPtr<AActor> Marker;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
     TWeakObjectPtr<UStaticMeshComponent> Lens;

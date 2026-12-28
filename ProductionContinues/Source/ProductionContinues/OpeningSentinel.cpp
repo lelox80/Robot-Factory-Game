@@ -12,6 +12,7 @@
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "Serialization/JsonSerializer.h"
+#include "Sound/SoundAttenuation.h"
 
 // Share only immutable, local-space animation samples across instances. Materials,
 // sound assets and component lifetimes remain bound to the owning game/world.
@@ -110,6 +111,9 @@ bool FOpeningSentinel::Setup(FFactoryGame& Game, AActor* Body, const TArray<FVec
         Game.LoadSounds(TEXT("Breach"),{Factory::Indexed(TEXT("Metall_Gehen_"),I),
                                           Factory::Indexed(TEXT("Metall_Rennen_"),I)});
     G = &Game;
+    Directional.Reset(NewObject<USoundAttenuation>(Game.World));
+    Directional->Attenuation.bSpatialize=true;
+    Directional->Attenuation.bAttenuate=false; // Sound() already applies the range curve.
     Marker = Body;
     bFast = bHunter;
     Home = Body->GetActorLocation();
@@ -340,7 +344,7 @@ void FOpeningSentinel::Sound(FName Key, float Volume, float Pitch)
         const double Distance = FVector::Dist(Feet,G->Eye);
         const float Gain = Volume*float(1.-Factory::Smooth(Distance,250.,2600.));
         if (Gain>.01f)
-            UGameplayStatics::PlaySoundAtLocation(G->World,Audio,Feet+FVector(0,0,60),Gain,Pitch);
+            UGameplayStatics::PlaySoundAtLocation(G->World,Audio,Feet+FVector(0,0,60),Gain,Pitch,0.f,Directional.Get());
     }
 }
 

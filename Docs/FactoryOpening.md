@@ -10,6 +10,8 @@ After the fall, leave the idle conveyor at its maintenance steps. Look for first
 
 Use WASD and the mouse, L for light, Shift for sprint, C for sneak or hold C to crawl. E interacts, hides and leaves a locker. With a throwable equipped, aim with right mouse and throw with left mouse. A lit, upright worker is easier to detect. R retries after death. Checkpoints are per session.
 
+The opening starts with 6.5 seconds of sprint at the usual speed. A checkpoint retry restores the full reserve. Other maps retain their own tuning.
+
 ## Playtest controls
 
 Open F1 and select Opening. Home starts over. F2 through F9 lead to personnel, bridge, belt, unit storage, carrier release, control, gallery and crane. R retries the current checkpoint. The Robot section toggles peaceful mode or damage. The Graphics section has the optional retro treatments. Setting `thalos.Lamp.LagMs` or `thalos.Lamp.Scatter` to zero isolates the respective effects.
@@ -40,4 +42,14 @@ Run the development checks separately. Inspect both the exit code and the fresh 
 & $ue $project /Game/FactoryOpening -game -dx11 -RenderOffscreen -ResX=1280 -ResY=800 -NoScreenMessages -OpeningShots -usefixedtimestep -fps=45
 ```
 
-The optional private sound set is detected at startup. Existing project sound effects are used when it is absent. Keep local samples, captures, staged builds and Builder saves outside version control.
+## Local audio review
+
+The opening detects each optional SoundWave at startup. Existing effects cover missing files. The private playtest kit includes stereo rain, dispatch ambience, blackout, wake, sight lock, search and hoist. The rain softens behind the staff entrance and inside the service bridge. Listen for the crane brake 4.6 seconds after pressing E. Only the rain and dispatch ambience loop.
+
+Check authorized sources with `python -B Tools/ImportOpeningAudio.py`. Use the same script with the Unreal Python commandlet to import all seven files and a fresh commandlet with `-VerifyOpeningAudio` to validate them. To verify the fallback, run the usual smoke test on a checkout without the private kit. For an offline mix recording with the kit installed, run the development game with the following options.
+
+```powershell
+& $ue $project /Game/FactoryOpening -game -unattended -nullrhi -DeterministicAudio -AudioMixer -EnableSound -usefixedtimestep -fps=45 -FactorySmokeTest -OpeningAudioTest
+```
+
+Inspect the exit code, the test marker and `Saved/BouncedWavFiles/FactoryOpeningMix.wav`. The test uses checkpoint jumps, runs down the escape corridor and disables damage. It records only the game's master output. Keep individual sounds, recordings, staged builds and Builder saves outside version control. The local playtest recordings require a rights review before commercial distribution.

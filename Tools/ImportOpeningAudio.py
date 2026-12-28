@@ -13,8 +13,9 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path(os.environ.get("OPENING_AUDIO_SOURCE", ROOT.parent / "work" / "OpeningAudio" / "WAV"))
 DEST = "/Game/Kits/OpeningAudio"
-# Each key matches FFactoryGame::LoadSounds. Hoist includes the braking tail.
+# Each key matches the opening's optional kit. Hoist includes the braking tail.
 LENGTHS = {
+    "Rain": 21.0,
     "Blackout": 1.6,
     "Wake": 1.5,
     "Hoist": 7.2,
@@ -22,18 +23,19 @@ LENGTHS = {
     "Search": 1.5,
     "Lock": 0.4,
 }
-LOOPS = {"DispatchAir"}
+LOOPS = {"DispatchAir", "Rain"}
 
 
 def verify_sources(folder):
     for key, duration in LENGTHS.items():
         path = folder / f"A_{key}.wav"
         with wave.open(str(path), "rb") as src:
-            if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (1, 2, 48000):
-                raise ValueError(f"{path.name} requires 48 kHz mono PCM16")
+            channels = 2 if key == "Rain" else 1
+            if (src.getnchannels(), src.getsampwidth(), src.getframerate()) != (channels, 2, 48000):
+                raise ValueError(f"{path.name} requires 48 kHz PCM16 with {channels} channel(s)")
             frames = round(duration * 48000)
             samples = src.readframes(frames)
-            if src.getnframes() != frames or len(samples) != frames * 2 or not any(samples):
+            if src.getnframes() != frames or len(samples) != frames * 2 * channels or not any(samples):
                 raise ValueError(f"{path.name} must contain {duration} s of audio")
 
 
@@ -66,6 +68,8 @@ def import_kit(ue, verify_only=False):
                 raise RuntimeError(f"Could not save {name}")
         if asset.get_editor_property("looping") != (key in LOOPS):
             raise RuntimeError(f"Unexpected loop flag for {name}")
+        if abs(asset.get_editor_property("duration") - LENGTHS[key]) > 0.02:
+            raise RuntimeError(f"Unexpected duration for {name}")
         ue.log(f"Opening audio ready {name}")
     ue.log(f"OPENING AUDIO PASS {len(LENGTHS)} SoundWaves")
 
