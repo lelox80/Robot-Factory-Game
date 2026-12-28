@@ -5,7 +5,7 @@
 // Owned by one scenario. The viewport widget never keeps the world alive.
 struct FOperatingPanel
 {
-    bool Visible=false, Freight=false, Cargo=false, Locked=false, Blocked=false, NearLoad=false;
+    bool Visible=false, S4=false, Freight=false, Cargo=false, Locked=false, Blocked=false, NearLoad=false;
     double X=0,Y=0,Height=0;
     FString Subject;
 };

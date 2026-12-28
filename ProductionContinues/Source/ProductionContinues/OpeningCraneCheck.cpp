@@ -9,7 +9,7 @@ using namespace Factory;
 void FFactoryOpening::BenchLift()
 {
     Crane.TakeOver();
-    for (int I=0;I<1900 && !Crane.Clear();++I)
+    for (int I=0;I<1900 && !(Crane.Clear() && Crane.Hook().Z>=990.);++I)
     {
         const FVector Delta=Crane.S4()-Crane.Hook();
         FVector Input=FVector::ZeroVector;
@@ -30,6 +30,16 @@ void FFactoryOpening::CheckCrane(int Frame)
 {
     bLethal=false;
     if (Frame<5) return;
+    if (FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")))
+    {
+        if (Frame==5)
+        {
+            JumpTo(8); BayMode=3; BayAt=Frame;
+            Place(Pos("StairWalk0")+FVector(0,0,StandingHalfHeight+3),90.);
+        }
+        else WalkBay();
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("CraneWalk")))
     {
         if (Frame==5) { JumpTo(7); InBayWalk=true; BayAt=Frame; }
@@ -73,7 +83,7 @@ void FFactoryOpening::CheckCrane(int Frame)
             FMath::Abs(Part("Freight0")->GetActorLocation().Z-Pos("Freight0").Z)<1,TEXT("Free placement on supported floor"));
         // Use the physical corridors, actual mesh bounds and real coupler on
         // every loose load. Each independent trial starts from the same layout.
-        for(int I=0;I<15;++I)
+        for(int I=0;Base.Contains(Indexed(TEXT("Freight"),I));++I)
         {
             Crane.Reset();
             Crane.TakeOver();
@@ -109,6 +119,31 @@ void FFactoryOpening::CheckCrane(int Frame)
                 *Id.ToString(),*Crane.Hook().ToString(),*Top.ToString(),int(Crane.BlockMask()));
             Expect(Moved,*FString::Printf(TEXT("Reach, grip and lift %s"),*Id.ToString()));
         }
+        Crane.Reset();
+        double West=Crane.Cab().X;
+        for(int I=0;I<4000 && Crane.Transfers()<3;++I)
+        {
+            Crane.Update(.05);
+            West=FMath::Min(West,Crane.Cab().X);
+        }
+        Expect(West<Pos("Start7").X+210 && Crane.Transfers()>=3,TEXT("Automatic freight reaches the entrance and returns"));
+        Crane.Reset();
+        BenchLift();
+        Expect(Crane.Clear() && Crane.Load()=="CargoLift",TEXT("S4 can stay suspended"));
+        for(int I=0;I<130;++I) Crane.Update(.03,FVector(0,0,1));
+        for(int I=0;I<175;++I) Crane.Update(.03,FVector(0,1,0));
+        for(int I=0;I<350 && !Crane.Ready();++I) Crane.Update(.03,FVector(0,0,-1));
+        Crane.Update(.02,FVector::ZeroVector,true);
+        for(int I=0;I<125;++I) Crane.Update(.02);
+        UE_LOG(LogTemp,Display,TEXT("S4 moved to %s load %s"),*Crane.Hook().ToString(),*Crane.Load().ToString());
+        Expect(Crane.Clear() && Crane.Load().IsNone() && Crane.S4().Y>Pos("CargoLift").Y+750 &&
+            FMath::Abs(Part("CargoLift")->GetActorLocation().Z-Pos("CargoLift").Z)<3,TEXT("S4 placed on an unmarked floor"));
+        Crane.Update(.02,FVector::ZeroVector,true);
+        for(int I=0;I<80;++I) Crane.Update(.02,FVector(0,0,1));
+        Expect(Crane.Load()=="CargoLift" && Crane.S4().Z>500,TEXT("Free S4 load can be picked up again"));
+        for(int I=0;I<210;++I) Crane.Update(.03,FVector(0,-1,0));
+        for(int I=0;I<220;++I) Crane.Update(.03,FVector(0,0,-1));
+        Expect(!Crane.Clear(),TEXT("Lowering into the threshold blocks S4 again"));
         Action("CabTest");
         Expect(InCab() && Driving && !Crane.Automatic(),TEXT("Operator in moving cabin"));
     }
@@ -133,7 +168,8 @@ void FFactoryOpening::CheckCrane(int Frame)
 void FFactoryOpening::WalkBay()
 {
     if (BayMode==1) { DriveTest(TestStep); return; }
-    const FName Key=Indexed(BayMode?TEXT("BayReturn"):TEXT("BayWalk"),BayLeg);
+    const FName Key=Indexed(BayMode==3?TEXT("StairWalk"):BayMode==4?TEXT("AltWalk"):BayMode==5?TEXT("EastWalk"):
+        BayMode==2?TEXT("DockWalk"):TEXT("BayWalk"),BayLeg);
     if (TestStep-BayAt>1450)
     {
         UE_LOG(LogTemp,Error,TEXT("Stopped at %s for %s (velocity %s)"),*Feet().ToString(),*Key.ToString(),*Movement->Velocity.ToString());
@@ -146,6 +182,15 @@ void FFactoryOpening::WalkBay()
     }
     if (!Base.Contains(Key))
     {
+        if (BayMode>=3)
+        {
+            Expect(BayLeg>1 && Feet().Z>950,BayMode==3?TEXT("Climb the broken stair"):
+                BayMode==4?TEXT("Climb the west stacks"):TEXT("Climb the east stacks"));
+            if (BayMode==5) { FinishTest(); return; }
+            JumpTo(8); ++BayMode; BayLeg=0; BayAt=TestStep;
+            Place(Pos(BayMode==4?"AltWalk0":"EastWalk0")+FVector(0,0,StandingHalfHeight+3),90.);
+            return;
+        }
         if (!BayMode)
         {
             Expect(Checkpoint==8 && Dark && BeamHits==0,TEXT("Patrol aisle, stacks, racks and low crossing to gallery"));
@@ -192,13 +237,13 @@ void FFactoryOpening::WalkBay()
 void FFactoryOpening::DriveTest(int Frame)
 {
     const FVector P=Feet(),Cab=Crane.Cab(),V=Crane.Velocity(),Hook=Crane.Hook(),S4=Crane.S4();
-    const FVector Gallery=Pos("Start8");
+    const FVector Gallery=Pos(BayStage>=16 && BayStage<=18?"DockExit":"Start8");
     auto Next=[&](int Stage)
     {
         UE_LOG(LogTemp,Display,TEXT("Cab stage %d at %s, hook %s, load %s"),Stage,*P.ToString(),*Hook.ToString(),*Crane.Load().ToString());
         BayStage=Stage; BayAt=Frame;
     };
-    if (Frame-BayAt>2300 || (BayStage<4 && P.Z<1460))
+    if (Frame-BayAt>4800 || (BayStage<4 && P.Z<1460))
     {
         UE_LOG(LogTemp,Error,TEXT("Stopped stage %d, feet %s cab %s hook %s mask %d"),
             BayStage,*P.ToString(),*Cab.ToString(),*Hook.ToString(),int(Crane.BlockMask()));
@@ -263,14 +308,13 @@ void FFactoryOpening::DriveTest(int Frame)
         if (!Crane.Clear()) Held.Add(EKeys::SpaceBar);
         else
         {
-            Expect(Crane.Load().IsNone() && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+590,
-                   TEXT("Guided S4 lock supports the weight on release"));
+            Expect(Crane.Load()=="CargoLift" && Part("CargoLift")->GetActorLocation().Z>Pos("CargoLift").Z+170,
+                   TEXT("S4 clearance does not release the load"));
             Next(13);
         }
         break;
-    case 13: if (Z(1320.)) Next(14); break;
-    case 14: if (Y(Pos("TransferB").Y)) Next(15); break;
-    case 15: if (X(Gallery.X)) Next(16); break;
+    case 13: if (Z(1510.)) Next(14); break;
+    case 14: if (X(Pos("DockCab").X)) Next(16); break;
     case 16:
         Pressed.Add(EKeys::E); Next(17); break;
     case 17:
@@ -283,9 +327,9 @@ void FFactoryOpening::DriveTest(int Frame)
         break;
     case 18:
         if (P.Y<Gallery.Y-10) Pawn->AddMovementInput(FVector(0,1,0),1.f);
-        if (Frame-BayAt>20 && !Movement->IsFalling() && Near("Start8",120))
+        if (Frame-BayAt>20 && !Movement->IsFalling() && Near("DockExit",120))
         {
-            Expect(!Driving && !InCab(),TEXT("Jump back to the gallery"));
+            Expect(!Driving && !InCab() && Crane.Load()=="CargoLift",TEXT("Exit at S4 with cargo suspended"));
             BayLeg=0; BayMode=2; BayAt=Frame;
         }
         break;
@@ -336,7 +380,15 @@ void FFactoryOpening::CraneReview()
     case 295: Shot(TEXT("Hook"));break;
     case 296: Action("CabTest"); BenchLift(); Player->SetControlRotation(FRotator(-57,-87,0)); break;
     case 326: Shot(TEXT("Lock"));break;
-    case 332: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
+    case 330: JumpTo(8); Look(Pos("StairWalk0")-FVector(0,220,0),{13,90,0});
+        if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
+        break;
+    case 360: Shot(TEXT("Stair"));break;
+    case 365: JumpTo(8); Look(Pos("DockExit"),{-20,85,0});
+        if (Worker.Value("torch")!=TEXT("On")) Worker.Action("torch");
+        break;
+    case 395: Shot(TEXT("Dock"));break;
+    case 401: UE_LOG(LogTemp,Display,TEXT("Crane review finished"));FPlatformMisc::RequestExitWithStatus(false,0);break;
     }
 }
 #endif

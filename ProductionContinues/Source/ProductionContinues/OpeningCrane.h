@@ -19,14 +19,14 @@ class FOpeningCrane
     FVector Hook() const { return Position; }
     FVector Cab() const { return Deck + FVector(Position.X-Home.X,Position.Y-Home.Y,0); }
     FVector Velocity() const { return Speed; }
-    FVector S4() const { return GateTop; }
+    FVector S4() const { return Cases.IsValidIndex(Gate)?Cases[Gate].Top:FVector::ZeroVector; }
     FVector TargetDelta() const { return Aim-Position; }
     FName Target() const { return Key(Candidate); }
     FName Load() const { return Key(Held); }
     bool Automatic() const { return Auto; }
     bool Aligning() const { return Centering; }
     bool Ready() const { return CanGrip; }
-    bool Clear() const { return Locked; }
+    bool Clear() const;
     bool Blocked() const { return Stops!=0; }
     uint8 BlockMask() const { return Stops; } // X=1, Y=2, Z=4
     int Transfers() const { return Deliveries; }
@@ -50,14 +50,15 @@ class FOpeningCrane
     TArray<FPart> Parts;
     TArray<FCase> Cases;
     FCollisionQueryParams CabinQuery, HookQuery;
-    FVector Home=FVector::ZeroVector, Deck=FVector::ZeroVector, GateTop=FVector::ZeroVector;
+    FVector Home=FVector::ZeroVector, Deck=FVector::ZeroVector;
+    FBox Passage=FBox(ForceInit);
     FVector Bays[2]={FVector::ZeroVector,FVector::ZeroVector};
     FVector Position=FVector::ZeroVector, Speed=FVector::ZeroVector, Aim=FVector::ZeroVector;
     FVector GripPoint=FVector::ZeroVector;
     double RopeTop=0;
     int Held=INDEX_NONE, Gate=INDEX_NONE, Candidate=INDEX_NONE, Deliveries=0;
     uint8 Stops=0;
-    bool Auto=true, Centering=false, CanGrip=false, Locked=false, Releasing=false;
+    bool Auto=true, Centering=false, CanGrip=false, Releasing=false, VisitingEntrance=false;
 
     FName Key(int Index) const { return Cases.IsValidIndex(Index)?Cases[Index].Name:NAME_None; }
     void Pose(FVector Before,bool Force=false);

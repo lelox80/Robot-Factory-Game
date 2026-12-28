@@ -82,7 +82,7 @@ void FFactoryOpening::TransferTest(int Frame,bool Wait)
             ClearFrame=Frame;
             UE_LOG(LogTemp,Display,TEXT("Transfer clearance: %.2f s after click, capsule %.1f cm, enemy %.2f m"),
                    (Frame-16)/45.,2.*Radius,Range*.01);
-            Expect(Frame>=267 && Frame<=297 && Awake && Health==100,TEXT("Late opening for a real player capsule"));
+            Expect(Frame>=239 && Frame<=243 && Awake && Health==100,TEXT("Gate clears a real player capsule after five seconds"));
         }
     }
     const bool Hesitate=FParse::Param(FCommandLine::Get(),TEXT("OpeningHesitate"));
@@ -130,13 +130,13 @@ void FFactoryOpening::TransferTest(int Frame,bool Wait)
         CrossFrame=Frame;
         UE_LOG(LogTemp,Display,TEXT("Transfer crossed %.2f s after click, pursuing unit %.2f m behind, HP %d"),
             (Frame-16)/45.,Range*.01,Health);
-        Expect(ClearFrame && Range>85. && Range<640. && Health==100 && bLethal && Units[0].IsChasing(),TEXT("Cross the gap with a live pursuer"));
+        Expect(ClearFrame && Range>85. && Range<1100. && Health==100 && bLethal && Units[0].IsChasing(),TEXT("Cross the gap with a live pursuer"));
     }
     if ((Safe && Interlock==1.) || Health<100 || Frame>=1100)
     {
         UE_LOG(LogTemp,Display,TEXT("Transfer result %.2f s after click, HP %d, position %s"),
                (Frame-16)/45.,Health,*P.ToString());
-        if (Wait) Expect(ClearFrame && Health==64 && Frame>ClearFrame && Frame-ClearFrame<76 && !CrossFrame,
+        if (Wait) Expect(ClearFrame && Health==64 && Frame>ClearFrame && Frame-ClearFrame<101 && !CrossFrame,
                          TEXT("Waiting at the exit costs a hit after the gate clears"));
         else if (Hesitate)
         {

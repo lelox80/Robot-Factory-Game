@@ -10,7 +10,7 @@ using namespace Factory;
 
 bool FFactoryOpening::SetupCab()
 {
-    if (!Require({"DuckPoint","Cab0","CabControl","CabAuto","CabManual","TransferA","TransferB"}) ||
+    if (!Require({"DuckPoint","Cab0","CabControl","CabAuto","CabManual","TransferA","TransferB","DockCab","DockExit"}) ||
         !Crane.Setup(*this)) return false;
     InitialFlatBase=Movement->bUseFlatBaseForFloorChecks;
     InitialWalkOff=Movement->bCanWalkOffLedges;
@@ -47,17 +47,19 @@ bool FFactoryOpening::SetupCab()
     TaskLight->SetAttenuationRadius(645.f);
     TaskLight->SetVolumetricScatteringIntensity(.14f);
     TaskLight->RegisterComponent();
+    SpreaderLamp=TaskLight;
     TaskLight->SetWorldLocation(Crane.Hook()+FVector(0,51,195));
     // The operator sees the pool of light move, even in a full blackout.
     auto* LampHead=NewObject<USpotLightComponent>(Cab);
     LampHead->SetupAttachment(Cab->GetRootComponent());
     LampHead->SetMobility(EComponentMobility::Movable);
     LampHead->SetCastShadows(false);
-    LampHead->SetInnerConeAngle(6.f);
+    LampHead->SetInnerConeAngle(10.f);
     LampHead->SetOuterConeAngle(17.f);
     LampHead->SetLightColor(FLinearColor(.74f,.91f,1.f));
     LampHead->SetIntensity(44500.f);
-    LampHead->SetVolumetricScatteringIntensity(.35f);
+    LampHead->SetVolumetricScatteringIntensity(.055f);
+    Downlight=LampHead;
     LampHead->SetAttenuationRadius(2350.f);
     LampHead->RegisterComponent();
     LampHead->SetWorldLocationAndRotation(Crane.Cab()+FVector(-70,-125,70),FRotator(-79,-76,0));
@@ -82,6 +84,8 @@ void FFactoryOpening::Pilot(bool Active)
 {
     if (Driving==Active) return;
     Driving=Active;
+    if (Downlight.IsValid()) Downlight->SetIntensity(Active?235000.f:44500.f);
+    if (SpreaderLamp.IsValid()) SpreaderLamp->SetIntensity(Active?8800.f:4600.f);
     if (Active)
     {
         if (Field.bHeld) Field.PutBack();
@@ -174,6 +178,8 @@ void FFactoryOpening::UpdateCab(double Dt)
     else if (Driving && Hit(EKeys::E))
     {
         Pilot(false);
+        Pressed.Remove(EKeys::SpaceBar);
+        Pressed.Remove(EKeys::LeftMouseButton);
         Pressed.Remove(EKeys::E);
     }
     const auto Key=[this](FKey K){return Held.Contains(K) || Player->IsInputKeyDown(K);};
@@ -237,10 +243,10 @@ void FFactoryOpening::UpdateCab(double Dt)
         for (int I=1;I<4;++I) Units[I].HearImpact(H);
     }
     else if (Grip) Sound("Latch",.27f,.58f);
-    if (!Secured && Crane.Clear())
+    if (!Secured && Crane.Clear() && !Driving)
     {
         Bang("Release",Crane.Hook(),.82f,.83f);
-        Notice(TEXT("S4   Load secured"),3.);
+        Notice(TEXT("S4   Passage clear"),3.);
     }
     if (Driving)
     {
@@ -249,9 +255,10 @@ void FFactoryOpening::UpdateCab(double Dt)
         const bool Freight=!Load.IsNone() && Load!="CargoLift";
         const FVector Deck=FVector::DistSquared2D(Crane.Hook(),Pos("TransferA"))<
             FVector::DistSquared2D(Crane.Hook(),Pos("TransferB"))?Pos("TransferA"):Pos("TransferB");
-        const FVector Offset=Freight?Deck-Crane.Hook():Crane.Clear()?Pos("Cab0")-Now:Crane.S4()-Crane.Hook();
+        const FVector Offset=Freight?Deck-Crane.Hook():Crane.Clear()?Pos("DockCab")-Now:Pos("CargoLift")-Crane.Hook();
         FOperatingPanel Info;
         Info.Visible=true;
+        Info.S4=Load=="CargoLift";
         Info.Freight=Freight;
         Info.Cargo=!Load.IsNone();
         Info.X=Offset.X*.01; Info.Y=Offset.Y*.01;
@@ -260,13 +267,17 @@ void FFactoryOpening::UpdateCab(double Dt)
         Info.NearLoad=Crane.Ready();
         Info.Blocked=Crane.Blocked();
         Info.Subject=Crane.Aligning()?TEXT("ALIGNING"):
-            Load=="CargoLift"?TEXT("RAISE TO LOCK"):
-            Freight && Crane.Ready()?TEXT("READY TO SET DOWN"):
-            Freight && D.IsNearlyZero()?TEXT("NO SUPPORT"):
-            Freight?*FString::Printf(TEXT("LOWER   %.1f m"),FMath::Abs(D.Z)*.01):
+            Info.S4 && !Crane.Clear()?TEXT("RAISE TO CLEAR"):
+            Info.S4 && FMath::Abs(Offset.X)>45. && Crane.Hook().Z<1470.?TEXT("LIFT TO 15 m FOR EXIT"):
+            Info.Locked && !Freight && Offset.Size2D()<45. && Crane.Velocity().Size2D()<15.?TEXT("E   /   EXIT BEHIND"):
+            Info.S4 && Info.Locked && !Crane.Ready()?TEXT("KEEP LOAD HIGH"):
+            Info.Cargo && Crane.Ready()?TEXT("READY TO SET DOWN"):
+            Info.Cargo && D.IsNearlyZero()?TEXT("NO SUPPORT"):
+            Info.Cargo?*FString::Printf(TEXT("LOWER   %.1f m"),FMath::Abs(D.Z)*.01):
+            Info.Locked?TEXT("S4   /   CLEAR"):
             Crane.Ready()?(Target=="CargoLift"?TEXT("S4   /   GRIP"):TEXT("FREIGHT   /   GRIP")):
             D.Size2D()<105 && D.Z<0?*FString::Printf(TEXT("LOWER   %.1f m"),-D.Z*.01):
-            Crane.Clear()?TEXT("S4   /   SECURED"):TEXT("ALIGN OVER LOAD");
+            TEXT("ALIGN OVER LOAD");
         HUD.CraneReadout(Info);
     }
 }

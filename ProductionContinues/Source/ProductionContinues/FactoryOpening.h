@@ -38,6 +38,8 @@ class FFactoryOpening final : public FFactoryGame
     FWorkerMovement Worker;
     FOpeningCrane Crane;
     TWeakObjectPtr<class UTextRenderComponent> CabPlate;
+    TWeakObjectPtr<class USpotLightComponent> Downlight;
+    TWeakObjectPtr<class UPointLightComponent> SpreaderLamp;
     bool Driving=false, InMotion=false, InitialFlatBase=false, InitialWalkOff=false;
     double NextBrake=0, NextRattle=0, NextStrike=0, NextHoist=0;
     int32 BeamHits=0;

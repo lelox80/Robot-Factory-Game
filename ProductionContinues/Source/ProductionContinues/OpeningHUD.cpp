@@ -90,7 +90,14 @@ public:
                 auto Font=FCoreStyle::GetDefaultFontStyle("Bold",FMath::Max(9,FMath::RoundToInt(Pt*Scale)));
                 FSlateDrawElement::MakeText(Out,Layer+4,Geo(X+Dx,Y+Dy,252.,24.),Line,Font,ESlateDrawEffect::None,Tint);
             };
-            Box(1,X,Y,252,174,Ink,.88);
+            // The state remains visible even if the hook is off screen.
+            const FLinearColor State=O.Cargo?FLinearColor(1.f,.57f,.14f):FLinearColor(.13f,.23f,.27f);
+            Box(1,X,Y-37,252,33,State,.99);
+            const FLinearColor Type=O.Cargo?Ink:Paper;
+            Box(2,X+12,Y-28,15,15,Type,1.);
+            if (!O.Cargo) Box(3,X+14,Y-26,11,11,State,1.);
+            Print(35,-30,O.S4?TEXT("LOAD ATTACHED   /   S4"):O.Cargo?TEXT("LOAD ATTACHED   /   CRATE"):TEXT("HOOK EMPTY"),Type,12);
+            Box(1,X,Y,252,174,Ink,.92);
             Box(2,X,Y,3,174,Signal,1.);
             Print(14,9,TEXT("08    /    MANUAL"),Paper);
             Print(163,9,FString::Printf(TEXT("Z   %04.1f m"),O.Height),Signal);
@@ -105,10 +112,10 @@ public:
             Box(2,X+42,Y+71,9,1,Paper,.88);
             Box(2,X+46,Y+67,1,9,Paper,.88);
             Box(3,X+Tx-3,Y+Ty-3,7,7,Signal,.98);
-            Print(91,40,O.Freight?TEXT("DROP   /   BAY"):O.Locked?TEXT("RETURN   /   LEDGE"):TEXT("TARGET   /   S4"),Paper,11);
+            Print(91,40,O.Freight?TEXT("DROP   /   BAY"):O.Locked?TEXT("EXIT   /   S4 DOCK"):TEXT("TARGET   /   S4"),Paper,11);
             Print(91,62,FString::Printf(TEXT("%s   %.1f m     %s   %.1f m"),O.X<0?TEXT("A"):TEXT("D"),
                 FMath::Abs(O.X),O.Y<0?TEXT("W"):TEXT("S"),FMath::Abs(O.Y)),Signal,11);
-            Print(91,83,O.Blocked?FString(TEXT("TRAVEL LIMIT")):O.Subject,Paper,10);
+            Print(91,83,O.Subject,Paper,10);
             Box(2,X+14,Y+110,224,1,Paper,.25);
             Print(14,117,TEXT("WASD    Travel      Shift    Fine"),Paper,11);
             Print(14,134,TEXT("Space    Raise      Ctrl    Lower"),Paper,11);

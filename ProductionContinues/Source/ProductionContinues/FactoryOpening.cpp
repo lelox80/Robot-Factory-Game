@@ -906,7 +906,8 @@ void FFactoryOpening::WalkTest()
 }
 void FFactoryOpening::TestFrame(int Frame)
 {
-    if (FParse::Param(FCommandLine::Get(),TEXT("CraneTest")) ||
+    if (FParse::Param(FCommandLine::Get(),TEXT("CraneRoutes")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CraneTest")) ||
         FParse::Param(FCommandLine::Get(),TEXT("CraneWalk"))) { CheckCrane(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAccessTest"))) { CheckAccess(Frame); return; }
     if (FParse::Param(FCommandLine::Get(),TEXT("OpeningAudioTest"))) { AudioTest(Frame); return; }

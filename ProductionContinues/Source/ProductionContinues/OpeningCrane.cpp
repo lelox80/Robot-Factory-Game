@@ -5,12 +5,12 @@
 
 namespace
 {
-constexpr double LockHeight=600.;
 constexpr double GripReach=105.;
 constexpr double GripDepth=145.;
 constexpr double Skin=.65; // cm inside the contact face; adjoining decks and stacked lids touch.
-constexpr double Cruise=535.;
+constexpr double Cruise=535., HighCruise=1500.;
 constexpr double XMin=14800., XMax=21200., YMin=-1213., YMax=2320.;
+constexpr double Entrance=XMin+100.;
 const FVector Up(0,0,1);
 
 void PlacePart(AStaticMeshActor* Body,FVector Point)
@@ -73,7 +73,14 @@ bool FOpeningCrane::Setup(FFactoryGame& Game)
     }
     Gate=Cases.Num();
     if (!AddCase("CargoLift")) return false;
-    GateTop=Cases[Gate].Top;
+    // Keep the walk-through volume fixed to the original doorway. The case itself
+    // is ordinary freight, so a different load can obstruct the passage too.
+    const FCase& Door=Cases[Gate];
+    const double Radius=Game.Pawn->GetSimpleCollisionRadius()+3.;
+    const double Height=Game.Pawn->GetSimpleCollisionHalfHeight()*2.+5.;
+    const FVector Threshold=Door.Top-Up*Door.Height();
+    const FVector Margin(Radius,Door.Extent.Y+Radius,0.);
+    Passage=FBox(Threshold-Margin,Threshold+Margin+Up*Height);
     Home=Game.Part("Grab0")->GetActorLocation()-Up*50.;
     Deck=Game.Part("Cab0")->GetActorLocation()+Up*4.;
     const auto* Wire=Game.Part("Wire0");
@@ -88,7 +95,7 @@ void FOpeningCrane::Reset()
 {
     if (!G) return;
     Auto=true;
-    Centering=CanGrip=Locked=Releasing=false;
+    Centering=CanGrip=Releasing=VisitingEntrance=false;
     Stops=0;
     Deliveries=0;
     Position=Home;
@@ -112,6 +119,17 @@ void FOpeningCrane::TakeOver()
     G->Hide("CabAuto",true);
     G->Hide("CabManual",false);
     // Keep the actual hook, velocity and any unfinished delivery under the operator.
+}
+
+bool FOpeningCrane::Clear() const
+{
+    if (!Cases.IsValidIndex(Gate)) return false;
+    for (const FCase& Box : Cases)
+    {
+        const FVector Center=Box.Top-Up*Box.Extent.Z;
+        if (Passage.Intersect(FBox(Center-Box.Extent,Center+Box.Extent))) return false;
+    }
+    return true;
 }
 
 void FOpeningCrane::Pose(FVector Before,bool Force)
@@ -198,16 +216,15 @@ bool FOpeningCrane::FreeTop(int Index) const
 }
 
 // The lid of another case is handled separately. For a structural landing,
-// require solid level support at centre and all four corners, across tile seams.
+// require level support at centre, corners and edge midpoints across tile seams.
 bool FOpeningCrane::DeckBelow(FVector& Contact) const
 {
     const FCase& Box=Cases[Held];
     const FVector Foot=Position-Up*Box.Height();
-    const FVector Span=Box.Extent*.92;
-    const FVector Side(Span.X, Span.Y,0), Other(Span.X,-Span.Y,0);
+    const FVector X(Box.Extent.X-2.,0,0), Y(0,Box.Extent.Y-2.,0);
     Contact=Position;
     int Count=0;
-    for (const FVector& Offset : {FVector::ZeroVector,Side,-Side,Other,-Other})
+    for (const FVector& Offset : {FVector::ZeroVector,X,-X,Y,-Y,X+Y,X-Y,-X+Y,-X-Y})
     {
         FHitResult Hit;
         const FVector P=Foot+Offset;
@@ -228,19 +245,11 @@ void FOpeningCrane::FindTarget()
     Candidate=INDEX_NONE;
     CanGrip=false;
     Aim=Position;
-    if (Held==Gate)
-    {
-        Candidate=Gate;
-        Aim=GateTop+Up*LockHeight;
-        CanGrip=Position.Z<=GateTop.Z+GripDepth && Pass(Position,GateTop);
-        return;
-    }
-
     const bool Loaded=Held!=INDEX_NONE;
     double Best=Loaded?GripReach*GripReach:MAX_dbl;
     for (int I=0;I<Cases.Num();++I)
     {
-        if (I==Held || (I==Gate && (Locked || Loaded))) continue;
+        if (I==Held) continue;
         const FCase& Box=Cases[I];
         const double Score=(Box.Top-Position).SizeSquared2D();
         if (Score>Best) continue;
@@ -264,13 +273,6 @@ void FOpeningCrane::FindTarget()
             Aim=Position;
             return;
         }
-    }
-    if (Loaded)
-    {
-        // Keep the guided carrier and its personnel opening clear, even after it locks.
-        const FVector Separation=(Aim-GateTop).GetAbs();
-        const FVector Span=Cases[Gate].Extent+Cases[Held].Extent;
-        if (Separation.X<Span.X && Separation.Y<Span.Y+90.) return;
     }
     const FVector Offset=Aim-Position;
     if (Offset.SizeSquared2D()>GripReach*GripReach || Offset.Z < -GripDepth || Offset.Z>Skin ||
@@ -297,20 +299,25 @@ FVector FOpeningCrane::AutoGoal() const
     if (Releasing) return Parcel.Top+Up*210.;
     const FVector Goal=Held==INDEX_NONE?Parcel.Top:Bays[(Deliveries+1)%2]+Up*Parcel.Height();
     if (Position.X==Goal.X && Position.Y==Goal.Y) return Goal;
-    const double Transit=Bays[0].Z+Cruise;
+    // The westbound run crosses both banks above the racking. Stay at this
+    // height on the return until the delivery point is directly underneath.
+    const double Transit=Bays[0].Z+(VisitingEntrance?HighCruise:Cruise);
     if (Position.Z<Transit) return FVector(Position.X,Position.Y,Transit);
+    if (VisitingEntrance) return FVector(Entrance,Goal.Y,Position.Z);
     return FVector(Goal.X,Goal.Y,Position.Z);
 }
 
 void FOpeningCrane::Drive(double Dt,FVector Request,bool Guided)
 {
     const bool Loaded=Held!=INDEX_NONE;
-    const FVector Rates=Auto?FVector(178,165,Loaded?185:245):
+    // Keep the familiar boarding speed near the gallery, run fast in the long aisle.
+    const double AutoRate=Position.X<Bays[0].X-200.?380.:178.;
+    const FVector Rates=Auto?FVector(AutoRate,165,Loaded?185:245):
         (Centering?FVector(185,185,170):(Loaded?FVector(250,220,165):FVector(335,285,230)));
     const double Accel=Loaded?690.:980.;
-    const double Floor=Held==Gate?GateTop.Z:Bays[0].Z+(Loaded?Cases[Held].Height():0.);
+    const double Floor=Bays[0].Z+(Loaded?Cases[Held].Height():0.);
     const FVector Lower(XMin,YMin,Floor);
-    const FVector Upper(XMax,YMax,Held==Gate?GateTop.Z+LockHeight:RopeTop-125.);
+    const FVector Upper(XMax,YMax,RopeTop-125.);
     for (int Axis=0;Axis<3;++Axis)
     {
         double& V=Speed[Axis];
@@ -332,7 +339,7 @@ void FOpeningCrane::Drive(double Dt,FVector Request,bool Guided)
         if (Step==0) continue;
         FVector Next=Position;
         const double Wanted=Guided && Step==Gap?Request[Axis]:P+Step;
-        Next[Axis]=Held==Gate && Axis!=2?P:FMath::Clamp(Wanted,Lower[Axis],Upper[Axis]);
+        Next[Axis]=FMath::Clamp(Wanted,Lower[Axis],Upper[Axis]);
         bool Stopped=Next[Axis]!=Wanted;
         if (Next[Axis]!=P && !Pass(Position,Next))
         {
@@ -367,7 +374,7 @@ void FOpeningCrane::Update(double Dt,FVector Input,bool Grip)
         if (Centering) Centering=false;
         else if (CanGrip)
         {
-            GripPoint=Held==Gate?GateTop:Aim;
+            GripPoint=Aim;
             Centering=true;
             Speed=FVector::ZeroVector;
         }
@@ -386,17 +393,19 @@ void FOpeningCrane::Update(double Dt,FVector Input,bool Grip)
     Pose(Before);
     FindTarget();
 
-    if (Held==Gate && Position.Z>=GateTop.Z+LockHeight)
-    {
-        Locked=true;
-        Clutch(INDEX_NONE);
-    }
-    else if (Auto)
+    if (Auto)
     {
         if (Releasing && Position==Goal) Releasing=false;
+        else if (VisitingEntrance && Position.X==Entrance) VisitingEntrance=false;
         else if (!Releasing && Position==Goal && CanGrip && Aim.Equals(Position,.01))
         {
-            if (Held==INDEX_NONE && Candidate==0) Clutch(0);
+            if (Held==INDEX_NONE && Candidate==0)
+            {
+                Clutch(0);
+                // First complete a local round trip, then alternate long outbound
+                // orders and short returns. The hoist never waits for a timer.
+                VisitingEntrance=Deliveries>=2 && Deliveries%2==0;
+            }
             else if (Held==0 && Candidate==INDEX_NONE)
             {
                 Clutch(INDEX_NONE);
@@ -411,7 +420,7 @@ void FOpeningCrane::Update(double Dt,FVector Input,bool Grip)
         if (Stops) Centering=false;
         if (Position!=GripPoint) return;
         Centering=false;
-        if (!CanGrip || (Held!=Gate && !Aim.Equals(Position,.01))) return;
+        if (!CanGrip || !Aim.Equals(Position,.01)) return;
         Clutch(Held==INDEX_NONE?Candidate:INDEX_NONE);
     }
     else return;

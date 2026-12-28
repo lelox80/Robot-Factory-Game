@@ -149,21 +149,23 @@ void FFactoryOpening::UpdateReveal(double Dt)
     const double OldTime=TransferTime;
     TransferTime+=Dt;
     // The personnel gate strains against the seals before the drive picks up.
-    // The drive creeps for the first five seconds, then pulls both leaves apart.
-    // The alarm is independent of the drive. The gap clears a capsule after about 6 s.
+    // Scale only the drive clock. The alarm and pursuit stay in real seconds.
+    constexpr double DriveRate=1.20;
+    const double MotorTime=TransferTime*DriveRate;
+    const double OldMotor=OldTime*DriveRate;
     constexpr double TakeUp=5.1;
     constexpr double Ramp=1.2;
     constexpr double Finish=2.86;
-    const double Run=TransferTime-TakeUp;
+    const double Run=MotorTime-TakeUp;
     if (Run<0)
-        ExitTravel=.20*TransferTime/TakeUp;
+        ExitTravel=.20*MotorTime/TakeUp;
     else if (Run<Ramp)
         ExitTravel=.20+.145*FMath::Square(Run/Ramp);
     else
         ExitTravel=FMath::Min(1.,.345+.655*(Run-Ramp)/Finish);
-    if (TransferTime>=3.28 && OldTime<3.28) Atmosphere("TransferL","Hydraulics",.44f,.67f);
-    if (Run>=.92 && OldTime<TakeUp+.92) Atmosphere("TransferL","Slide",.46f,.81f);
-    if (Run>=Ramp+Finish && OldTime<TakeUp+Ramp+Finish) Atmosphere("TransferR","Latch",.31f,.8f);
+    if (MotorTime>=3.28 && OldMotor<3.28) Atmosphere("TransferL","Hydraulics",.44f,.67f);
+    if (Run>=.92 && OldMotor<TakeUp+.92) Atmosphere("TransferL","Slide",.46f,.81f);
+    if (Run>=Ramp+Finish && OldMotor<TakeUp+Ramp+Finish) Atmosphere("TransferR","Latch",.31f,.8f);
     if (Awake || TransferTime<.56) return;
     Awake=true;
     if (Sounds.Contains("Wake") && !bPeaceful)

@@ -44,19 +44,18 @@ sign('LS8', (144.24, 8.75, 8.72), yaw=0, size=.9, color=cold)
 sign('PICKING', (144.24, 8.75, 8.05), yaw=0, size=.28, color=amber)
 sign('08', (150.09, 3, 4.62), yaw=0, size=.85, color=amber)
 box((149.88, 3, 4.62), (.36, 3.2, 1.6), solid=False)
-dust((147.7, 4.9, 7.9), (4.4, 10.6, 3.6))
-point((146.7, 4.6, 8.1), color=cold, power=.86, radius=5.8)
+point((146.7, 4.6, 8.1), color=cold, power=.30, radius=4.5)
 
 # The cross aisle between returns and dispatch leads to the S4 gate.
 # Different pallet count and orientation between the intake and dispatch banks.
 zone('08 High bay/A - Returns')
 for _bi, _bx in enumerate((146, 150, 154, 158)):
     for _bj, _by in enumerate((-11.25, -7.25, -1.7)):
-        if _bj == 2 and _bx <= 150:
-            continue  # Keep the observation deck and its piers clear.
+        if _bj == 2 or (_bj == 1 and _bx > 150):
+            continue  # Observation deck and the S4 emergency stair.
         mesh('Rack1500', (_bx, _by, 0), yaw=180*((_bi+_bj) % 2),
              scale=(1, 1, (.83, .77, .70, .81)[_bi]), solid=True)
-    sign('A%02d' % (_bi+1), (_bx, -5.2 if _bx <= 150 else .35, 3.2), yaw=90, size=.46, color=cold)
+    sign('A%02d' % (_bi+1), (_bx, -5.2 if _bx <= 150 else -9.20, 3.2), yaw=90, size=.46, color=cold)
 zone('08 High bay/B - Cross picking')
 for _bi, _bx in enumerate(range(174, 215, 4)):
     for _bj, _by in enumerate((-11.25, -5.5, -1.5)):
@@ -77,8 +76,8 @@ for _bi, (_by, _bblocks) in enumerate((
         (10, ((166, 2), (177, 2), (193, 1), (197, 1))),
         (14, ((145, 3), (159, 3), (174, 2))),
         (18, ((145, 2), (159, 2), (169, 2), (178, 1))),
-        (22, ((145, 3), (159, 3), (174, 2), (209, 1))),
-        (26, ((145, 3), (160, 3), (185, 3), (200, 1), (207, 2))))):
+        (22, ((145, 3), (159, 3), (174, 2))),
+        (26, ((145, 3), (160, 3), (185, 3), (200, 1), (211, 1))))):
     for _bj, (_bx, _bcount) in enumerate(_bblocks):
         for _bk in range(_bcount):
             mesh('Rack1500', (_bx+2+4*_bk, _by, 0), yaw=90+180*((_bi+_bj+_bk) % 2),
@@ -127,8 +126,7 @@ for _bx in (154, 166, 178, 190, 202):
     for _by in (1.15, 6.7):
         for _bk in range(4):
             box((_bx-4.5+3*_bk, _by, .005), (1.73, .1, .008), mat='M_Wall', solid=False)
-dust((177, 3.8, 2.25), (34, 5.2, 4.5))
-dust((187, 16, 1.88), (35, 1.9, 3.74))
+dust((187, 16, 1.12), (15, 1.6, 2.20))
 
 # All Grid fixtures and their drops stay above the bridge's travel envelope.
 zone('08 High bay/Grid')
@@ -139,7 +137,19 @@ for _bx, _by, _bpower, _brange, _bshadow in (
         (153, 16, 9, 28, False), (178, 16, 9, 27, False),
         (192, 24, 8, 25, True), (207, 20, 7, 24, False),
         (166.5, -4.55, 10, 27, False), (190, -8.35, 9, 27, False)):
-    hang(_bx, _by, 21.52, 22.42, cold, _bpower, radius=_brange, angle=38, shadow=_bshadow, tag='Grid')
+    # Keep the full switchable lighting circuit. The shed's high pendants
+    # scatter far less light into the air than the low production fixtures.
+    for _dx in (-.58, .58):
+        box((_bx+_dx, _by, 21.97), (.025, .025, .9), iron, False)
+    mesh('StripLight', (_bx, _by, 21.52))
+    _light = actor(u.SpotLight, 'Grid', (_bx, _by, 21.41), 0, -90, ['Grid']).light_component
+    _light.set_mobility(u.ComponentMobility.MOVABLE)
+    _light.set_editor_properties(dict(use_inverse_squared_falloff=False, attenuation_radius=_brange*100.,
+                                      source_radius=6., light_falloff_exponent=2.2, inner_cone_angle=12.,
+                                      outer_cone_angle=29., volumetric_scattering_intensity=.22))
+    _light.set_cast_shadows(_bshadow)
+    _light.set_light_color(C(*cold, 1))
+    _light.set_intensity(_bpower*.35)
 
 # The fault bay has two open sides. A lit label and a view under the canopy
 # are visible on the return leg of the deep-storage patrol.
@@ -230,6 +240,34 @@ picking_bay(200.00, 205.95, 16.85, 19.00, 12.56, True)
 point((197.16, 22.23, 10.44), color=cold, power=1.51, radius=6.7)
 point((202.68, 19.83, 13.42), color=cold, power=1.24, radius=5.7)
 
+# Two independent receiving stacks climb to the back row. The cases sit
+# on level steel, with 5 cm clearance each side of the open spreader.
+# They remain ordinary movable freight. C1 is the permanent bypass.
+zone('08 High bay/C5 - Rear picking')
+freight(186.25, 22.66, 0, 3.30, 2.12, 1.71)
+picking_bay(187.90, 189.40, 21.60, 23.72, 3.43)
+picking_bay(189.40, 192.70, 21.60, 23.72, 3.43)
+freight(191.05, 22.66, 3.43, 3.30, 2.12, 1.74, 180)
+picking_bay(192.70, 195.30, 21.60, 23.72, 6.92)
+freight(211, 18.03, 0, 3.30, 2.12, 1.71, 180)
+picking_bay(209.35, 212.65, 19.09, 21.60, 3.43)
+picking_bay(209.35, 212.65, 21.60, 23.72, 3.43)
+freight(211, 22.66, 3.43, 3.30, 2.12, 1.74)
+picking_bay(205.95, 209.35, 21.60, 23.72, 6.92)
+picking_bay(205.95, 210.80, 23.72, 27, 8.60, True)
+# Interleave low and high bays across the C5 spine. Bridge the two rows
+# at their ends, leaving the central roller gap below the walking surface.
+for _x1, _x2 in ((197, 200), (204, 205.95)):
+    picking_bay(_x1, _x2, 23.90, 27, 10.27)
+for _bx in (187, 191, 195, 202):
+    box((_bx, 26, 11.805), (4, 2, .09), 'M_Steel', False)
+    for _by in (24.99, 27.01):
+        box((_bx, _by, 11.72), (4, .024, .17), iron, False)
+for _bx, _by in ((188.65, 21.58), (211, 19.07)):
+    box((_bx, _by, 3.22), (1.22, .04, .06), tube, False)
+    point((_bx, _by-.25, 3.46), color=amber, power=.86, radius=4.4)
+point((203.72, 25.60, 12.62), color=cold, power=.86, radius=5.4)
+
 # The back-to-back bank projects above normal stock height. A worker
 # can crouch before stepping onto the spine and stay low until the far lip.
 # At its crest the travelling steel at 18.40 leaves 1.37 m headroom.
@@ -276,9 +314,8 @@ mark('Start8', (204, 6.30, 15), yaw=-90)
 mark('Hoist', (204, 6.30, 15), yaw=-90)
 point((204, 6.15, 16.37), color=amber, power=1.84, radius=5.8)
 
-# Four alternating flights occupy the former service stair tower. The
-# missing lowest flight leaves a one-way drop onto the unloading mat.
-# Keep the entire walk back under the landing clear of supports.
+# Four flights remain above a sheared lower run. A solid folded landing
+# apron provides a grip at 1.76 m and three surviving steps rejoin the tower.
 zone('08 High bay/Return flights')
 for _i in range(4):
     _left, _right = (206.05, 212.37) if _i % 2 == 0 else (212.37, 206.05)
@@ -288,7 +325,7 @@ for _x1, _x2, _y1, _y2, _z, _outside in (
         (212.37, 214.61, 5.45, 9.83, 11.84, 214.54),
         (203.81, 206.05, 7.73, 12.11, 8.68, 203.88),
         (212.37, 214.61, 10.01, 14.39, 5.52, 214.54),
-        (203.81, 206.05, 12.29, 14.39, 2.36, 203.88)):
+        (203.81, 206.05, 12.78, 14.39, 2.36, 203.88)):
     floor(_x1, _x2, _y1, _y2, _z, mat='M_Steel')
     rail(_outside, _y1+.06, _outside, _y2-.06, _z)
     rail(_x1, _y2-.06, _x2, _y2-.06, _z)
@@ -300,8 +337,66 @@ for _x1, _x2, _y1, _y2, _z, _outside in (
     box((_outside, (_y1+_y2)/2, _z-.58), (.14, _y2-_y1, .16), iron)
     box((_outside, (_y1+_y2)/2, _z+.66), (.16, .58, .08), tube, False)
     point(((_x1+_x2)/2, (_y1+_y2)/2, _z+1.50), color=cold, power=1.12, radius=4.8)
-box((204.93, 10.84, .008), (2.03, 2.54, .016), iron, False)
-point((204.93, 10.91, 1.82), color=amber, power=.93, radius=4.2)
+box((204.93, 11.555, .88), (2.24, 1.01, 1.76))
+for _i in range(3):
+    _z = 1.91+.15*_i
+    box((204.93, 12.18+.24*_i, _z-.11), (2.24, .24, .22))
+    box((204.93, 12.08+.24*_i, _z+.003), (2.24, .035, .006), iron, False)
+box((204.93, 11.033, 1.68), (1.76, .035, .066), tube, False)
+for _side in (-1, 1):
+    _bx = 204.93+_side*1.04
+    box((_bx, 11.94, 1.66), (1.90, .12, .14), iron, False, yaw=90, pitch=19)
+    box((_bx, 11.72, 2.51), (2.38, .056, .06), iron, False, yaw=90, pitch=37)
+    box((_bx, 12.54, 2.47), (.065, .065, 1.06), iron, False)
+    # Splayed stringers and folded rails terminate on either side of the
+    # grip. Two treads still hang from the longer west stringer.
+    _run = 2.05 if _side < 0 else 1.42
+    box((_bx+.18*_side, 11.02-_run/2, .79), (hypot(_run, 1.44), .14, .14),
+        iron, False, yaw=90-10*_side, pitch=degrees(atan2(1.44, _run)))
+    box((_bx+.32*_side, 9.91, .21), (1.76, .07, .08), iron, False, yaw=90+14*_side, pitch=9)
+for _by, _dz, _tilt in ((10.39, 1.10, -26), (10.02, .76, -41)):
+    box((204.04, _by, _dz-.16), (.68, .25, .085), iron, False, yaw=-13, pitch=_tilt)
+for _bx, _by, _yaw in ((203.64, 8.67, -29), (204.20, 9.01, -14), (206.30, 9.59, 52)):
+    box((_bx, _by, .041), (1.17, .27, .074), iron, False, yaw=_yaw)
+box((204.93, 10.08, .008), (2.03, 1.92, .016), iron, False)
+point((204.93, 10.66, 1.96), color=amber, power=1.05, radius=4.2)
+
+# S4 emergency stair. Approach the dock from the east with the load
+# above the keepers. The cab's rear sill then sits 95 cm off the lip.
+# The final 2.36 m drop exceeds the worker's 2.10 m standing reach.
+zone('08 High bay/S4 emergency exit')
+mark('DockCab', (162, -8.10, 15), yaw=90)
+mark('DockExit', (162, -5, 15), yaw=90)
+floor(160.50, 163.50, -5.85, -4.18, 15, mat='M_Steel')
+rail(160.56, -4.24, 163.44, -4.24, 15)
+rail(163.44, -5.79, 163.44, -4.24, 15)
+box((162, -5.87, 14.72), (3, .12, .42), iron, False)
+box((162, -5.94, 14.79), (2.60, .03, .065), tube, False)
+box((162, -4.32, 15.69), (2.72, .07, .51), iron, False)
+sign('S4   /   EXIT', (162, -4.37, 15.69), yaw=-90, size=.31, color=mint)
+point((162, -5.40, 16.23), color=mint, power=1.48, radius=4.3)
+for _i in range(4):
+    _west = _i % 2 == 0
+    _z = 15-3.16*(_i+1)
+    _start, _end, _by = (160.50, 154.18, -5) if _west else (154.18, 160.50, -3.39)
+    stairs(_start, _end, _by, 1.40, _z+3.16, _z)
+    _x1, _x2 = (152.14, 154.18) if _west else (160.50, 163.50)
+    _outer = _x1+.06 if _west else _x2-.06
+    floor(_x1, _x2, -5.85, -2.65, _z, mat='M_Steel')
+    for _y in (-5.79, -2.71):
+        rail(_x1, _y, _x2, _y, _z)
+    rail(_outer, -5.79, _outer, -2.71 if _west or _i < 3 else -4.21, _z)
+    if _i == 3:
+        rail(_x1, -5.79, _x1, -4.21, _z)
+    else:
+        box(((_x1+_x2)/2, -4.20, _z-.32), (_x2-_x1, .14, .24), iron)
+    box((_outer, -4.66, _z+.56), (.14, .55, .064), tube, False)
+    point(((_x1+_x2)/2, -4.23, _z+1.24), color=mint, power=.86, radius=3.65)
+for _bx, _height in ((152.27, 11.84), (163.37, 15)):
+    for _by in (-5.64, -2.76):
+        _top = 8.68 if _bx > 160 and _by > -4 else _height
+        box((_bx, _by, _top/2), (.18, .18, _top))
+box((164.51, -3.39, .005), (1.97, 1.45, .01), iron, False)
 
 # S4 keepers and signs flank the load. The pickup column stays open from
 # the pallet's footprint up to the crane.
@@ -322,7 +417,6 @@ for _bx, _sign in ((163.06, 1), (169.94, -1)):
     box((_bx, -10.22, 9.06), (1.76, .18, .085), tube, False)
     point((_bx, -9.60, 8.65), color=amber, power=1.6, radius=5.5)
 point((166.5, -9.63, 2.89), color=red, power=1.61, radius=5.2)
-dust((166.5, -7, 2.45), (6.86, 4.7, 4.76))
 
 # Quiet service landing behind the load. The north back panel is the next seam.
 zone('09 S4/Personnel return')
@@ -354,7 +448,7 @@ path(3, [(192.5, 5.9, 0), (164.2, 5.9, 0), (164.2, 1.8, 0), (192.5, 1.8, 0)])
 
 
 # Hidden movement probes only. Actions belong to the take-off point and
-# its yaw faces the next landing. The two sequences meet at the cab gap.
+# its yaw faces the next landing.
 zone('00 System/Traversal checks')
 
 
@@ -391,5 +485,28 @@ bay_route('BayReturn', [
     (204, 6.30, 15), (205.66, 6.50, 15), (213.50, 6.50, 11.84),
     (213.50, 8.78, 11.84), (204.93, 8.78, 8.68), (204.93, 11.06, 8.68),
     (213.50, 11.06, 5.52), (213.50, 13.34, 5.52), (204.93, 13.34, 2.36),
-    (204.93, 10.84, 0), (204.93, 5.90, 0), (166.50, 5.90, 0),
+    (204.93, 10.36, 0), (204.93, 5.90, 0), (166.50, 5.90, 0),
     (166.50, -17.50, 0)])
+bay_route('StairWalk', [
+    (204.93, 10.36, 0, 'Grip'), (204.93, 11.55, 1.76), (204.93, 13.34, 2.36),
+    (213.50, 13.34, 5.52), (213.50, 11.06, 5.52), (204.93, 11.06, 8.68),
+    (204.93, 8.78, 8.68), (213.50, 8.78, 11.84), (213.50, 6.50, 11.84),
+    (205.66, 6.50, 15), (204, 6.30, 15)])
+bay_route('AltWalk', [
+    (186.25, 20.91, 0, 'Grip'), (186.25, 22.66, 1.71), (187.21, 22.66, 1.71, 'Grip'),
+    (188.71, 22.66, 3.43, 'Grip'), (192.01, 22.66, 5.17, 'Grip'),
+    (194.61, 22.66, 6.92, 'Grip'), (197.01, 22.66, 8.52, 'Grip'),
+    (199.31, 22.66, 10.27), (199.31, 26, 10.27, 'Grip'),
+    (202, 26, 11.85), (204.95, 26, 10.27),
+    (204.95, 22.65, 10.27), (202.75, 22.65, 10.27)])
+bay_route('EastWalk', [
+    (211, 16.28, 0, 'Grip'), (211, 18.40, 1.71, 'Grip'),
+    (211, 20.91, 3.43, 'Grip'), (211, 22.66, 5.17), (210.04, 22.66, 5.17, 'Grip'),
+    (208, 22.66, 6.92), (208, 23.03, 6.92, 'Grip'),
+    (208, 26, 8.60), (206.64, 26, 8.60, 'Grip'), (204.95, 26, 10.27),
+    (204.95, 22.65, 10.27), (202.75, 22.65, 10.27)])
+bay_route('DockWalk', [
+    (162, -5, 15), (153.16, -5, 11.84), (153.16, -3.39, 11.84),
+    (162, -3.39, 8.68), (162, -5, 8.68), (153.16, -5, 5.52),
+    (153.16, -3.39, 5.52), (162, -3.39, 2.36), (164.5, -3.39, 0),
+    (166.50, -3.39, 0), (166.50, -17.50, 0)])
