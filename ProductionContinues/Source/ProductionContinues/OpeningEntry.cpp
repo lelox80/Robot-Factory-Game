@@ -14,6 +14,9 @@ void FFactoryOpening::ConfigureFog()
     const FName Tag("FactoryOpeningFog");
     Pixel->Set(FMath::Max(8,Pixel->GetInt()),ECVF_SetByGameOverride,Tag);
     Steps->Set(FMath::Min(96,Steps->GetInt()),ECVF_SetByGameOverride,Tag);
+    // A close pressure release would be culled by the engine's ten-metre default.
+    if (auto* Local=M.FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
+        Local->Set(FMath::Min(35.f,Local->GetFloat()),ECVF_SetByGameOverride,Tag);
     FogOverride=true;
     UE_LOG(LogTemp,Display,TEXT("Opening fog grid: %d px x %d slices"),Pixel->GetInt(),Steps->GetInt());
 }
@@ -123,7 +126,18 @@ FString FFactoryOpening::Entrance(bool Press,double Dt)
         else Breaker=Charge;
         return TEXT("E   Hold to raise fuse");
     }
-    if (!Pushed && Feet().X<Pos("Obstruction").X-25 && Near("Obstruction",223) &&
+    if (!Unbraced && Feet().X<Pos("Brace").X-25 && Near("Brace",214) &&
+        ((Pos("Brace")+FVector(0,0,81)-Eye).GetSafeNormal()|Forward)>.53)
+    {
+        if (Work("Brace",.56))
+        {
+            Unbraced=true;
+            Sound("Skid",.48f,.72f);
+            Sound("Rattle",.34f,.78f);
+        }
+        return TEXT("E   Hold to drag crate");
+    }
+    if (Unpin>=1 && !Pushed && Feet().X<Pos("Obstruction").X-25 && Near("Obstruction",223) &&
         ((Pos("Obstruction")+FVector(0,0,108)-Eye).GetSafeNormal()|Forward)>.61)
     {
         if (Work("Obstruction",.78))
@@ -132,7 +146,7 @@ FString FFactoryOpening::Entrance(bool Press,double Dt)
             Sound("Wheels",.58f);
             Sound("Skid",.28f,.86f);
         }
-        return TEXT("E   Hold to push cart");
+        return TEXT("E   Hold to clear barricade");
     }
     if (!Entry && Feet().X<Pos("Personnel").X &&
         (Facing("DoorPanel",185,.48) || (Pushed && Near("Personnel",240) && Forward.X>.44)))
@@ -191,7 +205,7 @@ void FFactoryOpening::Recharge(double Dt)
 
 void FFactoryOpening::ShowHUD(const FString& Hint,double Dt,bool Suppressed)
 {
-    Hide("Aim",!Field.bHeld || Suppressed || Worker.Rig.Third);
+    Hide("Aim",(!Field.bHeld && !LookingAtScreen) || Suppressed || Worker.Rig.Third);
     Hide("Hint",true);
     // Let the reader speak for itself. Keep the fallback for a player facing the shutter.
     const bool ReadingPanel=Hint==TEXT("No power") && Facing("DoorPanel",185,.8);

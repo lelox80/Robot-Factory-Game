@@ -161,7 +161,8 @@ void FOpeningRecovery::Start(FFactoryGame& Game)
 void FOpeningRecovery::Apply()
 {
     using Factory::Smooth;
-    const double T = Elapsed;
+    // Preserve the sharp impact. Slow the attempts to focus and the final rise.
+    const double T = Elapsed<=1. ? Elapsed : 1.+(Elapsed-1.)*4.6/6.4;
     // Two failed attempts to focus, then a short blink as the head lifts.
     const double First = Smooth(T,1.04,1.49)*(1.-Smooth(T,1.57,1.78));
     const double Second = Smooth(T,2.01,2.65)*(1.-Smooth(T,2.92,3.10));
@@ -201,7 +202,7 @@ void FOpeningRecovery::Tick(FFactoryGame& Game, double Dt)
         return;
     }
     Elapsed += FMath::Max(0.,Dt);
-    if (Elapsed+1.e-6 >= 5.60)
+    if (Elapsed+1.e-6 >= 7.40)
         Finish(false);
     else
         Apply();

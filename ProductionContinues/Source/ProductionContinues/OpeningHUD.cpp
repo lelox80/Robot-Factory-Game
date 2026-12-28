@@ -36,7 +36,7 @@ public:
             {
                 FString NewKey,NewLabel;
                 if (!Hint.Split(TEXT("   "),&NewKey,&NewLabel) ||
-                    (NewKey!="E" && NewKey!="R" && NewKey!="LMB" && NewKey!="RMB"))
+                    (NewKey!="L" && NewKey!="E" && NewKey!="R" && NewKey!="LMB" && NewKey!="RMB"))
                 {
                     NewKey.Reset();
                     if (Hint==TEXT("E")) { NewKey=Hint; NewLabel=TEXT("Pick up"); }

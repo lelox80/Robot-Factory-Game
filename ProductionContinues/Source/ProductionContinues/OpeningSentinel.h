@@ -24,11 +24,12 @@ public:
     bool Tick(double Dt, bool bLit, bool bHidden = false);
     void HearImpact(FVector Point);
     FVector Position() const { return Feet; }
+    bool IsWaking() const { return State == EState::Waking; }
     bool IsChasing() const { return State == EState::Chase; }
     bool HasSearchlight() const;
 
 private:
-    enum class EState : uint8 { Idle, Patrol, Chase, Investigate, Search };
+    enum class EState : uint8 { Idle, Waking, Patrol, Chase, Investigate, Search };
     EState State = EState::Idle;
     FFactoryGame* G = nullptr;
     TStrongObjectPtr<class USoundAttenuation> Directional;
@@ -42,13 +43,14 @@ private:
     TArray<FVector> Patrol, Path;
     FVector Feet = FVector::ZeroVector, Home = FVector::ZeroVector;
     FVector Last = FVector::ZeroVector, Goal = FVector::ZeroVector;
+    FVector WaistPivot = FVector::ZeroVector, NeckPivot = FVector::ZeroVector;
     int32 Index = 0, Direction = 1, SoundIndex = 0;
     bool bFast = false, bSeeing = false, bDirect = false, bConfirmed = false;
     double HomeYaw = 0, Yaw = 0, Repath = 0, Sense = 0, Memory = 0, SweepYaw = 0;
     double Phase = 0, StrideBlend = 0, RunBlend = 0, Cooldown = 0, Strike = -1;
-    double RenderIn = 0, Stalled = 0;
+    double RenderIn = 0, Stalled = 0, WakeTime = 0;
     bool SetupOptics(UStaticMeshComponent* Head);
-    void UpdateOptics();
+    void UpdateOptics(double WakePitch = 0., double WakeYaw = 0.);
     void Pose();
     void Sound(FName Key, float Volume, float Pitch = 1);
     void Resume();

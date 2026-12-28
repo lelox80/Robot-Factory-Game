@@ -46,6 +46,13 @@ for i in range(2):
     lamp((x,-11.2,5.93),cold,3.8,14,44,90,-42,True)
 point((-18,-3,4),cold,.73,17)
 point((-14,-4,2.4),amber,.67,7.3)
+# A cold sky wash gives the unpowered buildings a readable silhouette.
+zone('01 Yard/Storm')
+point((-12,1,7),(.32,.44,.60),.70,24)
+# Cloud light through the switch-room grille. No electric fittings on this circuit.
+point((-7.1,-11.08,3.8),(.38,.57,.74),.60,9.3)
+point((-4.03,-16.53,3.2),(.33,.51,.64),.33,7.8)
+point((-5.1,-.38,4.14),(.36,.48,.60),.28,7.8)
 sub('Front')
 zone('03 Facade/Enclosed bridge')
 for y in [9.6,14.4]:wall(0,y,26,y,5,9)
@@ -63,6 +70,7 @@ for x in [3,9,15,21]:
     mesh('Extractor',(x,14.25,8.8),-90)
     dust((x,12,9.7),(6,4,3.5))
 for x in [5,17,28]:hang(x,12,11.45,13.77,amber if x==17 else cold,3.35,radius=8)
+for i,x in enumerate((5,17,28)):mark('Relay%d'%i,(x,12,11.38))
 mesh(press+'WalkPanel',(34,12,8),scale=(2,1,1),key='Leaf')
 a=box((36,12,7.87),(4,2,.26),key='Brittle')
 a.static_mesh_component.set_visibility(False)

@@ -191,11 +191,12 @@ bool CheckOpeningRoute(FFactoryGame& Game)
     const FVector Window = Panel("BoothWindow",Start[1].Z);
     const FVector OfficeTurn(Window.X,Outside.Y,Window.Z);
     const FVector Call=Panel("DoorPanel",Outside.Z);
-    Q.Route(TEXT("Wall cable and fuse access"),{Start[0],Call,Panel("EntrancePower",Outside.Z),Call});
+    Q.Route(TEXT("Cable around the corner and into the electrical room"),
+        {Start[0],Call,Q.Mark("Walk4"),Q.Mark("Walk5"),Q.Mark("Walk6"),Q.Mark("Walk7"),Q.Mark("CheckFuse")});
     Q.Route(TEXT("Staff room and return to the fire escape"),
-            {Q.Mark("Walk5"),Outside,Start[1],OfficeTurn,Window,OfficeTurn,Outside,{Base.X,Outside.Y,Base.Z},Base});
+            {Q.Mark("CheckPorch"),Outside,Start[1],OfficeTurn,Window,OfficeTurn,Outside,{Base.X,Outside.Y,Base.Z},Base});
     Q.Route(TEXT("Independent approach to the throw"),
-            {Start[0],Q.Mark("Walk11"),Q.Mark("Walk12"),Q.Mark("Walk13"),Base});
+            {Start[0],Q.Mark("CheckApproach"),Q.Mark("CheckCollect"),Q.Mark("CheckCast"),Base});
     Q.Air("Climb0","Top0",true);
     Q.Air("Top0","Climb1");
     Q.Air("Climb1","Top1",true);
@@ -217,10 +218,12 @@ bool CheckOpeningRoute(FFactoryGame& Game)
             {Lower,{Lower.X,Start[4].Y,Lower.Z},CornerDesk,Desk,Switch});
     Q.Route(TEXT("Bypass shutter to inspection"),{Switch,Desk,CornerDesk,Start[4]});
 
-    const FVector Turn = Q.Mark("Route0_2"), Release = Panel("Release",Turn.Z);
-    Q.Route(TEXT("Hold cross aisle and carrier release"),
-            {Start[4],{Turn.X,Start[4].Y,Turn.Z},Release,Start[5]});
-    Q.Route(TEXT("Carrier, escape stair and fire door"),
+    const FVector Turn=Q.Mark("Route0_2"), Terminal=Q.Mark("TransferScreen0");
+    const FVector Operator(Terminal.X-110,Terminal.Y,Start[5].Z);
+    Q.Route(TEXT("Sealed storage approach and alternate aisles"),
+            {Start[4],Q.Mark("ControlStand"),Start[4],Q.Mark("Aisle0"),Q.Mark("Aisle1"),
+             Q.Mark("Aisle2"),Q.Mark("Aisle3"),Q.Mark("Aisle4"),Q.Mark("Aisle5"),Q.Mark("Aisle6"),Operator,Start[5]});
+    Q.Route(TEXT("Transfer, escape stair and fire door"),
             {Start[5],Turn,Q.Mark("Route0_4"),Q.Mark("Route0_6"),Start[6]});
     Q.Route(TEXT("Control room to high bay"),{Start[6],Start[7]});
 

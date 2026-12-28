@@ -1,92 +1,9 @@
 """Old packing, hold inspection, dormant Type A inventory and transfer throat."""
-zone('04 Dispatch/Arrival belt')
-floor(26,54,0,24,0)
-floor(26,54,0,24,14,'M_Steel')
-split(26,0,24,14,12,4.8,5,8.8)
-for y in [0,24]:
-    wall(26,y,54,y,0,14)
-for x in [27,38,50]:
-    for y in [6,18]:mesh('Truss1200',(x,y,12.15),90)
-    for y in [.6,23.4]:
-        for z in [0,6]:mesh('Pier600',(x,y,z),solid=True)
-for x in [29,35,41,47]:
-    mesh('UtilityRun',(x,23.89,6),-90)
-    mesh('Extractor',(x,.11,4),90)
-for x in [30,33,36,39,42,45]:
-    mesh(service+'Roller300',(x,12,0))
-    block((x,12,.676),(3,1.56,1.352))
-    if x in (30,45):mesh(press+'Blank',(x,12,1.36))
-# Maintenance steps descend from the middle roller. Keep either end open
-# for a direct drop, including the independent clearance probe.
-for i in range(8):
-    yy=12.92+i*.26
-    top=1.36-(i+1)*1.36/9
-    box((35.8,yy,top-.10),(1.36,.27,.20))
-    box((35.8,yy+.1,top+.002),(1.36,.034,.004),iron,False)
-for xx in [35.13,36.47]:
-    box((xx,13.89,.51),(2.48,.085,.16),yaw=90,pitch=-31)
-for y in [12.93,14.61]:
-    box((35.08,y,(1.35 if y<13 else .88)),(.075,.075,1.5))
-box((35.08,13.74,1.79),(2,.082,.08),yaw=90,pitch=-17)
-point((35.6,14.38,1.98),amber,.67,3.8)
-for y in [3.4,20.75]:
-    for x in [29,32,35,38,41,44]:
-        mesh(press+'TrackBase300',(x,y,0))
-        block((x,y,.75),(3,2.1,1.5))
-        mesh('Cargo',(x,y,1.53),rng.uniform(-4,4))
-    for x in [30.5,36.5,42.5]:mesh(press+'Gantry200',(x,y,0))
-for x,y in [(31,8),(33,8),(31,17),(45,7),(48,7),(41,18)]:
-    mesh('Trolley',(x,y,0),rng.uniform(-20,20),solid=True)
-for x in [30,41]:hang(x,16,6.1,12.2,mint,3.8,shadow=x==41)
-hang(36,9,6.3,12.2,cold,3.7,yaw=90,pitch=-57)
-point((33,11,3.6),cold,.54,13)
-point((48,14,3.1),amber,.79,10)
-for x in [31,39,47]:dust((x,13,2.4),(8,9,4.4))
-stage(3,(37,12,1.36),12)
-supply(46.25,14.23)
-mark('Landing',(37,12,1.36))
+# Share the physical inspection desk with the transfer desk inside Hold.
+packing=root/'Tools'/'OpeningPacking.py'
+exec(compile(packing.read_text(encoding='utf-8-sig'),str(packing),'exec'),globals())
 
-zone('04 Dispatch/Shift office')
-# One broken-off office corner with a counter open to the belt.
-for y in [1,11]:wall(43,y,54,y,0 if y==1 else 2.75,4.4 if y==1 else 1.65)
-wall(43,1,43,11,0,4.4)
-floor(43,54,1,11,4.64,'M_Steel')
-for x in [44,46,48]:
-    box((x,11,.59),(2,.18,1.18))
-    box((x,11,1.95),(.07,.08,1.55))
-wall(52,11,54,11,0,2.75)
-sign('SHIFT OFFICE',(46,11.17,3.4),90,.38,white)
-plaque('Dispatch',(53.76,16,5.6),180,5.6)
-for x in [45,46,47,48,49]:
-    mesh('/Game/Kits/Field/ToolCabinet',(x,4.4,0),90,solid=True)
-for x in [46,47,48]:
-    box((x,4.4,1.13),(.67,.46,.58))
-    box((x,4.646,1.13),(.49,.04,.36),iron,False)
-prop('Flask',(45,4.41,.88))
-prop('EnamelCup',(49,4.19,.86))
-mesh('/Game/Kits/Field/ToolCabinet',(49.78,4.4,0),90,solid=True)
-mesh('/Game/Kits/ShiftDesk/DeskPhone',(49.78,4.48,.76),90)
-mark('Phone',(49.78,4.48,1))
-point((49.79,4.91,1.66),amber,.84,2.4)
-for y in [2.4,8.62]:
-    mesh('RibPanel',(43.15,y,0),scale=(1,.72,1))
-mesh('Extractor',(43.25,6.1,2.34))
-for x in [46,47,48]:
-    for z in [1.01,1.13,1.25]:
-        box((x+.305,4.64,z),(.042,.05,.047),tube if x==46 else 'M_Steel',False)
-mesh('Breaker',(53.85,7.36,.74),180,key='BypassSwitch')
-plaque('Note',(53.81,6.16,1.54),180,1.36)
-sign('CONVEYOR  /  BYPASS',(53.79,7.39,2.36),180,.21,mint)
-lamp((52,6,3.67),amber,4.7,6,52,15,-52,True)
-point((49,4,1.7),mint,.78,4.5)
-point((50.5,10,2.4),amber,1.4,5)
-locker(44,8.45,0,0)
-locker(44,9.37,0,0)
-split(54,0,24,14,16,3.52)
-box((54,16,1.78),(.18,3.48,3.56),'M_Steel',True,key='Bypass')
-sign('04    /    GOODS IN',(53.77,16,3.87),180,.29,mint)
-point((52,16,3.32),mint,1.86,6)
-
+iron=dp_trim  # Whole surfaces need steel rather than the ServiceAccess UV atlas.
 zone('05 Goods in/Inspection')
 floor(54,66,9,22,0)
 floor(54,66,9,22,6,'M_Steel')
@@ -100,9 +17,83 @@ mesh('Trolley',(58,13,0),25,solid=True)
 hang(59,15.2,4.6,5.8,amber,3.5,radius=8)
 prop('Tin',(55.6,10,2.4))
 dust((61,15,2),(9,9,3.6))
-split(66,-4,28,16,16,3.3)
-sign('UNIT STORAGE',(65.72,16,4.05),180,.37,cold)
-stage(4,(65,16,0),-7)
+# A sealed pair of sliding panels. Skin, seam and rollers move with each door.
+def freight_pair(prefix,x,mid,span,height):
+    half=span*.5
+    for side in (-1,1):
+        key=prefix+('L' if side<0 else 'R')
+        y=mid+side*half*.5
+        box((x,y,height*.5),(.17,half-.006,height),'M_Wall',True,key=key)
+        detail=[]
+        for z in (.23,height-.21):
+            detail.append((.113,0,z,.075,half-.03,.29,'M_Steel'))
+        for offset in (-1,1):
+            detail.append((.109,offset*(half*.5-.056),height*.5,.087,.092,height-.02,iron))
+        for i in range(4):
+            detail.append((.12,0,.62+(height-1.28)*i/3,.07,half-.20,.082,'M_Steel'))
+        detail.append((.161,-side*(half*.5-.075),height*.52,.06,.085,.96,'/Game/Kits/Entry/M_Cable'))
+        for k,(dx,dy,z,d,w,h,m) in enumerate(detail):
+            box((x-dx,y+dy,z),(d,w,h),m,False,key=key+str(k))
+        mark(key+'Stop',(x,y+side*(half+.13),height*.5))
+        edge=mid+side*(half+.17)
+        box((x-.04,edge,height*.5),(.5,.32,height),iron)
+        box((x-.305,edge,height*.5),(.046,.18,height-.08),'M_Steel',False)
+        box((x-.19,edge,height-.52),(.35,.25,.12),tube,False)
+        mesh('UtilityRun',(x-.14,edge+side*3.18,height+.37),180,scale=(1,.87,.61))
+    # A retaining pocket protects people alongside the sliding leaves.
+    for sign_y in (-1,1):
+        cy=mid+sign_y*(half*1.5+.18)
+        box((x-.31,cy,height*.5),(.088,half+.15,height), 'M_Steel')
+        for z in (.22,height-.22):
+            box((x-.385,cy,z),(.076,half+.20,.125),iron,False)
+    box((x-.04,mid,height+.16),(.54,span*2+.7,.27),iron,False)
+    box((x-.331,mid,height+.17),(.11,span+.89,.16),'M_Steel',False)
+    box((x,mid,.012),(.38,span,.019),iron,False)
+
+split(66,-4,28,16,16,4.42,0,3.72)
+freight_pair('Seal',65.66,16,4.21,3.70)
+# Stand back from the moving leaves. The gate can be seen over the low local control.
+for y in (14.02,14.57):
+    box((62.76,y,.64),(.18,.12,1.28),iron)
+    box((62.76,y,.09),(.52,.25,.18),'M_Steel')
+box((62.73,14.295,.96),(.29,.92,1.22),'M_Steel')
+box((62.536,14.295,1.491),(.13,.89,.24),iron,False)
+sign('OPEN',(62.451,14.295,1.49),180,.146,amber)
+# Recessed push-button station. No electrical service cabinet at the gate.
+box((62.535,14.295,1.043),(.127,.826,.600),dp_steel,False)
+box((62.448,14.295,1.043),(.063,.681,.494),iron,False)
+for y in (13.921,14.669):
+    box((62.476,y,1.015),(.138,.072,.67),dp_hazard,False)
+    for z in (.825,1.24):
+        mesh('/Engine/BasicShapes/Cylinder',(62.396,y,z),scale=(.042,.042,.019),material=iron,pitch=90)
+for d,x,w,m in ((.332,62.396,.052,dp_steel),(.276,62.348,.066,dp_trim),(.226,62.312,.029,dp_buff)):
+    mesh('/Engine/BasicShapes/Cylinder',(x,14.295,1.065),scale=(d,d,w),material=m,pitch=90)
+mesh('/Engine/BasicShapes/Cylinder',(62.251,14.295,1.065),180,(.194,.194,.113),False,'HoldControl',dp_hazard,pitch=90)
+for y in (14.018,14.572):
+    box((62.408,y,1.063),(.028,.035,.28),dp_steel,False)
+    for i in range(3):box((62.377,y,.984+.08*i),(.038,.044,.027),dp_buff,False)
+box((62.549,14.295,1.631),(.44,1,.081),dp_steel,False)
+for y in (13.859,14.731):box((62.555,y,1.521),(.355,.068,.15),iron,False)
+for i in range(4):box((62.563,14.295,.48+i*.048),(.058,.647,.022),iron,False)
+point((61.64,14.38,1.96),amber,1.31,3.8)
+box((64.29,14.02,.024),(3.02,.12,.046),iron,False)
+mark('Vent',(65.62,16,.20))
+# Translucent eddies along each pressure jet. Resting planes are hidden.
+for i in range(10):
+    puff=mesh('/Engine/BasicShapes/Plane',(65.36,16,.2),key='Steam%d'%i,
+              material='/Game/Kits/Entry/M_Vapour')
+    puff.static_mesh_component.set_cast_shadow(False)
+    puff.set_actor_hidden_in_game(True)
+mark('ControlStand',(61.12,14.9,0))
+for y in (14.2,17.8):
+    box((65.37,y,.12),(.30,.25,.22),'M_Steel',False)
+    mesh('/Engine/BasicShapes/Cylinder',(65.19,y,.12),scale=(.14,.14,.12),material=iron,pitch=90)
+lamp((68.45,16,4.8),(.55,.82,.97),5.4,8.4,36,180,-51)
+
+box((65.13,16,4.32),(.12,4.10,.65),iron,False)
+sign('UNIT STORAGE',(65.05,16,4.32),180,.37,cold)
+point((64.21,16.75,4.22),(.44,.67,.83),1.35,4.9)
+stage(4,(60.35,15.95,0),-6)
 
 zone('06 Hold/Roof lattice')
 floor(66,108,-4,28,0)
@@ -127,14 +118,35 @@ def sentry(x,y,face):
     box((x,y,.04),(1.05,1.02,.08),'M_Steel',False)
 for col,x in enumerate([70,72.3,76.4,78.7,82.8,85.1,90.4,92.7,96.8,99.1,103.2]):
     for row,y in enumerate([-.75,.66,5.4,6.81,8.22,9.63,12.36,13.77,18.16,19.57,20.98,22.39,23.8,25.21]):
-        if (row,col) in [(7,4),(12,3),(5,9),(3,9),(2,9),(9,2)]:continue
+        if (row,col) in [(7,4),(12,3),(5,9),(3,9),(2,9),(9,2),(2,10)]:continue
+        if col in (2,3) and 14.<y<21.4:continue
+        if col in (6,7) and 8.0<y<16.5:continue
         sentry(x,y,0 if col%2 else 180)
     for y in [1.5,10.4,14.6,25.95]:
         box((x,y,.012),(1.2,.042,.016),iron,False)
     box((x,12,3.56),(.065,27,.09),iron,False)
     for y in [-1,11,25]:box((x,y,8.8),(.023,.023,10.4),iron,False)
+# Two long shipping racks interrupt the column. Each has a real cross-aisle at its end.
+# They rest on opposite sides of the travelled line and leave the southern run clear.
+for x,lo,hi in ((77.55,14.18,20.72),(91.55,7.77,16.50)):
+    length=hi-lo
+    n=ceil(length/2.5)
+    for k in range(n):
+        y=lo+(k+.5)*length/n
+        for z in (.15,1.42):
+            mesh('Cargo',(x,y,z),90,(.93,.89,1))
+            box((x,y,z-.09),(1.96,length/n,.16),iron,False)
+        for side in (-.97,.97):
+            box((x+side,y-length/(2*n),1.53),(.09,.09,3.06),'M_Steel',False)
+            box((x+side,y,2.8),(.09,length/n,.14),'M_Steel',False)
+    block((x,(lo+hi)*.5,1.4),(2,length,2.8))
+    for side in (-.97,.97):box((x+side,hi,1.53),(.09,.09,3.06),'M_Steel',False)
+    point((x,lo-.54 if x<80 else hi+.53,2.45),amber,.91,4.4)
+hold_turns=[(74.35,16),(74.35,11),(80.75,11),(80.75,17.06),(95,17.06),(95,16),(106,16)]
+for i,(x,y) in enumerate(hold_turns):
+    mark('Aisle%d'%i,(x,y,0))
 # One active unit. The open cross aisle at y=3 aligns with the escape stair.
-path(0,[(99.1,6.81,0),(99.1,3,0),(106,3,0),(116,3,0),(121.5,3,0),(128,3,3),(134.5,3,6),(136,3,6)])
+path(0,[(90.4,3,0),(99.1,3,0),(106,3,0),(116,3,0),(121.5,3,0),(128,3,3),(134.5,3,6),(136,3,6)])
 for x in (73,87,101):
     for y in (3,16):
         dust((x,y,2.8),(10,7,5.3))
@@ -155,13 +167,12 @@ for x in [70,84,98]:
     box((x,16,9.57),(.034,.034,8.67),solid=False)
 zone('06 Hold/Release')
 split(108,-4,28,16,3,3.6)
-stage(5,(104.2,3.9,0),17)
-mesh('Trolley',(108,3,0),90,(1.65,1,1.16),True,'Carrier')
-# A narrow lift frame prevents vaulting over the locked carrier.
-box((108,3,2.52),(.36,3.4,1.66),'M_Steel',True,key='CarrierFrame')
-mesh('Breaker',(107.85,5.99,.64),180,key='Release')
+stage(5,(105.15,5.55,0),-1)
+freight_pair('Transfer',107.68,3,3.38,3.59)
+inspection_pair((106.54,5.95,0),0,'TransferScreen0','TransferScreen1')
 plaque('Transfer',(107.63,3,5.17),180,4.8)
-plaque('Release',(107.68,5.99,2.72),180,2.24)
+box((107.17,5.94,2.35),(.19,2.52,.62),dp_trim,False)
+sign('TRANSFER  /  07',(107.03,5.94,2.34),180,.21,white)
 lamp((105.87,5.2,5.9),amber,6.6,8,39,15,-59,True)
 point((106.5,3.16,2.8),amber,1.73,6)
 zone('07 Transfer/Fire escape')
@@ -203,19 +214,24 @@ mark('Refuge',(140,3,6))
 # Normal play never reads the Walk or Tap series.
 zone('00 System/Traversal checks')
 for index,(x,y,z,action) in enumerate([
-    (-2.52,0,0,'Cart'),(-3,-2.12,0,''),(-1.43,-2.12,0,'Check'),
-    (-1.81,-10.04,0,'Fuse'),(-1.43,-2.12,0,'Shutter'),(-2.2,0,0,''),
+    (-3.19,0,0,'Brace'),(-2.61,0,0,'Cart'),(-3,-2.12,0,''),(-1.43,-2.12,0,'Check'),
+    (-1.43,-9.20,0,''),(-7.01,-9.20,0,''),(-7.01,-15.65,.035,''),(-1.377,-15.65,.035,''),
+    (-1.377,-17.35,.035,'Fuse'),(-1.377,-15.65,.035,''),(-7.01,-15.65,.035,''),(-7.01,-9.20,0,''),
+    (-1.43,-9.20,0,''),(-1.43,-2.12,0,'Shutter'),(-2.2,0,0,'Porch'),
     (3,-1,0,''),(1.54,0,0,''),(1.54,3.95,0,''),(1.54,0,0,''),(-4.14,0,0,''),
-    (-8.6,2.1,0,''),(-8.6,3.75,0,'Collect'),(-8.6,5.4,0,'Cast'),
+    (-8.6,2.1,0,'Approach'),(-8.6,3.75,0,'Collect'),(-8.6,5.4,0,'Cast'),
     (-4.09,5.4,0,'Climb'),(-2.39,8.05,4,'Jump'),(-2.4,13.18,4,'Climb'),
-    (-.87,14.73,8,''),(-.87,12,8,''),(2,12,8,''),(36,12,8,'Fall'),
+    (-.87,14.73,8,'Roof'),(-.87,12,8,''),(2,12,8,''),(36,12,8,'Fall'),
     (36,16,0,''),(50.5,16,0,''),(50.5,5.45,0,'Use'),(52.62,7.36,0,'Use'),
-    (50.5,8,0,''),(50.5,16,0,''),(64.8,16,0,''),(106,16,0,''),
-    (106.34,6,0,'Use'),(106,3,0,''),(121.5,3,0,''),(135,3,6,''),
+    (50.5,8,0,''),(50.5,16,0,''),(60.35,16,0,''),(61.12,14.9,0,'Gate'),(61.12,16,0,''),
+    *((x,y,0,'') for x,y in hold_turns),
+    (105.44,5.53,0,'Console'),(106,3,0,''),(121.5,3,0,''),(135,3,6,''),
     (148.25,3,6,''),(148.25,10.5,6,''),(162.4,10.5,0,''),
     (164.2,10.5,0,''),(164.2,5.9,0,''),(192.5,5.9,0,''),
     (193.58,6.5,0,''),(205.1,6.5,3.5,''),(205.1,3.2,3.5,'Use'),
     (205.1,6.5,3.5,''),(193.58,6.5,0,''),(192.5,5.9,0,''),
     (166.5,5.9,0,''),(166.5,-17.5,0,'End')]):
     a=mark('Walk%d'%index,(x,y,z))
+    if action in ('Approach','Collect','Cast','Roof','Shutter','Fuse','Brace','Cart','Porch'):
+        mark('Check'+action,(x,y,z))
     if action:a.set_editor_property('tags',['OpeningAuthor','Kit_Walk%d'%index,'Tap'+action])

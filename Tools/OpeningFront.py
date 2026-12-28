@@ -81,6 +81,17 @@ for y in (-1.6, 1.6):
 box((0, 0, 3.26), (.64, 3.63, .32))
 box((0, 0, 1.55), (.19, 3.15, 3.1), matte, True, key='Personnel')
 mesh('Trolley', (-1.10, 0, .01), 90, (1.65, 1.19, 1.1), True, key='Obstruction')
+# A heavy bin jams the casters. Behind it a pair of bins has been cinched
+# onto the cart and braced with strips torn from a shutter. All six parts
+# ride with the cart. Only the free-standing bin moves on the first pull.
+mesh('Cargo', (-2.04,.18,.01), 86, (1.14375,.76,1.069), True, key='Brace')
+mark('BraceEnd',(-2.04,3.04,.01),86)
+mesh('Cargo', (-1.112,.417,1.022), 94, (.598,.784,.733), True, key='Barricade0')
+mesh('Cargo', (-1.109,-.66,1.429), 84, (.576,.707,.626), True, key='Barricade1')
+box((-1.547,-.001,1.637),(2.47,.081,.163),pale,False,90,key='Barricade2',pitch=-15)
+box((-1.634,-.091,1.623),(2.283,.078,.139),iron,False,90,key='Barricade3',pitch=17)
+box((-1.125,-.639,2.185),(.811,.062,.032),iron,False,3,key='Barricade4')
+box((-1.674,-.639,1.769),(.049,.062,.844),iron,False,3,key='Barricade5')
 mark('Outside', (-.58, 0, 0), 180)
 # The caster scuffs precede the player and continue into the clear pocket.
 for x in (-1.46, -.74):
@@ -107,74 +118,121 @@ tube_run([(-.45,-2.12,1.221),(-.465,-2.12,1.221)],.117,ochre)
 for y in (-2.414,-1.826):
     for z in (1.142,1.19,1.238,1.286):
         small((-.391,y,z),(.03,.091,.012),iron)
-# The outer run dips where two saddles have come loose. The second line
-# disappears into the masonry through its own compression gland.
-for y in (-2.28,-2.4,-9.86,-10.07):
-    small((-.31,y,.997 if y > -6 else .76),(.11,.085,.133),iron)
+# The call station terminates at the nearest pull box. Its buried feeder
+# only reappears in sections among the service lines in the adjacent wing.
+for y in (-2.28,-2.4):
+    small((-.31,y,.997),(.11,.085,.133),iron)
 tube_run([(-.311,-2.4,1.02),(-.311,-2.4,.745),(-.311,-2.53,.61),
-          (-.311,-9.7,.61),(-.311,-9.86,.75),(-.311,-9.86,.85)],.058,iron)
+          (-.311,-4.18,.61),(-.311,-4.3,.73),(-.311,-4.3,.85)],.058,iron)
 tube_run([(-.32,-2.28,1.02),(-.32,-2.28,.617),(-.32,-2.33,.532),
-          (-.32,-2.44,.47),(-.32,-4.76,.47),(-.42,-5.7,.314),
-          (-.44,-6.12,.31),(-.32,-7.16,.47),(-.32,-9.85,.47),
-          (-.32,-10,.525),(-.32,-10.07,.624),(-.32,-10.07,.87)],.061,ochre)
-for y in (-2.59,-3.69,-4.73,-7.21,-8.34,-9.53):
+          (-.32,-2.44,.47),(-.32,-4.16,.47),(-.32,-4.41,.57),(-.32,-4.41,.93)],.055,ochre)
+for y in (-2.59,-3.69):
     small((-.296,y,.538),(.149,.061,.259))
     for z in (.419,.65):
         small((-.379,y,z),(.026,.029,.029),pale)
-for y in (-3.57,-6.04,-8.33):
-    point((-.98,y,1.15),amber,.65,2.88)
+small((-.318,-4.349,1.119),(.2,.452,.586),iron)
+small((-.425,-4.349,1.119),(.036,.395,.535),matte)
+for z in (.907,1.329):
+    for y in (-4.501,-4.196):
+        small((-.451,y,z),(.023,.026,.026),iron)
+mesh('UtilityRun',(-.25,-7.72,1.95),180,(.62,1.024,.83))
+for y in (-4.36,-4.47):
+    tube_run([(-.331,y,1.381),(-.331,y,2.36),(-.331,y-.266,2.61),(-.331,-6.5,2.61)],.047,iron)
+for y in (-5.85,-8.92):
+    mesh('Extractor',(-.256,y,.458),180,(.86,.89,.839))
+zone('01 Yard/Switch house - main cutout')
 # Folded enclosure. The inner plate sits proud of the wall ribs. Leave a
 # gasket recess between the rim and the moving door, with no flush faces.
 enamel='/Game/Kits/Entry/M_Switchgear'
-box((-.227,-10.04,1.46),(.118,1.02,1.33),iron,False,180,key='EntrancePower')
-for y in (-10.55,-9.53):
+box((-.227,-17.35,1.46),(.118,1.02,1.33),iron,False,180,key='EntrancePower')
+for y in (-17.86,-16.84):
     small((-.359,y,1.463),(.359,.061,1.247),iron)
     small((-.544,y,1.463),(.009,.039,1.244),binder)
 for z in (.808,2.12):
-    small((-.359,-10.04,z),(.359,1.081,.066),iron)
-    small((-.544,-10.04,z),(.009,1.062,.041),binder)
-small((-.375,-10.04,2.192),(.57,1.2,.059),iron,pitch=6)
+    small((-.359,-17.35,z),(.359,1.081,.066),iron)
+    small((-.544,-17.35,z),(.009,1.062,.041),binder)
+small((-.375,-17.35,2.192),(.57,1.2,.059),iron,pitch=6)
 # Hinge at the left jamb. The door and its hardware turn as one rigid leaf.
-mark('CoverHinge',(-.589,-10.553,1.459))
-box((-.589,-10.04,1.459),(.074,1.025,1.322),enamel,False,key='FuseCover')
-box((-.674,-9.675,1.433),(.103,.061,.295),iron,False,key='CoverGrip')
-box((-.631,-10.08,1.677),(.018,.317,.243),ochre,False,key='CoverPlate')
-for i,(y,z,a) in enumerate(((-10.093,1.721,38),(-10.081,1.683,90),(-10.068,1.644,38))):
+mark('CoverHinge',(-.589,-17.863,1.459))
+box((-.589,-17.35,1.459),(.074,1.025,1.322),enamel,False,key='FuseCover')
+box((-.674,-16.985,1.433),(.103,.061,.295),iron,False,key='CoverGrip')
+box((-.631,-17.39,1.677),(.018,.317,.243),ochre,False,key='CoverPlate')
+for i,(y,z,a) in enumerate(((-17.403,1.721,38),(-17.391,1.683,90),(-17.378,1.644,38))):
     b=box((-.642,y,z),(.011,.026,.097),iron,False,key='Bolt%d'%i)
     b.set_actor_rotation(R(roll=a),False)
 for z in (1.016,1.901):
-    tube_run([(-.44,-10.549,z),(-.593,-10.549,z)],.072,iron)
-    tube_run([(-.591,-10.549,z-.078),(-.591,-10.549,z+.078)],.081,iron)
-    tube_run([(-.444,-10.549,z-.078),(-.444,-10.549,z+.078)],.081,iron)
-for y in (-10.424,-9.656):
+    tube_run([(-.44,-17.859,z),(-.593,-17.859,z)],.072,iron)
+    tube_run([(-.591,-17.859,z-.078),(-.591,-17.859,z+.078)],.081,iron)
+    tube_run([(-.444,-17.859,z-.078),(-.444,-17.859,z+.078)],.081,iron)
+for y in (-17.734,-16.966):
     for z in (1.022,1.272,1.522,1.772):
         tube_run([(-.281,y,z),(-.303,y,z)],.161,binder)
         tube_run([(-.302,y,z),(-.384,y,z)],.126,paper)
         tube_run([(-.357,y,z),(-.372,y,z)],.146,paper)
         tube_run([(-.382,y,z),(-.41,y,z)],.087,iron)
         tube_run([(-.41,y,z),(-.418,y,z)],.042,binder)
-    tube_run([(-.298,y,1.807),(-.298,y,1.917),(-.298,-10.04,1.978)],.032,ochre)
-small((-.318,-10.04,1.46),(.073,.522,.794),enamel)
-for y in (-10.248,-9.832):
+    tube_run([(-.298,y,1.807),(-.298,y,1.917),(-.298,-17.35,1.978)],.032,ochre)
+small((-.318,-17.35,1.46),(.073,.522,.794),enamel)
+for y in (-17.558,-17.142):
     for z in (1.122,1.792):
         tube_run([(-.354,y,z),(-.364,y,z)],.032,iron)
         small((-.369,y,z),(.006,.021,.005),paper)
-for y in (-10.17,-9.91):
+for y in (-17.48,-17.22):
     small((-.378,y,1.46),(.051,.063,.583),iron)
     for z in (1.164,1.759):
         small((-.407,y,z),(.108,.076,.045),paper)
-box((-.46,-10.04,1.28),(.14,.37,.11),ochre,False,180,key='BreakerHandle')
-small((-.295,-10.04,1.002),(.056,.514,.14),iron)
-for y in (-10.15,-10.04,-9.93):
+box((-.46,-17.35,1.28),(.14,.37,.11),ochre,False,180,key='BreakerHandle')
+small((-.295,-17.35,1.002),(.056,.514,.14),iron)
+for y in (-17.46,-17.35,-17.24):
     small((-.34,y,1.008),(.066,.065,.044),paper)
-point((-1.15,-10.18,1.96),amber,2.1,3.54)
+point((-1.15,-17.49,1.96),amber,1.34,2.76)
 
 zone('02 Personnel/Abandoned shift')
 floor(0,12,-8,5,0)
 floor(0,12,-8,5,4.4,'M_Steel')
 for y in (-8,5):
     wall(0,y,12,y,0,4.2)
-wall(12,-8,12,5,0,4.2)
+# Locked fire door. The perforation passes through both the frame and
+# the leaf; a separate collision slab prevents crawling or vaulting through.
+wall(12,-8,12,.421,0,4.2)
+wall(12,1.859,12,5,0,4.2)
+wall(12,.421,12,1.859,2.45,1.75)
+block((12,1.14,1.224),(.154,1.44,2.448))
+small((11.981,1.14,.663),(.134,1.34,1.31))
+small((11.981,1.14,2.128),(.134,1.34,.496))
+for y in (.676,1.604):
+    small((11.981,y,1.599),(.134,.412,.562))
+for y in (.428,1.852):
+    small((11.916,y,1.226),(.253,.126,2.452),iron)
+    small((11.793,y,1.225),(.03,.064,2.406),pale)
+small((11.916,1.14,2.431),(.249,1.553,.126),iron)
+for z in (1.31,1.896):
+    small((11.901,1.14,z),(.122,.623,.059),iron)
+for y in (.862,1.418):
+    small((11.901,y,1.603),(.122,.058,.614),iron)
+for y in (.997,1.282):
+    small((12.023,y,1.605),(.018,.012,.558),iron)
+for z in (.267,1.329,2.146):
+    tube_run([(11.824,.539,z-.075),(11.824,.539,z+.075)],.056,iron)
+small((11.893,1.638,1.093),(.063,.132,.304),iron)
+tube_run([(11.86,1.627,1.134),(11.749,1.627,1.134),(11.749,1.39,1.134)],.031,pale)
+small((11.883,1.14,.197),(.064,1.227,.282),iron)
+mark('InnerDoor',(11.925,1.14,1.61),180)
+# Beyond the glass a fallen load bears against the jamb. Leave a narrow
+# glimpse of the continuation on the left of the top crate.
+floor(12,16,-.72,3,0)
+floor(12,16,-.72,3,3.59,matte)
+for y in (-.72,3):
+    wall(12,y,16,y,0,3.39)
+wall(16,-.72,16,3,0,3.39)
+mesh('Cargo',(12.764,1.055,0),83,(1.13,1.01,1),solid=True)
+mesh('Cargo',(12.888,1.568,1.16),99,(.813,.85,.835),solid=True)
+mesh('Trolley',(14.138,.334,0),68,solid=True)
+mesh('RibPanel',(15.879,1.14,0),180,(1,1,.837))
+small((12.227,1.102,1.093),(2.231,.123,.149),binder,90,pitch=32)
+point((12.264,.809,2.282),amber,2.04,2.135)
+point((14.905,.56,2.26),cold,.66,3.05)
+point((10.684,1.075,2.847),mint,1.192,3.93)
 wall(5,-8,5,-3,0,4.2)
 for y in (-6,-5.07,-4.14,-3.21):
     locker(11.25,y,0,180)
@@ -182,7 +240,7 @@ for y in (-6.22,-5.29,-4.36):
     locker(.7,y,0,0)
 mesh('UtilityRun',(6,-7.89,2.7),90)
 mesh('UtilityRun',(3.17,4.86,2.77),-90)
-mesh('Extractor',(11.86,-1.7,2.35),180)
+mesh('Extractor',(11.86,-1.7,2.35),180,(1,1,.93))
 for y in (-6.6,-4.7):
     mesh(field+'ToolCabinet',(7.1,y,0),180,solid=True)
 prop('Flask',(7.1,-6.6,.85))
@@ -228,11 +286,11 @@ def bench(x,y,length):
         small((x,yy,.032),(.52,.136,.052))
 bench(9.34,-4.886,3.53)
 bench(2.62,-5.63,2.78)
-bench(11.21,2.06,3.54)
-for y in (.83,1.63,2.43,3.23):
+bench(11.21,3.405,2.38)
+for y in (2.53,3.086,3.643,4.2):
     small((11.78,y,1.77),(.242,.056,.055))
     small((11.674,y,1.831),(.058,.058,.154),iron)
-small((11.814,2.06,1.76),(.122,3.55,.233),pale)
+small((11.814,3.405,1.76),(.122,2.38,.233),pale)
 mesh('Trolley',(9.39,3.68,0),-17,solid=True)
 prop('Flask',(11.21,2.92,.601))
 prop('EnamelCup',(9.34,-6.2,.571))
@@ -279,10 +337,10 @@ small((9.16,-3.67,.53),(.02,.42,.264),binder,9,pitch=-17)
 small((9.35,-3.7,.68),(.205,.19,.015),paper,12)
 prop('Tin',(9.39,-3.22,.583))
 # Faded local noticeboard and the bare hooks above the south bench.
-small((11.804,2.1,2.676),(.117,3.55,1.273),iron)
-small((11.726,2.1,2.676),(.061,3.396,1.146),binder)
-for i in range(8):
-    yy=.703+.391*i
+small((11.804,3.405,2.676),(.117,2.38,1.273),iron)
+small((11.726,3.405,2.676),(.061,2.278,1.146),binder)
+for i in range(5):
+    yy=2.553+.426*i
     zz=2.69+.173*sin(i*8)
     if i==4:continue
     small((11.683,yy,zz),(.015,.312,.447),paper)
@@ -290,8 +348,8 @@ for i in range(8):
         small((11.67,yy,zz+.121-.048*j),(.008,.225 if j else .16,.016 if j else .032),iron)
     small((11.65,yy,zz+.205),(.024,.022,.02),ochre)
 for i in range(2):
-    small((11.677,2.26,2.817-i*.366),(.009,.141,.032),paper)
-point((10.15,1.71,2.89),amber,.64,4)
+    small((11.677,4.268,2.817-i*.366),(.009,.141,.032),paper)
+point((10.15,3.34,2.89),amber,.64,4)
 # A torn-off interior grille leans away from the door. Wear on the jamb
 # and a shifted cart are the only clues to the failed evacuation.
 for y in (-1.6,1.6):
@@ -377,11 +435,46 @@ for lo,hi in ((4.3,8.5),(9.72,16)):
         small((x,(lo+hi)/2,3.76),(.16,hi-lo,.146))
 # Low tread back onto the stair from the adjacent fan-house roof.
 box((-3.42,15.28,3.763),(.51,1.39,.166),matte)
-# Recessed floor-break edges and exposed flanges.
-for y in (8.47,9.75):
-    small((-1.75,y,3.92),(2.72,.071,.18),iron)
-    for x in (-2.96,-2.52,-2.08,-1.64,-1.20,-.76):
-        small((x,y,4.007),(.061,.074,.009),pale)
+# The hanging bay came down unevenly. Bent metal remains below the tread
+# plane and off the capsule channel. Preserve the full 1.22 m jump.
+for i,(x,length,angle) in enumerate(((-2.951,.65,68),(-2.624,.93,82),
+        (-2.299,1.159,76),(-1.973,.762,66),(-1.642,.481,54),
+        (-1.316,.337,36),(-.987,.171,44),(-.664,.862,77),(-.342,.741,65))):
+    half=length*.5
+    dy=half*cos(radians(angle))
+    dz=half*sin(radians(angle))
+    small((x,8.483+dy,3.926-dz),(length,.31,.095),matte,90,-angle)
+    small((x,8.475+dy,3.959-dz),(length,.032,.066),iron,90,-angle)
+    small((x,8.479+2*dy,3.923-2*dz),(.068,.257,.056),pale,90,-angle)
+    # Opposite edge tore upwards under tension and folded back underneath.
+    small((x,9.641,3.791-(i%3)*.033),(.328,.302,.117),pale,90,25+(i%3)*12)
+    if i%2:
+        small((x,9.771,3.965),(.142,.044,.027),iron,90,4)
+for x in (-2.91,-.611):
+    tube_run([(x,8.28,3.762),(x,8.843,3.435),(x+.07,9.07,2.184),
+              (x+.18,8.618,1.728)],.108,iron)
+    tube_run([(x,9.873,3.739),(x-.11,9.511,3.521),(x+.017,9.33,3.083)],.107)
+# The outer handrail twisted out with its last post. Keep its silhouette
+# outside the running lane even where it bends back towards the parapet.
+for z in (4.549,5.013):
+    tube_run([(-3.13,8.387,z),(-3.24,8.668,z-.059),(-3.394,8.864,z-.53),
+              (-3.504,8.814,z-1.024),(-3.658,8.518,z-1.55)],.054,iron)
+    tube_run([(-3.119,9.769,z),(-3.271,9.541,z+.033),(-3.37,9.389,z-.101)],.053,iron)
+tube_run([(-3.72,8.598,3.411),(-3.504,8.814,3.071),(-3.449,8.22,2.817)],.056)
+tube_run([(-.353,7.88,4.113),(-.36,8.456,3.828),(-.433,8.948,2.88),
+          (-.51,9.224,2.833),(-.46,9.788,3.833)],.039,ochre)
+for x,y,a in ((-3.49,8.677,17),(-2.277,8.811,-21),(-3.15,9.13,-38)):
+    small((x,y,.081),(.94,.274,.082),matte,a,5)
+    small((x+.08,y+.065,.132),(.166,.074,.025),iron,a,7)
+# Lacing and sheet metal below the broken bay were ripped out with it.
+for x,y,z,a in ((-.398,7.963,6.884,13),(-.289,9.08,6.451,-8),(-.217,9.727,5.874,6)):
+    small((x,y,z),(.076,.659,1.714),pale,0,a)
+    for off in (-.215,0,.215):
+        small((x-.058,y+off,z),(.068,.037,1.676),iron,0,a)
+for a,b in (((-.38,7.74,7.92),(-.79,8.37,7.606)),
+            ((-.79,8.37,7.606),(-.72,8.862,7.178)),
+            ((-.72,8.862,7.178),(-.938,8.789,6.601))):
+    tube_run([a,b],.087,iron)
 rail(-3.14,4.34,-.38,4.34,4)
 floor(-3.91,-.1,13.99,16.4,8,matte)
 floor(-1.54,-.1,10.38,13.99,8,matte)

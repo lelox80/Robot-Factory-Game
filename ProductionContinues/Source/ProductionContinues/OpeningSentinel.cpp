@@ -104,6 +104,15 @@ bool FOpeningSentinel::Setup(FFactoryGame& Game, AActor* Body, const TArray<FVec
     {
         UStaticMesh* Mesh = Game.Asset<UStaticMesh>(TEXT("/Game/Breach/SM_A_")+Name);
         if (!Mesh) return false;
+        // All links use the same floor pivot. Bend the two rigid assemblies
+        // about their lower sockets, keeping boots, hips and knees planted.
+        if (bHunter && (Name==TEXT("Spine") || Name==TEXT("Neck")))
+        {
+            const FBox Bounds = Mesh->GetBoundingBox();
+            FVector& Pivot = Name==TEXT("Spine") ? WaistPivot : NeckPivot;
+            Pivot = Bounds.GetCenter();
+            Pivot.Z = Bounds.Min.Z;
+        }
         Meshes.Add(Mesh);
     }
     Game.LoadSounds(TEXT("Breach"),{"Latch","Hammer_1"});
@@ -218,10 +227,10 @@ bool FOpeningSentinel::HasSearchlight() const
         Lens.IsValid() && Lens->IsVisible() && Halo.IsValid() && Halo->IsRegistered();
 }
 
-void FOpeningSentinel::UpdateOptics()
+void FOpeningSentinel::UpdateOptics(double WakePitch, double WakeYaw)
 {
     if (!Beam.IsValid() || !Lens.IsValid() || !Halo.IsValid()) return;
-    if (State==EState::Idle)
+    if (State==EState::Idle || (IsWaking() && WakeTime<.22))
     {
         Beam->SetVisibility(false);
         Halo->SetVisibility(false);
@@ -229,14 +238,18 @@ void FOpeningSentinel::UpdateOptics()
         return;
     }
 
-    const bool Alert = IsChasing();
+    // A cold sweep reaches the terminal, then the short red pursuit beam
+    // takes over before the first step. No extra light or shadow caster.
+    const bool Alert = IsChasing() || (IsWaking() && WakeTime>=1.72);
     UMaterialInterface* Glass = Alert ? AlarmGlass.Get() : StandbyGlass.Get();
     if (!Beam->IsVisible() || Lens->GetMaterial(0)!=Glass)
     {
         const FLinearColor Tint = Alert ? FLinearColor(1.f,.135f,.04f) : FLinearColor(.43f,.89f,1.f);
         Lens->SetMaterial(0,Glass);
         Beam->SetLightColor(Tint);
-        Beam->SetIntensity(Alert ? 5.2f : 3.85f);
+        const bool Sweep = IsWaking() && !Alert;
+        Beam->SetAttenuationRadius(Sweep ? 2170.f : 1390.f);
+        Beam->SetIntensity(Sweep ? 7.4f : (Alert ? 5.2f : 3.85f));
         Halo->SetLightColor(Tint);
     }
 
@@ -244,7 +257,8 @@ void FOpeningSentinel::UpdateOptics()
     // current heading in pursuit. The origin still follows the moving lens.
     const double T = G->Time*1.65+FMath::DegreesToRadians(HomeYaw);
     const double Scan = Alert ? 0. : 5.*FMath::Sin(T);
-    const FRotator Aim(Alert ? -10. : -14.+1.8*FMath::Sin(T*.73),Yaw+Scan,0);
+    const FRotator Aim = IsWaking() ? FRotator(-10.+WakePitch,Yaw+WakeYaw,0) :
+        FRotator(Alert ? -10. : -14.+1.8*FMath::Sin(T*.73),Yaw+Scan,0);
     const FVector From = Feet+FVector(0,0,162);
     const FVector Origin = Lens->GetComponentLocation()+Aim.Vector()*5.;
     FHitResult Hit;
@@ -280,18 +294,29 @@ void FOpeningSentinel::Stop()
     State = EState::Idle;
     bSeeing = bDirect = bConfirmed = false;
     Path.Reset();
-    Memory = Stalled = Repath = StrideBlend = RunBlend = 0;
+    WakeTime = Memory = Stalled = Repath = StrideBlend = RunBlend = 0;
     Strike = -1;
     if (Marker.IsValid()) Pose();
 }
 
 void FOpeningSentinel::Activate(bool bAlert)
 {
-    if (!G || !Marker.IsValid()) return;
+    if (!G || !Marker.IsValid() || IsWaking()) return;
     if (State == EState::Idle)
     {
-        State = EState::Patrol;
         Sense = Repath = 0;
+        if (bFast && bAlert && !G->bPeaceful)
+        {
+            // Remember only where the release was pressed. The player can
+            // move or hide freely before normal perception starts.
+            Last = G->Pawn->GetActorLocation()-FVector(0,0,G->Pawn->GetSimpleCollisionHalfHeight());
+            State = EState::Waking;
+            WakeTime = 0;
+            if (!G->Sounds.Contains("Wake")) Sound("Latch",.97f,.77f);
+            Pose();
+            return;
+        }
+        State = EState::Patrol;
     }
     if (bAlert && !G->bPeaceful)
         Track(G->Pawn->GetActorLocation()-FVector(0,0,G->Pawn->GetSimpleCollisionHalfHeight()),true);
@@ -303,6 +328,28 @@ void FOpeningSentinel::Pose()
     // Breach exports face +Y. Blend by distance so different pursuit speeds
     // preserve a planted foot, then layer a short, readable strike over the pose.
     const FTransform Root(FRotator(0,Yaw-90,0),Feet+FVector(0,0,1));
+    FTransform Torso, Head;
+    double Pitch = 0., Scan = 0.;
+    if (IsWaking())
+    {
+        // The support releases, the spine rises in two strokes and the head
+        // sights the last known position. All offsets settle before pursuit.
+        const double T = WakeTime;
+        const double Drop = Factory::Smooth(T,.05,.33);
+        const double Rise = .65*Factory::Smooth(T,.57,.91)+.35*Factory::Smooth(T,1.02,1.39);
+        const double Focus = Factory::Smooth(T,1.04,1.48)-Factory::Smooth(T,1.86,2.32);
+        const double Bend = -15.*(Drop-Rise);
+        const double Tilt = -19.*(Drop-Factory::Smooth(T,.82,1.38))+6.*Focus;
+        const double TargetYaw = FMath::FindDeltaAngleDegrees(Yaw,(Last-Feet).Rotation().Yaw);
+        Scan = -12.*(Drop-Factory::Smooth(T,.79,1.34))+FMath::Clamp(TargetYaw,-45.,45.)*Focus;
+        Pitch = Bend+Tilt;
+        // The exported head faces local +Y. Rotation about +X raises it.
+        const FQuat SpineTurn(FVector::ForwardVector,FMath::DegreesToRadians(Bend));
+        const FQuat Look = FRotator(0,Scan,0).Quaternion() *
+            FQuat(FVector::ForwardVector,FMath::DegreesToRadians(Tilt));
+        Torso = FTransform(SpineTurn,WaistPivot-SpineTurn.RotateVector(WaistPivot));
+        Head = FTransform(Look,NeckPivot-Look.RotateVector(NeckPivot))*Torso;
+    }
     const auto Sample = [this](const TArray<FOpeningMotion::FPose>& Cycle, int32 I)
     {
         const double Frame = Phase*Cycle.Num();
@@ -316,6 +363,13 @@ void FOpeningSentinel::Pose()
         auto* Part = Parts[I].Get();
         if (!Part) continue;
         FTransform Joint = FTransform::Identity;
+        if (IsWaking())
+        {
+            const FString& Name = Clips->Joints[I];
+            if (Name==TEXT("Head") || Name==TEXT("Neck")) Joint = Head;
+            else if (Name.StartsWith(TEXT("Spine")) || Name.EndsWith(TEXT("Arm")) ||
+                     Name.EndsWith(TEXT("Hand"))) Joint = Torso;
+        }
         if (StrideBlend>0)
         {
             FTransform BodyPose = Sample(RunBlend>=1 ? Clips->Run : Clips->Walk,I);
@@ -334,7 +388,7 @@ void FOpeningSentinel::Pose()
         const FTransform Transform = Joint*Root;
         Part->SetWorldLocationAndRotation(Transform.GetLocation(),Transform.GetRotation());
     }
-    UpdateOptics();
+    UpdateOptics(Pitch,Scan);
 }
 
 void FOpeningSentinel::Sound(FName Key, float Volume, float Pitch)
@@ -374,7 +428,7 @@ void FOpeningSentinel::Track(FVector Point, bool bChase)
         // A fresh visual acquisition is a distinct event, once per pursuit.
         if (bChase && bSeeing && G->Sounds.Contains("Lock"))
             Sound("Lock",.67f);
-        else if (bChase && (bSeeing || !G->Sounds.Contains("Wake")))
+        else if (bChase && !IsWaking() && (bSeeing || !G->Sounds.Contains("Wake")))
             Sound("Latch",.5f,.77f);
     }
     if (bSeeing) bConfirmed = true;
@@ -385,7 +439,7 @@ void FOpeningSentinel::Track(FVector Point, bool bChase)
 
 void FOpeningSentinel::HearImpact(FVector Point)
 {
-    if (!G || G->bPeaceful || State==EState::Idle || bSeeing || Strike>=0) return;
+    if (!G || G->bPeaceful || State==EState::Idle || IsWaking() || bSeeing || Strike>=0) return;
     if (FVector::DistSquared(Feet,Point)>1800.*1800.) return;
     Point.Z = Feet.Z;
     Track(Point,false);
@@ -393,6 +447,9 @@ void FOpeningSentinel::HearImpact(FVector Point)
 
 void FOpeningSentinel::Resume()
 {
+    // Peaceful mode can interrupt the cold sweep before it turns red.
+    // Reinitialise the patrol beam even though its glass is also blue.
+    if (IsWaking() && Beam.IsValid()) Beam->SetVisibility(false);
     State = EState::Patrol;
     bConfirmed = false;
     Memory = Stalled = Repath = 0;
@@ -583,6 +640,14 @@ bool FOpeningSentinel::Tick(double Dt, bool bLit, bool bHidden)
     const bool Detect = !bHidden && !G->bPeaceful && !G->HasDied();
     Cooldown = FMath::Max(0.,Cooldown-Dt);
     if (G->bPeaceful && State!=EState::Patrol) Resume();
+    if (IsWaking())
+    {
+        // No sensing, movement, footfalls or damage during the warning.
+        WakeTime += Dt;
+        if (WakeTime>=2.35) Track(Last,true);
+        Pose();
+        return false;
+    }
     if (!Detect)
     {
         bSeeing = false;

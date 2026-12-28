@@ -17,13 +17,18 @@ def pipe(points, diameter=.14, mat='M_Steel'):
              material=mat, pitch=degrees(atan2(z,run))-90)
 
 
-def end_wing(x,y1,y2,top):
+def end_wing(x,y1,y2,top,personnel=False):
     # Three weather-facing walls, sealed cap and ground slab. The existing
     # asphalt continues under the slab and the main elevation is preserved.
     wall(x,y1,x,y2,0,top)
     wall(x,y1,-.08,y1,0,top)
-    wall(x,y2,-.08,y2,0,top)
-    floor(x,-.08,y1,y2,.09)
+    if personnel:
+        wall(x,y2,-8.23,y2,0,top)
+        wall(-5.79,y2,-.08,y2,0,top)
+        wall(-8.23,y2,-5.79,y2,2.944,top-2.944)
+    else:
+        wall(x,y2,-.08,y2,0,top)
+    floor(x,-.08,y1,y2,.035 if personnel else .09)
     floor(x-.14,.01,y1-.14,y2+.14,top+.19,'M_Steel')
     trim((x-.16,(y1+y2)/2,top+.12),(.15,y2-y1+.43,.33))
     for edge in (y1-.14,y2+.14):
@@ -44,14 +49,19 @@ def intake(x,y,z,angle,w,h):
 
 zone('01 Yard/Inbound dock')
 # A complete loading spur behind the side bays, tied into the works.
-end_wing(-13.5,-20.8,-11.92,8.36)
+end_wing(-13.5,-20.8,-11.92,8.36,personnel=True)
 for x in (-13.46,-9.16,-4.86):
     mesh('Pier600',(x,-11.805,.04),90,(.62,.62,1.37))
     box((x,-11.796,1.12),(.69,.57,2.24))
     trim((x,-11.79,2.265),(.748,.61,.104),iron)
 for i,x in enumerate((-11.31,-7.01,-2.71)):
-    mesh('RibPanel',(x,-11.805,.32),90,(1,1.205,.82))
-    trim((x,-11.765,.19),(3.69,.2,.34))
+    if i == 1:
+        for xx in (-8.511,-5.509):
+            mesh('RibPanel',(xx,-11.805,.164),90,(1,.162,.823))
+        trim((x,-11.794,3.226),(3.34,.096,.548))
+    else:
+        mesh('RibPanel',(x,-11.805,.32),90,(1,1.205,.82))
+        trim((x,-11.765,.19),(3.69,.2,.34))
     trim((x,-11.735,3.636),(3.78,.27,.15),iron)
     mesh('UtilityRun',(x,-11.806,3.76),90,(.61,.621,.87))
     # Recessed clerestory with one weak light in the inboard bay.
@@ -117,6 +127,105 @@ lamp((-15.32,-16.29,6.173),cold,3.47,10,39,4,-68)
 trim((-8.03,-11.706,3.54),(.23,.693,.154))
 lamp((-8.03,-11.553,3.226),cold,2.45,8.3,46,3,-54)
 point((-5.46,-11.447,3.16),cold,.66,5.94)
+
+# A narrow personnel hatch behind the old unloading bay. The surviving
+# ceramic plate carries the same lightning mark as the interior cabinet.
+zone('01 Yard/Switch house - service entrance')
+mark('FuseRoom',(-7.01,-11.92,0),-90)
+for x in (-8.215,-5.805):
+    box((x,-11.937,1.46),(.132,.411,2.92),iron)
+    trim((x,-11.716,1.46),(.082,.042,2.92),'M_Steel')
+    for z in (.312,1.424,2.654):
+        trim((x,-11.69,z),(.031,.027,.031),paper)
+trim((-7.01,-11.873,2.934),(2.553,.288,.114),iron)
+trim((-7.01,-11.843,.037),(2.272,.584,.038),iron)
+# The inner leaf was left at an angle. Its main face and cross braces
+# are visible from opposite sides on arrival and on the way back out.
+box((-8.463,-13.213,1.448),(.091,2.274,2.824),'M_Steel',True,-11)
+for z in (.317,1.582,2.553):
+    trim((-8.399,-13.218,z),(.052,2.156,.098),iron,-11)
+    trim((-8.528,-13.206,z),(.052,2.156,.098),iron,-11)
+trim((-8.588,-14.12,1.243),(.18,.044,.219),jacket,-11)
+trim((-5.468,-11.634,1.634),(.455,.071,.544),iron)
+trim((-5.468,-11.589,1.634),(.411,.025,.486),jacket)
+for x,z,ang in ((-5.497,1.736,45),(-5.468,1.635,0),(-5.426,1.53,54)):
+    trim((x,-11.562,z),(.184,.02,.048),iron,0,ang)
+
+zone('01 Yard/Switch house - transformer cells')
+# Each side has a real return and a passage. Keep the centre line from
+# the landing to the local switch clear for sprinting back in the dark.
+def transformer(x,y,h):
+    box((x,y,.196),(2.464,1.923,.322),'M_Steel')
+    box((x,y,h/2+.352),(1.857,1.343,h),iron)
+    for side in (-1,1):
+        for i in range(10):
+            trim((x+side*.968,y-.578+i*.127,.286+h*.5),(.362,.056,h-.35))
+        trim((x,y+side*.727,h/2+.396),(1.644,.149,h-.328),'M_Steel')
+    trim((x,y,h+.401),(2.218,1.655,.153),iron)
+    for j in range(3):
+        xx=x-.64+j*.64
+        pipe([(xx,y,h+.477),(xx,y,h+1.123)],.093,iron)
+        for t in range(4):
+            z=h+.557+t*.118
+            pipe([(xx,y,z),(xx,y,z+.064)],.23,paper)
+        pipe([(xx,y,h+1.124),(xx,y,h+1.51),(xx,y+.28,h+1.716),
+              (xx,y+.28,5.668)],.061,jacket if j==0 else iron)
+    trim((x,y+.28,5.748),(2.332,.435,.194))
+    for k in (-1,1):
+        pipe([(x+k*.99,y+.28,5.8),(x+k*.99,y+.28,8.34)],.043,iron)
+
+transformer(-10.844,-15.27,2.227)
+transformer(-4.279,-18.462,2.688)
+for y in (-14.99,-18.182):
+    trim((-6.752,y,5.746),(13.282,.197,.193),iron)
+    for x in (-12.767,-7.522,-.417):
+        pipe([(x,y,5.82),(x,y,8.31)],.046)
+for x in (-12.7,-8.2,-4.7,-1.834):
+    mesh('Pier600',(x,-20.304,.035),0,(.564,.564,1.36),True)
+for x in (-10.543,-5.574):
+    mesh('UtilityRun',(x,-20.69,2.377),90,(1,.805,1))
+    mesh('Extractor',(x,-20.66,4.114),90,(1,1.31,1.26))
+mesh('Cargo',(-12.316,-18.46,.035),7,solid=True)
+mesh('Cargo',(-12.304,-18.389,1.195),-3,solid=True)
+mesh('Trolley',(-9.272,-19.102,.035),-18,solid=True)
+mesh('RibPanel',(-13.39,-16.333,.035),0,(1,1.63,1.07))
+mesh('Breaker',(-13.19,-17.29,.735))
+mesh('Breaker',(-13.19,-16.05,.735))
+# Old switchgear lined up against the back of the front elevation.
+for x in (-5.023,-3.934,-2.845):
+    box((x,-12.734,1.304),(1.052,1.213,2.538),'M_Steel')
+    trim((x,-13.349,1.303),(.947,.039,2.408),iron)
+    for z in (.521,2.098):
+        for j in range(4):
+            trim((x,-13.392,z+j*.053),(.672,.034,.033),'M_Steel')
+    trim((x,-13.391,1.687),(.568,.052,.289))
+    trim((x,-13.424,1.688),(.484,.019,.204),paper)
+    trim((x+.304,-13.446,1.185),(.049,.166,.223),iron)
+for y in (-14.203,-19.589):
+    mesh('RibPanel',(-.114,y,.04),180,(1,.694,.842))
+    mesh('UtilityRun',(-.264,y,2.271),180,(.682,.32,.699))
+# Feeder rises from a cable trench, disappears behind the gear and
+# re-emerges above the single live branch. The lid sweeps to the left.
+for i,x in enumerate((-4.65,-4.347,-4.044)):
+    sy=-12.644-i*.159
+    sx=-.477+i*.09
+    pipe([(x,sy,2.574),(x,sy,3.238),(x+.218,sy,3.458),
+          (sx-.263,sy,3.458),(sx,sy-.291,3.458),(sx,-15.549,3.458)],
+         .067,iron if i != 2 else jacket)
+for i,y in enumerate((-17.18,-17.414)):
+    sx=-.297-i*.09
+    pipe([(sx,y,2.161),(sx,y,2.894),(sx,y+.321,3.233),
+          (sx,-15.668,3.233),(sx,-15.549,3.458)],.047,jacket if i==0 else iron)
+for z,y in ((.5,-17.35),(.61,-17.533)):
+    pipe([(-.342,y,.867),(-.342,y,z),(-.342,-19.01,z)],.054)
+for i in range(9):
+    trim((-1.501,-16.357-i*.245,.045),(1.254,.223,.015),iron)
+mesh('Breaker',(-.246,-14.104,.562),180,scale=(.75,.841,.931))
+prop('Tin',(-12.129,-18.478,2.431))
+dust((-6.72,-16.44,2.742),(12.48,7.89,5.37))
+hang(-7.011,-14.429,3.271,8.36,cold,3.11,radius=6.85,shadow=True)
+hang(-2.87,-16.354,3.43,8.36,amber,2.972,radius=6.41)
+point((-10.68,-17.17,3.436),mint,.68,5.67)
 
 # The gallery sits only 32 cm above this continuous roof, with no shaft
 # behind its inner edge. The open return by the tower reaches the gallery.

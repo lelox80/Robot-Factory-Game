@@ -60,11 +60,21 @@ def asset(name):
     a=u.load_asset(name if name.startswith('/') else kit+name)
     assert a,name
     return a
+def supply_bus(p):
+    # The roof bridge has its own motion relays. Workshop and high bay keep their circuits.
+    if folder=='03 Facade/Enclosed bridge':
+        return 'Bridge%d'%min(2,int(p[0]//11))
+    if folder.startswith(('01 Yard/','02 Personnel/','03 Facade/')) and folder not in (
+            '01 Yard/Tree line','01 Yard/Spur road','01 Yard/Outer perimeter','01 Yard/Storm'):
+        return 'YardCircuit'
+    return ''
+
 def actor(cls,label,p,yaw=0,pitch=0,tags=()):
     a=editor.spawn_actor_from_class(cls,vec(p),R(yaw=yaw,pitch=pitch))
     assert a,label
     a.set_actor_label(label)
     a.set_folder_path(folder)
+    if cls in (u.PointLight,u.SpotLight) and supply_bus(p):tags=[*tags,supply_bus(p)]
     a.set_editor_property('tags',['OpeningAuthor',*tags])
     return a
 def setmesh(c,name,mat,solid):
@@ -110,13 +120,14 @@ def finish():
         zone(group)
         # Older kits have no instancing permutation. Keep their authored materials
         # and emit those as ordinary actors without modifying any reference kit.
-        if (name in (works+'Sky',works+'Birch',works+'Car') or name.startswith('/Game/Kits/ShiftDesk/') or
+        if ((name=='StripLight' and supply_bus(items[0][0])) or name in (works+'Sky',works+'Birch',works+'Car') or name.startswith('/Game/Kits/ShiftDesk/') or
                 (not mat and any(slot.material_interface and slot.material_interface.get_name()=='M_Foundry'
                                  for slot in asset(name).get_editor_property('static_materials'))) or
                 name.startswith('/Game/Kits/Field/') or name.startswith('/Game/Factory/') or
                 mat==tube or (mat and mat.startswith('/Game/Factory/'))):
             for p,yaw,pitch,scale in items:
-                a=actor(u.StaticMeshActor,name.split('/')[-1],p,yaw,pitch)
+                bus=supply_bus(p) if name=='StripLight' or mat==tube else ''
+                a=actor(u.StaticMeshActor,name.split('/')[-1],p,yaw,pitch,[bus] if bus else [])
                 setmesh(a.static_mesh_component,name,mat,solid)
                 a.set_actor_scale3d(V(*scale))
             continue
