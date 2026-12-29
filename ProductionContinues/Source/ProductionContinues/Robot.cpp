@@ -119,25 +119,31 @@ bool FRobot::Setup(FFactoryGame &Owner, FHideouts &Hideouts)
         Game->LoadSounds(TEXT("Breach"), {Indexed(TEXT("Hammer_"), i), Indexed(TEXT("Metall_Gehen_"), i),
                                           Indexed(TEXT("Metall_Rennen_"), i)});
     bTest = FParse::Param(FCommandLine::Get(), TEXT("BreachTest"));
+    // Workshop starts safe. Replaying a breach keeps the operator's F1 choice.
+    if (Owner.Scenario == "Workshop") Owner.bPeaceful = true;
     Reset();
     return true;
 }
+void FRobot::ClearIntent()
+{
+    CancelSearch();
+    Path.Reset();
+    RouteIndex = INDEX_NONE;
+    bCaught = bVisible = bHeard = false;
+    Vigilance = Memory = 0;
+}
 void FRobot::Reset()
 {
-    ReleaseControl();
-    CancelSearch();
-    Vigilance = 0;
-    bRunning = bVisible = bHeard = bCaught = bWalking = false;
-    Phase = Blend = Memory = Clock = 0;
+    if (bControlled) ReleaseControl();
+    else ClearIntent();
+    bRunning = bWalking = false;
+    Phase = Blend = Clock = 0;
     StepIndex = Stage = 0;
-    Frame = RouteIndex = -1;
-    Last.Reset();
+    Frame = -1;
     FVector Entry = Hinge.TransformPosition({68, 94.24, 0});
     Position = FVector2D(Entry);
     Floor = Entry.Z;
     Heading = FMath::DegreesToRadians(Hinge.Rotator().Yaw + 90);
-    Path.Reset();
-    Repath = 0;
     auto *Door = Game->Part("Bulkhead0");
     Door->GetStaticMeshComponent()->SetStaticMesh(Stages[0]);
     Door->SetActorTransform(Hinge);
@@ -171,11 +177,8 @@ bool FRobot::TakeControl()
         Door->GetStaticMeshComponent()->SetStaticMesh(Stages[Stage]);
         PoseDoor(Door, Frame);
     }
-    CancelSearch();
-    Path.Reset();
-    RouteIndex = INDEX_NONE;
-    bCaught = bVisible = bHeard = false;
-    Vigilance = Memory = Phase = Blend = 0;
+    ClearIntent();
+    if (!bWalking) Phase = Blend = 0;
     bRunning = bWalking = bControlled = true;
     MoveRig(0, 0, Heading, true);
 
@@ -190,8 +193,10 @@ void FRobot::ReleaseControl()
     if (!bControlled) return;
     if (bHidHead && IsValid(Game->Player))
         Game->Player->HiddenActors.RemoveSingle(Head);
-    // Advance will choose a fresh target and path from the last driven pose.
+    // Preserve the driven feet, heading and gait. The next AI tick must plan
+    // from here, even if a different station immediately takes over again.
     bControlled = bHidHead = false;
+    ClearIntent();
 }
 
 FTransform FRobot::SensorTransform() const

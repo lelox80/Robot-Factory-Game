@@ -1,6 +1,7 @@
 #include "WatchCamera.h"
 #include "FactoryGame.h"
 #include "LabSurface.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -15,11 +16,15 @@ constexpr float HorizontalFov = 78.f;
 constexpr int FeedWidth = 320, FeedHeight = 240;
 constexpr double SightRange = 1150.;
 constexpr const TCHAR* Paint = TEXT("/Game/Kits/Terminal/M_BenchEnamel");
+constexpr double CatchTime=.40, SettleTime=5.;
+const FVector Socket(-24,10,-4);
+const FLinearColor Sheath(.024f,.024f,.018f), Stripe(.61f,.29f,.038f);
 }
 
 void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
 {
     G = &Game;
+    Home = Origin;
     Aim = Facing;
     Lens = Origin + Facing.Vector()*37.;
     // Reuse a handful of lacquer colours across the housing, sleeve and visor.
@@ -46,7 +51,6 @@ void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
             Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
             Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
         }
-        Housing.Add(Actor);
         return Actor;
     };
 
@@ -69,14 +73,30 @@ void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
             ECC_Visibility,Trace) ? Contact.Distance : 310.;
         Build(Pivot+FVector(0,0,Rise*.5),{8,8,Rise},FRotator::ZeroRotator,Metal,false);
     }
-    Build(Pivot,{17,33,17},Facing,Metal,false);
+    auto* Swivel=Build(Pivot,{17,33,17},Facing,Metal,false);
+    Anchor=Pivot+Facing.RotateVector({0,17,0});
+    Leads.Init(Game,Anchor,FRotator::ZeroRotator);
+    auto* Arc=NewObject<UPointLightComponent>(Swivel,NAME_None,RF_Transient);
+    Arc->SetMobility(EComponentMobility::Movable);
+    Arc->SetCastShadows(false);
+    Arc->bUseInverseSquaredFalloff=false;
+    Arc->SetAttenuationRadius(147);
+    Arc->SetLightColor({.67f,.83f,1.f});
+    Arc->SetIntensity(0);
+    Arc->SetWorldLocation(Anchor+Facing.RotateVector({0,7,-9}));
+    Arc->RegisterComponent();
+    Flash=Arc;
     auto Part = [&](FVector Local, FVector Size, UMaterialInterface* Material, bool Solid=false, double Roll=0.)
     {
         const FRotator Angle(Facing.Pitch,Facing.Yaw,Facing.Roll+Roll);
-        return Build(Origin+Facing.RotateVector(Local),Size,Angle,Material,Solid);
+        auto* Piece=Build(Origin+Facing.RotateVector(Local),Size,Angle,Material,Solid);
+        if (!Housing.IsEmpty()) Piece->AttachToActor(Housing[0].Get(),FAttachmentTransformRules::KeepWorldTransform);
+        Housing.Add(Piece);
+        return Piece;
     };
-    Part({0,0,0},{42,28,24},Enamel,true);
+    Part({0,0,0},{42,28,24},Enamel,true)->Tags.Add("Sensor.CCTV");
     Part({-20,0,0},{6,28.5,24.5},Metal);
+    Part(Socket,{5,6,6},Brass);
     Part({5,0,13},{57,34,3},Enamel,true);
     Part({22,0,0},{4,27,23},Rubber,true);
     for (double Side : {-1.,1.})
@@ -99,6 +119,8 @@ void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
 void FWatchCamera::Reset()
 {
     bDamaged = false;
+    FallTime=0;
+    PoseDamage();
     SetPower(true);
 }
 
@@ -130,9 +152,79 @@ bool FWatchCamera::Impact(AActor* Hit)
         {
             bDamaged = true;
             SetPower(false);
+            PoseDamage();
             return true;
         }
     return false;
+}
+
+FVector FWatchCamera::BodyCenter() const
+{
+    return !Housing.IsEmpty() && Housing[0].IsValid() ? Housing[0]->GetActorLocation() : Home;
+}
+
+bool FWatchCamera::Dangling() const
+{
+    return bDamaged && FallTime>=CatchTime && !Housing.IsEmpty() && Housing[0].IsValid();
+}
+
+void FWatchCamera::PoseDamage()
+{
+    if (Housing.IsEmpty() || !Housing[0].IsValid()) return;
+    const FVector Across=FRotator(0,Aim.Yaw,0).RotateVector(FVector::RightVector);
+    const FVector Up=FVector::UpVector;
+    const double T=FMath::Max(0.,FallTime-CatchTime);
+    const double Fall=FMath::Min(1.,FallTime/CatchTime);
+    const double Damping=FMath::Exp(-1.06*T)*(1.-FMath::SmoothStep(4.,SettleTime,T+CatchTime));
+    // Swing about the fixed swivel. Gravity acts in world space even on rolled mounts.
+    const double Swing=.29*FMath::Cos(3.45*T)*Damping;
+    const FVector Down=Across*FMath::Sin(Swing)-Up*FMath::Cos(Swing);
+    const FQuat Rest=Aim.Quaternion();
+    const FQuat Hang=FQuat::FindBetweenNormals(Rest.RotateVector(Socket.GetSafeNormal()),-Down)*Rest;
+    const FQuat Twist(Down,.47*FMath::Sin(T*6.)*Damping);
+    const FQuat Head=FQuat::Slerp(Rest,Twist*Hang,Fall*Fall);
+    // A brief elastic rebound as the service loop takes the weight of the head.
+    const double Reach=56.+Socket.Size()-5.*FMath::Sin(20.*T)*FMath::Exp(-6.*T);
+    const FVector Center=FMath::Lerp(Home,Anchor+Down*Reach,Fall*Fall);
+    Housing[0]->SetActorLocationAndRotation(Center,Head);
+
+    Leads.ResetPieces();
+    const FVector End=Center+Head.RotateVector(Socket)-Anchor;
+    const FVector Bow=(Aim.RotateVector(FVector::RightVector)-Up).GetSafeNormal();
+    const double Slack=FMath::Sqrt(FMath::Max(0.,56.*56.-End.SizeSquared()));
+    FVector Last=FVector::ZeroVector;
+    for (int I=1;I<=10;++I)
+    {
+        const double U=I*.1;
+        const FVector Next=End*U+Bow*(Slack*1.77*U*(1.-U));
+        const FVector Overlap=(Next-Last).GetSafeNormal()*.22;
+        Leads.Rod(Last-Overlap,Next+Overlap,I==1 || I==10?2.45:1.85,I==2 || I==3 || I==9?Stripe:Sheath);
+        Last=Next;
+    }
+
+    LiveSparks=0;
+    const bool Arcing=bDamaged && FallTime<.56;
+    if (Flash.IsValid())
+    {
+        const double Pulse=FMath::Exp(-17.*FallTime)+.62*FMath::Exp(-FMath::Abs(FallTime-.14)*35.);
+        Flash->SetIntensity(Arcing?float(16.*Pulse):0.f);
+    }
+    if (!Arcing) return;
+    // Two short, repeatable sprays from the sheared contact, with incandescent tails.
+    FRandomStream Spray(721);
+    for (int I=0;I<24;++I)
+    {
+        const double Age=FallTime-(I<16?0.:.14);
+        const double Life=.23+.19*Spray.FRand();
+        const FVector Velocity=Spray.VRand()*208.+Aim.RotateVector({71,84,20});
+        if (Age<0 || Age>=Life) continue;
+        const FVector Tip=Velocity*Age-Up*(490.*Age*Age);
+        const FVector Trail=(Velocity-Up*(980.*Age))*(.044*(1.-Age/Life));
+        const double Width=1.48-.94*Age/Life;
+        Leads.Glow(Tip-Trail*.5,{Trail.Size(),Width,Width},
+            Age<Life*.72?TEXT("/Game/Factory/M_Filament"):TEXT("/Game/Factory/M_Stop"),Trail.Rotation());
+        ++LiveSparks;
+    }
 }
 
 void FWatchCamera::RefreshLamp()
@@ -208,6 +300,11 @@ UTextureRenderTarget2D* FWatchCamera::Feed() const
 
 void FWatchCamera::Update(double Dt, bool Concealed, bool ShowFeed)
 {
+    if (bDamaged && FallTime<SettleTime)
+    {
+        FallTime=FMath::Min(SettleTime,FallTime+Dt);
+        PoseDamage();
+    }
     if (!G || !Enabled()) return;
     const bool Visible = !Concealed && (CanSee(G->Pawn->GetPawnViewLocation()) ||
         CanSee(G->Pawn->GetActorLocation()));

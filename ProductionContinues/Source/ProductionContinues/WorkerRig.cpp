@@ -249,12 +249,15 @@ void FWorkerRig::Update(double Dt,bool Concealed,double Landing,double Bob)
     Camera(Height,Crawl,Low,Landing,Bob);
     const FVector Eye = G->Pawn->GetActorTransform().InverseTransformPosition(G->Camera->GetComponentLocation());
     const double Clearance = FMath::Lerp(FMath::Lerp(26.,52.,Low),12.,Crawl);
-    double Shift = Third ? 0 : Eye.X - Clearance;
+    // Hide the head only inside the operator's eyes. A robot can look back at the operator.
+    const AActor* ViewTarget=G->Player->GetViewTarget();
+    const bool External=Third || (ViewTarget && ViewTarget->ActorHasTag("RobotSensor"));
+    double Shift = External ? 0 : Eye.X - Clearance;
     double Blend = Low;
     if (Traverse.Active())
     {
         Blend = Traverse.Weight();
-        if (!Third) Shift -= 23*Blend;
+        if (!External) Shift -= 23*Blend;
         TraversePose(Shift);
     }
     Body->SetRelativeLocationAndRotation(FVector(Shift,0,-Height+1.8),FRotator(0,-90,0));
@@ -279,7 +282,7 @@ void FWorkerRig::Update(double Dt,bool Concealed,double Landing,double Bob)
                 Relative=Bone.Rest.GetRelativeTransform(Bones[Parent].Rest);
             Normal.BlendWith(Relative,Blend);
         }
-        if (!Third && i==Id["neck_01"]) Normal.SetScale3D(FVector::ZeroVector);
+        if (!External && i==Id["neck_01"]) Normal.SetScale3D(FVector::ZeroVector);
         LocalBones[i]=Normal;
     }
     Body->MarkRefreshTransformDirty();

@@ -53,6 +53,7 @@ class FRobot
     AStaticMeshActor *Head = nullptr;
     FVector SensorMount = FVector::ZeroVector;
     bool bControlled = false, bHidHead = false;
+    void ClearIntent();
     TArray<FPose> Frames;
     TArray<int> Hits, Steps;
     TArray<UStaticMesh *> Stages;

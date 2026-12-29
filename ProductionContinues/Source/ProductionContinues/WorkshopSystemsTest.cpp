@@ -11,6 +11,7 @@ void FWorkshop::TestSystems(int Step)
     auto& Remote=S.Remote;
     auto& Bay=S.Patch;
     auto& Scope=S.Scope;
+    static FVector MountAtStart,ParkedAtRelay;
     const bool Screens=FParse::Param(FCommandLine::Get(),TEXT("FactoryShots"));
     auto Shot=[&](const TCHAR* Name,bool UI=false){
         if (Screens) FScreenshotRequest::RequestScreenshot(FString(TEXT("Systems-"))+Name,UI,false);
@@ -44,7 +45,8 @@ void FWorkshop::TestSystems(int Step)
     };
     if (Step==5)
     {
-        bPeaceful=true;
+        MountAtStart=S.Watch.BodyCenter();
+        Expect(bPeaceful,TEXT("Friendly guard without a debug override"));
         Expect(S.Ready() && S.Watch.Enabled() && !Scope.Solved() && !Bay.Solved() &&
             !Bay.Open() && !Remote.Active(),TEXT("Systems cold start"));
         Expect(FString(RetroFilterName())==TEXT("PS1 Balanced 432p"),TEXT("Balanced by default"));
@@ -84,15 +86,21 @@ void FWorkshop::TestSystems(int Step)
             FCollisionShape::MakeSphere(5),FCollisionQueryParams(NAME_None,false,Pawn));
         Expect(Hit.GetActor() && Field.OnImpact(Hit.ImpactPoint,Hit.GetActor()) && S.Watch.Broken(),
             TEXT("Real projectile collision with camera casing breaks video"));
+        Expect(S.Watch.SparkCount()>0,TEXT("Impact flashes at the broken camera"));
+        Player->SetControlRotation((S.Watch.Eye()-Eye-FVector(0,0,40)).Rotation());
         S.Watch.Toggle();
         Expect(!S.Watch.Enabled(),TEXT("Power cannot repair the broken lens"));
     }
-    if (Step==98) { Shot(TEXT("Damaged")); S.Jump(3,false); }
+    if (Step==96) Shot(TEXT("Impact"));
+    if (Step==98) S.Jump(3,false);
     if (Step==106) Control(3);
     if (Step==114) Left();
     if (Step==117)
     {
-        Expect(!Remote.Active(),TEXT("Remote interlock"));
+        Expect(Remote.Active() && !Bay.Solved() && !Scope.Solved() && !Bay.Open(),
+            TEXT("Cold console controls the guard with both puzzles untouched"));
+        Expect(S.Watch.Dangling() && S.Watch.BodyCenter().Z<MountAtStart.Z-45.,
+            TEXT("Broken unit drops and hangs below its mount"));
         S.Jump(2,false);
     }
     if (Step==125) Aim(2,Bay.Socket(false,0),Bay.SocketDepth());
@@ -159,7 +167,7 @@ void FWorkshop::TestSystems(int Step)
     if (Step==324) Shot(TEXT("Holding"),true);
     if (Step==356)
     {
-        Expect(Bay.Solved(),TEXT("All three leads energize the remote station"));
+        Expect(Bay.Solved(),TEXT("All three leads complete the independent cabinet"));
         Shot(TEXT("Powered"));
     }
     if (Step==361) S.Jump(3,false);
@@ -178,13 +186,39 @@ void FWorkshop::TestSystems(int Step)
         Expect(Remote.HasOptics() && !Remote.TypeA(),TEXT("Physical selector picks R04 and CCD optics"));
         Expect(Remote.Active() && Player->GetViewTarget()==Remote.View() && Player->IsMoveInputIgnored() &&
             Player->GetPawn()==Pawn,TEXT("Remote view retains operator possession"));
+        if (FApp::CanEverRender()) Expect(Remote.HasExitHint(),TEXT("Crawler view shows the exit key"));
         Shot(TEXT("Crawler"),true);
         Pressed.Add(EKeys::E);
     }
+    static FRotator CrawlerAim;
+    if (Step==389)
+    {
+        CrawlerAim=Remote.View()->GetActorRotation();
+        Remote.Look(160,20);
+    }
+    if (Step==391)
+    {
+        const auto Turn=(Remote.View()->GetActorRotation()-CrawlerAim).GetNormalized();
+        Expect(FMath::IsNearlyEqual(Turn.Yaw,89.6,.1) && FMath::IsNearlyEqual(Turn.Pitch,11.2,.1) &&
+               !Remote.Detects(TEXT("RELAY")),TEXT("Faster horizontal and vertical look drops the offscreen relay"));
+        Remote.Look(-160,-20);
+    }
     if (Step==392) Expect(!Remote.Restored(),TEXT("Relay out of reach"));
     if (Step>392 && Step<492) Held.Add(EKeys::W);
-    if (Step==441) Shot(TEXT("Duct"),true);
-    if (Step==487) Shot(TEXT("Relay"),true);
+    if (Step==441)
+    {
+        if (FApp::CanEverRender()) Expect(Remote.Detects(TEXT("RELAY")) && Remote.Markers()<=3,TEXT("Crawler resolves the visible relay with bounded labels"));
+        Shot(TEXT("Duct"),true);
+    }
+    // Park within reach and use E on CONTROL again. The same key must not also trip the relay.
+    if (Step==481) Pressed.Add(EKeys::R);
+    if (Step==484) Control(3);
+    if (Step==487) Pressed.Add(EKeys::E);
+    if (Step==490)
+    {
+        Expect(Remote.Active() && !Remote.Restored(),TEXT("Re-entering at the relay does not consume E twice"));
+        Shot(TEXT("Relay"),true);
+    }
     if (Step==492)
     {
         Expect(Remote.Active() && FVector::Dist2D(Remote.Location(),Remote.Objective())<105 &&
@@ -194,7 +228,7 @@ void FWorkshop::TestSystems(int Step)
         Pressed.Add(EKeys::E);
     }
     if (Step==498) { Expect(Remote.Restored(),TEXT("Switch restores remote power")); Shot(TEXT("Online"),true); }
-    if (Step==500) Pressed.Add(EKeys::R);
+    if (Step==500) { ParkedAtRelay=Remote.Location(); Pressed.Add(EKeys::R); }
     if (Step==505)
     {
         Expect(!Remote.Active() && Player->GetViewTarget()==Pawn && !Player->IsMoveInputIgnored() &&
@@ -204,7 +238,7 @@ void FWorkshop::TestSystems(int Step)
     if (Step==521) Left();
     if (Step==525)
     {
-        Expect(Remote.Active(),TEXT("Remote re-entry"));
+        Expect(Remote.Active() && Remote.Location().Equals(ParkedAtRelay,.1),TEXT("Remote re-entry at parked location"));
         Expect(!World->LineTraceTestByChannel(Eye,S.Supply->GetActorLocation(),ECC_Visibility,
             FCollisionQueryParams(NAME_None,false,Pawn)),TEXT("Shutter clears supply after reset"));
         Pressed.Add(EKeys::F1);
@@ -229,7 +263,7 @@ void FWorkshop::TestSystems(int Step)
     if (Step==541) Pressed.Add(EKeys::Home);
     if (Step==544)
     {
-        Expect(Bay.Solved() && !Remote.Active(),TEXT("Remote quick start"));
+        Expect(!Bay.Solved() && !Bay.Open() && !Remote.Active(),TEXT("Remote shortcut leaves the cabinet untouched"));
         Place({158,2470,100},-90);
         Player->SetControlRotation({-4,-90,0});
     }
@@ -292,12 +326,16 @@ void FWorkshop::TestSystems(int Step)
     }
     if (Step>=689 && Step<=696) Held.Add(EKeys::RightMouseButton);
     if (Step==694) { Shot(TEXT("Throw")); Left(); }
+    if (Step==709) Player->SetControlRotation((MountAtStart-Eye-FVector(0,0,38)).Rotation());
+    if (Step==715) Shot(TEXT("Sparks"));
+    if (Step==730) Shot(TEXT("Dangling"));
     if (Step==732)
     {
         Expect(S.Watch.Broken() && S.DockWatch.Enabled() && !Field.Busy(),
             TEXT("Real thrown prop breaks only the struck camera"));
         S.Reset();
-        Expect(S.Watch.Enabled() && !S.Watch.Broken(),TEXT("Repair by station reset"));
+        Expect(S.Watch.Enabled() && !S.Watch.Broken() && !S.Watch.Dangling() &&
+            S.Watch.SparkCount()==0 && S.Watch.BodyCenter().Equals(MountAtStart,.1),TEXT("Repair by station reset"));
         Health=40;
         Pressed.Add(EKeys::F1);
     }
@@ -320,7 +358,7 @@ void FWorkshop::TestSystems(int Step)
     Connect(Step-787,0,Bay.Destination(0));
     if (Step==807)
     {
-        Expect(Bay.Connected()==1 && !Bay.Solved(),TEXT("Single plug cannot power the robot"));
+        Expect(Bay.Connected()==1 && !Bay.Solved(),TEXT("Single plug leaves the cabinet incomplete"));
         Right();
     }
     if (Step==812)
@@ -364,8 +402,13 @@ void FWorkshop::TestSystems(int Step)
     if (Step==972)
     {
         Expect(Bay.Closed() && Bay.Connected()==1,TEXT("Shut cabinet retains wiring"));
-        Left();
+        S.Jump(3,true);
+        Expect(!Bay.Open() && Bay.Link(1)==Bay.Destination(1) && Bay.Connected()==1,
+            TEXT("Teleoperation shortcut cannot change a partial solution"));
+        S.Jump(2,true);
     }
+    if (Step==974) Aim(2,{512,400});
+    if (Step==976) Left();
     if (Step==1002)
     {
         Expect(Bay.Open() && Bay.Link(1)==Bay.Destination(1),TEXT("Reopen preserves earlier connection"));
@@ -389,6 +432,7 @@ void FWorkshop::TestSystems(int Step)
     if (Step==1091) Shot(TEXT("Selector"),true);
     if (Step==1093) Pressed.Add(EKeys::E);
     static FVector2D BeforeDrive,ReleasePoint;
+    static double ReleaseFloor,ReleaseHeading;
     if (Step==1097)
     {
         Expect(Remote.Active() && Remote.TypeA() && Robot.Controlled() && Remote.HasOptics() &&
@@ -397,18 +441,27 @@ void FWorkshop::TestSystems(int Step)
         Robot.HearImpact(Pawn->GetActorLocation());
     }
     if (Step>=1100 && Step<1130) Held.Add(EKeys::W);
-    if (Step==1126) Shot(TEXT("TypeA"),true);
+    if (Step==1126)
+    {
+        if (FApp::CanEverRender()) Expect(Remote.HasExitHint(),TEXT("Type A view shows the exit key"));
+        Shot(TEXT("TypeA"),true);
+        Expect(!Remote.Detects(TEXT("RELAY")),TEXT("Guard cannot see the relay through the duct"));
+    }
     if (Step==1134)
     {
         Expect((Robot.Position-BeforeDrive).Size()>10 && !Robot.bCaught && !Robot.bInvestigating &&
                FVector::Distance(Remote.View()->GetActorLocation(),Robot.SensorTransform().GetLocation())<1.,
                TEXT("Existing Type A rig moves with operator input"));
         ReleasePoint=Robot.Position;
+        ReleaseFloor=Robot.Floor;
+        ReleaseHeading=Robot.Heading;
         Pressed.Add(EKeys::R);
     }
     if (Step==1135)
-        Expect(!Remote.Active() && !Robot.Controlled() && !Player->IsMoveInputIgnored() &&
+        Expect(!Remote.Active() && !Remote.HasExitHint() && Remote.Markers()==0 && !Robot.Controlled() && !Player->IsMoveInputIgnored() &&
                Player->GetViewTarget()==Pawn && (Robot.Position-ReleasePoint).Size()<.1 &&
+               FMath::IsNearlyEqual(Robot.Floor,ReleaseFloor) && FMath::IsNearlyEqual(Robot.Heading,ReleaseHeading) &&
+               !Robot.Last.IsSet() && !Robot.bInvestigating && Robot.Vigilance==0 &&
                FString(RetroFilterName())==TEXT("PS1 Balanced 432p"),TEXT("AI returns at the handoff position with player lens intact"));
     if (Step==1198)
     {
@@ -416,7 +469,20 @@ void FWorkshop::TestSystems(int Step)
         Control(3);
     }
     if (Step==1205) Left();
-    if (Step==1209) { Expect(Robot.Controlled(),TEXT("Reacquire Type A")); Pressed.Add(EKeys::F1); }
+    static FRotator GuardAim;
+    if (Step==1206)
+    {
+        GuardAim=Remote.View()->GetActorRotation();
+        Remote.Look(100,20);
+    }
+    if (Step==1209)
+    {
+        const auto Turn=(Remote.View()->GetActorRotation()-GuardAim).GetNormalized();
+        Expect(FMath::IsNearlyEqual(Turn.Yaw,56.,.1) && FMath::IsNearlyEqual(Turn.Pitch,11.2,.1),
+               TEXT("Guard sensor uses the same amplified look response"));
+        Expect(Robot.Controlled(),TEXT("Reacquire Type A"));
+        Pressed.Add(EKeys::F1);
+    }
     if (Step==1213)
     {
         Expect(!Robot.Controlled() && !Remote.Active() && bOpen && Player->GetViewTarget()==Pawn,TEXT("F1 returns control to AI"));
@@ -521,7 +587,7 @@ void FWorkshop::TestSystems(int Step)
         Expect(Extra[2]->Output && Box->Patch.Solved() && !Bay.Solved(),TEXT("Independent physical wiring feeds remote station"));
         Desk->Jump(3,false);
     }
-    static FVector DockAtStart;
+    static FVector DockAtStart,ReleaseAt;
     if (Step==1457)
     {
         DockAtStart=Desk->Remote.Location();
@@ -541,12 +607,13 @@ void FWorkshop::TestSystems(int Step)
     {
         Expect(Extra[3]->Output && !Remote.Restored() && FVector::Dist2D(DockAtStart,Desk->Remote.Location())>130.,
             TEXT("Rotated crawler reaches local relay without workshop coordinates"));
+        ReleaseAt=Desk->Remote.Location();
         Pressed.Add(EKeys::R);
     }
     if (Step==1548)
     {
-        Expect(!Stations.Driving() && !Player->IsLookInputIgnored() && Desk->Remote.Returning(),
-            TEXT("Crawler releases view and starts its independent return"));
+        Expect(!Stations.Driving() && !Player->IsLookInputIgnored() && Desk->Remote.Location().Equals(ReleaseAt,.1),
+            TEXT("Crawler parks at handoff"));
         Extra[1]->ResetStation();
     }
     if (Step==1554)
@@ -582,12 +649,14 @@ void FWorkshop::TestSystems(int Step)
         Expect(!Extra[2]->Output,TEXT("Removing an upstream station fails closed"));
     }
     if (Step==1608)
-        Expect(Desk->Remote.Returning() && FVector::Dist2D(DockAtStart,Desk->Remote.Location())<130.,
-            TEXT("R04 retraces the driven path while the desk is offline"));
+        Expect(!Desk->Remote.Active() && Desk->Remote.Location().Equals(ReleaseAt,.1),
+            TEXT("R04 stays parked during a power loss"));
     if (Step==1720)
     {
-        Expect(!Desk->Remote.Returning() && !Desk->Remote.Active() && Desk->Remote.Restored() &&
-            FVector::Dist2D(DockAtStart,Desk->Remote.Location())<.1,TEXT("R04 returns to its own dock without resetting the relay"));
+        Expect(!Desk->Remote.Active() && Desk->Remote.Restored() && Desk->Remote.Location().Equals(ReleaseAt,.1),
+            TEXT("R04 remains at the last driven position with the relay latched"));
+        Extra[3]->ResetStation();
+        Expect(Desk->Remote.Location().Equals(DockAtStart,.1),TEXT("Explicit reset returns R04 to its own dock"));
         const TWeakObjectPtr<AActor> OldPanel=Box->Panels[2].Glass;
         for (auto& Unit:Extra) if (Unit.IsValid()) Unit->Destroy();
         Expect(!OldPanel.IsValid(),TEXT("Removing a placed station cleans up its own fixtures"));

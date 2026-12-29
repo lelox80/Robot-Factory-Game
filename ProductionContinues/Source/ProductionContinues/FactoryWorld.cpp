@@ -183,6 +183,8 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
             Action("lineDesk");
         if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("SystemsStart")))
             Action("labSignal");
+        if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("RobotStart")))
+            Action("labRemote");
 #endif
     }
     int Mode = 4;

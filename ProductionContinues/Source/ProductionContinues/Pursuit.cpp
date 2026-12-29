@@ -16,12 +16,15 @@ double FRobot::SightFraction(FVector End) const
 
 namespace
 {
+// Manual driving and AI must agree on the projected floor and side of a wall.
+const FVector RouteExtent(95,95,160);
+
 UNavigationPath *RouteTo(UWorld *World, FVector Start, FVector End)
 {
     auto *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
     FNavLocation A, B;
-    const FVector Extent(95,95,160);
-    if (!Nav || !Nav->ProjectPointToNavigation(Start, A, Extent) || !Nav->ProjectPointToNavigation(End, B, Extent))
+    if (!Nav || !Nav->ProjectPointToNavigation(Start, A, RouteExtent) ||
+        !Nav->ProjectPointToNavigation(End, B, RouteExtent))
         return nullptr;
     return UNavigationSystemV1::FindPathToLocationSynchronously(World, A.Location, B.Location);
 }
@@ -37,16 +40,25 @@ FVector FRobot::Waypoint(FVector Destination, double Dt)
     // Do not request a new path every frame when following a moving player.
     FVector Start(Position, Floor);
     Repath -= Dt;
-    if (Repath <= 0 || FVector::DistSquared(Goal, Destination) > 90*90)
+    const bool Replan = Repath <= 0 || FVector::DistSquared(Goal, Destination) > 90*90;
+    if (Replan)
     {
         Repath = .38;
         Goal = Destination;
         Path.Reset();
-        if (auto *Result = RouteTo(Game->World, Start, Goal); Result && Result->IsValid())
+        if (auto *Result = RouteTo(Game->World, Start, Goal); Result && Result->IsValid() &&
+            (Last || !Result->IsPartial()))
             Path = Result->PathPoints;
     }
     while (Path.Num() && FVector::Dist2D(Path[0], Start) < 6)
         Path.RemoveAt(0);
+    // The nearest patrol marker may be behind a closed passage or projected
+    // onto our current polygon with no usable path. Retry at the normal rate.
+    if (Replan && Path.IsEmpty() && !Last && Patrol.Num())
+    {
+        RouteIndex = (RouteIndex + 1) % Patrol.Num();
+        Goal = Patrol[RouteIndex];
+    }
     return Path.IsEmpty() ? Start : Path[0];
 }
 
@@ -131,9 +143,17 @@ void FRobot::Pilot(double Dt, FVector2D LocalForwardRight, double YawDegrees)
             const double Height = Ground.ImpactPoint.Z;
             if (Game->World->SweepTestByChannel(FVector(Position, Floor + 104), FVector(End, Height + 104),
                 FQuat::Identity, ECC_Pawn, Body, Query)) return;
-            // Stay inside the projection range of the regular AI path query.
+            // Validate the short walk back onto the mesh without snapping
+            // the driven position to it or projecting across a thin wall.
             FNavLocation Nearby;
-            if (!Nav || !Nav->ProjectPointToNavigation(FVector(End, Height), Nearby, FVector(75,75,60))) return;
+            const FVector Feet(End, Height);
+            if (!Nav || !Nav->ProjectPointToNavigation(Feet, Nearby, RouteExtent) ||
+                FMath::Abs(Nearby.Location.Z - Height) > 24.) return;
+            const double GapSq = FVector::DistSquared2D(Feet, Nearby.Location);
+            if (GapSq > 75.*75.) return;
+            if (GapSq > 1. &&
+                Game->World->SweepTestByChannel(Feet + FVector(0,0,104), Nearby.Location + FVector(0,0,104),
+                    FQuat::Identity, ECC_Pawn, Body, Query)) return;
             Position = End;
             Floor = Height;
         };
@@ -157,11 +177,8 @@ void FRobot::Advance(double Dt, bool Concealed)
     };
     double Distance = (Position - Target).Size();
     const bool Alert = !Concealed && !Game->bPeaceful;
-    if (Game->bPeaceful && (Last || Vigilance > 0))
-    {
-        CancelSearch();
-        Vigilance = 0;
-    }
+    if (Game->bPeaceful && (Last || Vigilance > 0 || bInvestigating || SearchLocker >= 0))
+        ClearIntent();
     Vigilance = FMath::Max(0., Vigilance - Dt);
     bVisible = Alert && FMath::Abs(Error(Target)) < HalfFOV + (Vigilance > 0 ? .18 : 0.) && SightFraction(Game->Eye) >= 1.;
     const double Height = Game->Pawn->GetActorLocation().Z - Floor;

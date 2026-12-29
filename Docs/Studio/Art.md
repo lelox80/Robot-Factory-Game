@@ -16,7 +16,7 @@ The director asked for physical controls and displays reserved for information t
 
 Keep the metalwork broad and the mechanical silhouettes simple. The enamel samples a 64 px steel tile from the terminal atlas after its Q54 4:4:4 JPEG pass. Give the painted markings and amber handles enough contrast to read in PS1 Balanced. Rebuild the lit finish with `Tools/BuildBenchEnamel.py`. Check it from the aisle and from an oblique angle under the bench lights.
 
-The robot camera uses `Tools/RobotOptics.py` for a 360-line amber sensor, six-bit shading, fine scan lines and a clipped viewfinder. Keep the operator's lens setting on return. Director review of both views is pending.
+The robot camera uses `Tools/RobotOptics.py` for a 360-line amber sensor, six-bit shading, fine scan lines and a clipped viewfinder. Keep the operator's lens setting on return. During control, limit the amber viewfinder to three readable object labels with open corners. Keep the exit key visible. A hit on a CCTV camera produces a brief arc, then a swinging head on a slack cable. Director review of both views is pending.
 
 ## Rebuilding the gate materials
 

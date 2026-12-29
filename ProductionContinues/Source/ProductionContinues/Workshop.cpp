@@ -112,7 +112,7 @@ bool FWorkshop::Setup()
         Rows.Add({TEXT("Systems"), EKeys::Insert, TEXT("Surveillance camera"), "labCamera"});
         Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Oscilloscope"), "labSignal"});
         Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Power cabinet (signal ready)"), "labPatch"});
-        Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Telepresence (powered)"), "labRemote"});
+        Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Robot control"), "labRemote"});
         Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset systems"), "labReset"});
     }
     if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
@@ -290,7 +290,7 @@ bool FWorkshop::Workshop(double Dt)
         const bool Dragging = Hiding.bDragged;
         Hiding.Animate(Dt);
         if (!Dragging || Hiding.Transition >= 0) return true;
-        Robot.bCaught = true;
+        Robot.bCaught = !bPeaceful;
         Pressed.Remove(EKeys::E);
     }
     int Target = Field.bHeld ? -1 : Hiding.TargetLocker();
@@ -301,7 +301,7 @@ bool FWorkshop::Workshop(double Dt)
         if (!Hiding.bHidden && bHasRobot) Robot.WitnessEntry(Target);
         Hiding.Begin(Target);
     }
-    if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
+    if (!bPeaceful && Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
         Stations.Reset();
         Systems.Reset();

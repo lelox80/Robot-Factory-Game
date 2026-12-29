@@ -24,11 +24,13 @@ void FTelepresence::Setup(FFactoryGame& Game,FVector Dock,FVector Relay,FRobot* 
     Sensor=G->World->SpawnActor<ACameraActor>();
     if (G->Stations.Owner) Sensor->SetOwner(G->Stations.Owner);
     Sensor->Tags.Add("WorkshopSystemFixture");
+    Sensor->Tags.Add("RobotSensor");
     Sensor->GetCameraComponent()->FieldOfView=88;
     Sensor->GetCameraComponent()->bConstrainAspectRatio=false;
     auto* Optics=G->Asset<UMaterialInterface>(TEXT("/Game/Lens/M_RobotOptics"));
     Sensor->GetCameraComponent()->AddOrUpdateBlendable(Optics,1);
     Chassis=Lab::Box(*G,{}, {44,32,14},{},nullptr);
+    Chassis->Tags.Add("Sensor.R04");
     Lab::Tint(Chassis,Paint);
     auto Part=[&](FVector P,FVector D,FLinearColor Color)
     {
@@ -58,6 +60,7 @@ void FTelepresence::Setup(FFactoryGame& Game,FVector Dock,FVector Relay,FRobot* 
             Lab::Tint(Lab::Box(*G,At({Side*33,-5,I*19.}),{10,1,7},{0,RelayFacing.Yaw,22},nullptr),Tyre);
     }
     Lever=Lab::Box(*G,Switch,{34,10,9},RelayFacing,nullptr);
+    Lever->Tags.Add("Sensor.Relay");
     Lab::Tint(Lever,Paint);
     Lamp=Lab::Box(*G,At({0,-4,20}),{42,6,6},RelayFacing,nullptr);
     Lab::Tint(Lab::Box(*G,At({0,0,0}),{13,6,31},RelayFacing,nullptr),Tyre);
@@ -82,8 +85,6 @@ void FTelepresence::Reset()
 {
     if (!G) return;
     Disconnect();
-    Route.Reset();
-    ReturnDelay=0;
     SelectGuard=Guard!=nullptr;
     Position=Home;
     Rotation=(Switch-Home).Rotation();
@@ -120,12 +121,13 @@ void FTelepresence::Connect()
     if (G->World->GetGameViewport() && FApp::CanEverRender())
     {
         Overlay=SNew(SBox).Visibility(EVisibility::HitTestInvisible)
-            .HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(15)
+            .HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(26)
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                .BorderBackgroundColor(FLinearColor(.005f,.016f,.015f,.95f)).Padding(FMargin(18,9))
+                .BorderBackgroundColor(FLinearColor(.014f,.009f,.004f,.8f)).Padding(FMargin(18,9))
                 [SAssignNew(Readout,STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",12))]];
         G->World->GetGameViewport()->AddViewportWidgetContent(Overlay.ToSharedRef());
     }
+    Recognition.Start(*G,Sensor);
     Drive(0,false);
 }
 
@@ -134,7 +136,8 @@ void FTelepresence::Disconnect(bool Shutdown)
     if (!Live) return;
     Live=false;
     if (TypeA()) Guard->ReleaseControl();
-    else ReturnDelay=.7;
+    // R04 parks at its last pose. Only Reset may put it back on the dock.
+    Recognition.Stop();
     if (Overlay && IsValid(G->World) && G->World->GetGameViewport())
         G->World->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
     Overlay.Reset();
@@ -156,14 +159,13 @@ bool FTelepresence::Select(bool SelectTypeA)
 {
     if (Live || (SelectTypeA && !Guard)) return false;
     SelectGuard=SelectTypeA;
-    Standby(0);
+    Standby();
     return true;
 }
 
-void FTelepresence::Standby(double Dt)
+void FTelepresence::Standby()
 {
     if (!G) return;
-    if (Returning()) ReturnToDock(Dt);
     if (!Live && TypeA()) Sensor->SetActorTransform(Guard->SensorTransform());
     else if (!Live) Pose();
 }
@@ -180,19 +182,17 @@ bool FTelepresence::Shift(FVector End)
     return true;
 }
 
-void FTelepresence::ReturnToDock(double Dt)
+bool FTelepresence::HasExitHint() const
 {
-    ReturnDelay-=Dt;
-    if (ReturnDelay>0 || Dt<=0) return;
-    // Retrace the safe route instead of crossing the duct walls on a straight line.
-    const FVector Gap=Route.Last()-Position;
-    const double Step=Dt*104.;
-    const bool Reached=Gap.Size()<=Step;
-    if (!Shift(Reached?Route.Last():Position+Gap.GetSafeNormal()*Step)) return;
-    if (Reached) Route.Pop();
-    Rotation=Route.IsEmpty()?(Switch-Home).Rotation():Gap.Rotation();
-    Rotation.Pitch=0;
-    Pose();
+    return Live && Readout.IsValid() && Readout->GetText().ToString().Contains(TEXT("[R]  Exit view"));
+}
+
+void FTelepresence::Look(float DX,float DY)
+{
+    if (!Live) return;
+    FRotator& Aim=TypeA()?PilotView:Rotation;
+    Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+DX*LookGain);
+    Aim.Pitch=FMath::Clamp(Aim.Pitch+DY*LookGain,TypeA()?-60.:-50.,TypeA()?60.:62.);
 }
 
 void FTelepresence::Drive(double Dt,bool Threat)
@@ -200,48 +200,45 @@ void FTelepresence::Drive(double Dt,bool Threat)
     if (G->Hit(EKeys::R) || G->Hit(EKeys::F1) || G->bOpen || (TypeA() && !Guard->Controlled())) { Disconnect(); return; }
     float DX,DY;
     G->Player->GetInputMouseDelta(DX,DY);
+    Look(DX,DY);
     auto Down=[&](FKey Key){ return G->Held.Contains(Key)?1.:0.; };
     const FVector2D Local=FVector2D(Down(EKeys::W)-Down(EKeys::S),Down(EKeys::D)-Down(EKeys::A)).GetSafeNormal();
     FString Status;
     if (TypeA())
     {
-        PilotView.Yaw=FRotator::NormalizeAxis(PilotView.Yaw+DX*.18);
-        PilotView.Pitch=FMath::Clamp(PilotView.Pitch+DY*.18,-60.,60.);
         Guard->Pilot(Dt,Local,PilotView.Yaw);
         Sensor->SetActorLocationAndRotation(Guard->SensorTransform().GetLocation(),PilotView);
-        Status=TEXT("TYPE A    /    MANUAL     |     WASD  Move     Mouse  Look     R  Return to AI");
+        Status=TEXT("TYPE A     /     MANUAL");
     }
     else
     {
-        Rotation.Yaw=FRotator::NormalizeAxis(Rotation.Yaw+DX*.18);
-        Rotation.Pitch=FMath::Clamp(Rotation.Pitch+DY*.18,-50.,62.);
         const FVector Move=FRotator(0,Rotation.Yaw,0).RotateVector(FVector(Local,0))*Dt*155.;
         for (const FVector& Delta:{FVector(Move.X,0,0),FVector(0,Move.Y,0)})
         {
             if (Delta.IsNearlyZero()) continue;
-            const FVector Previous=Position;
-            if (Shift(Position+Delta) && (Route.IsEmpty() || FVector::DistSquared2D(Route.Last(),Previous)>16.))
-                Route.Add(Previous);
+            Shift(Position+Delta);
         }
         Pose();
         const FVector Gap=Switch-Position;
         const bool Reached=Gap.Size2D()<105 && FVector::DotProduct(Rotation.Vector(),Gap.GetSafeNormal2D())>.45
             && !G->World->LineTraceTestByChannel(Sensor->GetActorLocation(),Lever->GetActorLocation(),ECC_Visibility,
                 FCollisionQueryParams(SCENE_QUERY_STAT(RelayCheck),false,G->Pawn));
-        if (Reached && !Tripped && G->Hit(EKeys::E))
+        if (Dt>0 && Reached && !Tripped && G->Hit(EKeys::E))
         {
             SetRelay(true);
             G->Sound("Relay",.85f,.74f);
         }
         const FString Job=Tripped?TEXT("RELAY ONLINE"):Reached?TEXT("[E] RESET RELAY"):
             FString::Printf(TEXT("REACH RELAY   %.1f m"),Gap.Size2D()/100.);
-        Status=FString::Printf(TEXT("R04    /    %s      |      WASD  Drive     Mouse  Look     R  Return"),*Job);
+        Status=FString::Printf(TEXT("R04     /     %s"),*Job);
     }
+    Recognition.Update(Dt);
     if (!Readout) return;
-    if (Threat) Status+=TEXT("      |      OPERATOR AT RISK");
+    if (Threat && !G->bPeaceful) Status+=TEXT("     /     OPERATOR AT RISK");
+    Status+=TEXT("        [R]  Exit view");
     if (Readout->GetText().ToString()!=Status)
     {
         Readout->SetText(FText::FromString(Status));
-        Readout->SetColorAndOpacity(Threat?FLinearColor(1,.38f,.06f):FLinearColor(.97f,.72f,.31f));
+        Readout->SetColorAndOpacity(Threat && !G->bPeaceful?FLinearColor(1,.38f,.06f):FLinearColor(.97f,.72f,.31f));
     }
 }

@@ -576,7 +576,10 @@ void FWorkshop::TestFrame(int Step)
         }
         Pressed.Add(EKeys::F1);
     }
+    if (Step == 191) Expect(bPeaceful,TEXT("Workshop defaults to peaceful patrol"));
     if (Step >= 191 && Step <= 195) TestRetroControls(Step - 191);
+    if (Step == 197) Pressed.Add(EKeys::P);
+    if (Step == 198) Expect(!bPeaceful,TEXT("Enable pursuit explicitly for the hostile test"));
     if (Step == 195)
         Pressed.Add(EKeys::Eight);
     if (Step == 200)

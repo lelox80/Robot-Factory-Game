@@ -2,7 +2,7 @@
 
 ## Workshop systems
 
-Open Workshop and choose **F1 → Systems**. Use **Delete** to start at the oscilloscope. Look at each knob and scroll to match the traces. Open the cabinet with **E**, patch the leads and use **CLOSE** to shut it. For a powered console press **F1**, then **Home**. Select **TYPE A** or **R04** and pull **CONTROL**. Drive with WASD and the mouse. Press **R** to return control to the AI. See [controls and placing individual stations](Docs/WorkshopSystems.md).
+Open Workshop and choose **F1 → Systems**. Use **Delete** to start at the oscilloscope. Look at each knob and scroll to match the traces. Open the cabinet with **E**, patch the leads and use **CLOSE** to shut it. Press **F1**, then **Home** to reach the independent robot console without changing the wiring. Select **TYPE A** or **R04** and pull **CONTROL**. Drive with WASD and the mouse. Press **R** to resume peaceful patrol at the current position or park R04. Toggle pursuit with **F1 → P**. See [controls and placing individual stations](Docs/WorkshopSystems.md).
 
 ## Workshop terminal
 

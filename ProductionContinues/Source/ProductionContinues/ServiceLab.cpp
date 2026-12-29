@@ -63,6 +63,7 @@ void FServiceLab::Install(FFactoryGame& Game,int I,const FTransform& Mount)
                 Base.Box({-.95,Side*21,-60-J*4.8},{.8,27,2.25},Rubber);
         }
     }
+    Panels[I].Glass->Tags.Add(I==0?"Sensor.Video":I==1?"Sensor.Scope":I==2?"Sensor.Power":"Sensor.Remote");
     FLabParts Beacon;
     const double Z=(I==2?208.:I==1?194.:192.);
     Beacon.Init(*G,At({0,0,Z}),Facing);
@@ -96,8 +97,7 @@ void FServiceLab::Jump(int Index,bool Prepare)
     if (!G || Index<0 || Index>3 || !Panels[Index].Glass) return;
     Remote.Disconnect();
 #if !UE_BUILD_SHIPPING
-    if (Prepare && Index>=2 && !Scope.Solved()) Scope.PrepareTest();
-    if (Prepare && Index==3 && !Patch.Solved()) Patch.PrepareTest();
+    if (Prepare && Index==2 && !Scope.Solved()) Scope.PrepareTest();
 #endif
     const auto T=Panels[Index].Glass->GetActorTransform();
     const double Distance=Index==1 || Index==2?102.:88.;
@@ -196,9 +196,10 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
     const bool Turned=Scope.Update(Dial);
     Wire.Enabled=Panels[1].Glass?Scope.Solved():Incoming;
     if (Panels[2].Glass) Patch.Update(Wire,G->Hit(EKeys::R));
-    const bool Powered=Panels[2].Glass?Patch.Solved():Incoming;
-    Remote.Standby(Dt);
-    if ((!Locked && Scope.Solved()) || (Panels[2].Glass && !WasPowered && Powered)) G->Sound("Relay",.72f);
+    // Only an explicit Source on a placed console can gate its power.
+    const bool Powered=Incoming;
+    Remote.Standby();
+    if ((!Locked && Scope.Solved()) || (Plugs!=Patch.Connected() && Patch.Solved())) G->Sound("Relay",.72f);
     else if (!Closing && Patch.Closing()) G->Sound("Relay",.43f,.74f);
     else if (Closing && Patch.Closed()) G->Sound("Relay",.59f,.61f);
     else if (!Opening && Patch.Opening()) G->Sound("Relay",.60f,.62f);
@@ -229,7 +230,7 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
     if (Link==EControl::Bench) Hint=Remote.HasGuard()?TEXT("[E]  Select Type A"):TEXT("Type A offline");
     if (Link==EControl::Dock) Hint=TEXT("[E]  Select R04 for the relay");
     if (Link==EControl::Lever)
-        Hint=!Powered?TEXT("Connect all three leads inside the cabinet"):Remote.TypeA()?
+        Hint=!Powered?TEXT("External supply offline"):Remote.TypeA()?
             TEXT("[E]  Take control of Type A"):TEXT("[E]  Take control of R04");
     Help(Remote.Active()?nullptr:Hint);
     if (Shutter && Remote.Restored() && Travel<1.)
@@ -240,7 +241,7 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
     SetIndicator(0,!Incoming || Watch.Alarm() || DockWatch.Alarm()?0:Watch.Enabled() || DockWatch.Enabled()?1:2);
     SetIndicator(1,!Incoming?0:Scope.Solved()?2:1);
     SetIndicator(2,!Wire.Enabled?0:Patch.Solved()?2:1);
-    SetIndicator(3,!Powered?0:Remote.Restored()?2:1);
+    SetIndicator(3,!Powered?0:Remote.Active() || Remote.Restored()?2:1);
     if (!Near && Painted) return;
     Video[0].Pose(Dt,Second,ActiveCamera.Enabled(),ActiveCamera.Broken(),ActiveCamera.Exposure());
     Video[1].Pose(Dt,!Remote.TypeA(),Remote.Active(),false,Powered?1.:0.);
