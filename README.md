@@ -1,5 +1,9 @@
 # Production Continues
 
+## Workshop terminal
+
+Run **Pruefraum starten.cmd**. Use **F1 → Test hall → Go to line terminal** (Q) or walk to the screen right of the X-ray station. Aim and left-click. Try Messages, Recordings and Line Control. Use F1 then X to reset. See the [terminal guide](Docs/WorkshopTerminal.md) to generate the optional local test voices or reuse the actor.
+
 Start from the existing checkout and the latest accepted `main`. See [Working with branches and temporary worktrees](Docs/Studio/Branches.md) before switching tasks or restoring a test from GitHub.
 
 ## Gate 03

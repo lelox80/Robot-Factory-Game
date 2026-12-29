@@ -489,6 +489,11 @@ void FArrival::TestFrame(int Step)
 }
 void FWorkshop::TestFrame(int Step)
 {
+    if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(),TEXT("TerminalTest")))
+    {
+        TestTerminal(Step);
+        return;
+    }
     if (Bindings().Contains("BuilderStart"))
     {
         // The example route is marked in the map, so the builder actors themselves stay reusable.

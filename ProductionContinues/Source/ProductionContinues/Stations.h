@@ -9,7 +9,10 @@ class FInspectionStation
   public:
     bool Setup(FFactoryGame &Game);
     void Update(double Dt, bool Blocked);
+    void Reset();
+    void ToggleTestRun();
     FName Phase = "Travel";
+    bool bHold = false, bTestRun = false;
   private:
     FFactoryGame *G = nullptr;
     TMap<FName, UMaterialInterface *> Frames;

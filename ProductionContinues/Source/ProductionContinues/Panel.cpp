@@ -42,9 +42,10 @@ void FInspectionStation::Display(FName Frame)
     if (Frame==Shown) return;
     Shown=Frame;
     auto *Screen=G->Part("Terminal");
-    if (!Screen->ActorHasTag("LiveInspection") || !FApp::CanEverRender())
+    const bool Override = Frame=="Held" || Frame=="TestRun";
+    if ((!Override && !Screen->ActorHasTag("LiveInspection")) || !FApp::CanEverRender())
     {
-        G->Show("Terminal",Frames[Frame]);
+        G->Show("Terminal",Frames[Override ? FName("Blank") : Frame]);
         return;
     }
     // Keep the original baked screens for existing stations. New panels share
@@ -66,6 +67,12 @@ void FInspectionStation::Display(FName Frame)
         };
         Center(TEXT("K03   /   INSPECTION"),50,1.85,Phosphor);
         Canvas->K2_DrawLine({28,89},{484,89},3,Phosphor);
+        if (Override)
+        {
+            Center(Frame=="Held"?TEXT("LINE HELD"):TEXT("TEST RUN"),202,2.4,Amber);
+            Center(TEXT("USE LINE CONTROL"),290,1.7,Phosphor);
+            return;
+        }
         if (Frame=="Travel" || Frame=="Scan" || Frame=="Good" || Frame=="Bad")
         {
             Center(Frame=="Travel"?TEXT("FEED ACTIVE"):Frame=="Scan"?TEXT("SCANNING"):

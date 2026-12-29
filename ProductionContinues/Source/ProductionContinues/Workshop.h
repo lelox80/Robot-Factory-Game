@@ -29,6 +29,14 @@ class FWorkshop final : public FFactoryGame
     FWorkerMovement Worker;
     TMap<FName, UMaterialInterface *> Frames;
     FInspectionStation Station;
+    TArray<TWeakObjectPtr<class AFactoryTerminal>> Terminals;
+    TWeakObjectPtr<class AFactoryTerminal> LineDesk;
+    bool bReadMessage=false;
+    void UpdateTerminals(double Dt, bool bCanUse);
+    void ResetTerminals();
+#if !UE_BUILD_SHIPPING
+    void TestTerminal(int Step);
+#endif
     FHideouts Hiding;
     bool bHasStation = false, bHasRobot = false;
     FVector SpawnLocation;

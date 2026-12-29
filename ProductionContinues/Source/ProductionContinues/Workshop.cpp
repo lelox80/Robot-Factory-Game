@@ -1,4 +1,6 @@
 #include "Workshop.h"
+#include "FactoryTerminal.h"
+#include "EngineUtils.h"
 
 using namespace Factory;
 bool FWorkshop::Setup()
@@ -71,6 +73,16 @@ bool FWorkshop::Setup()
     };
     LoadSounds(TEXT("Arrival"), {"Relay"});
     LoadSounds(TEXT("Hall"), {"Fault"});
+    for (TActorIterator<AFactoryTerminal> It(World); It; ++It)
+    {
+        Terminals.Add(*It);
+        if (Original && It->Circuit=="Inspection") LineDesk=*It;
+    }
+    if (LineDesk.IsValid())
+    {
+        Rows.Add({TEXT("Test hall"), EKeys::Q, TEXT("Go to line terminal"), "lineDesk"});
+        Rows.Add({TEXT("Test hall"), EKeys::X, TEXT("Reset terminal and line"), "resetDesk"});
+    }
     if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
     if (Bindings().Contains("BuilderStart"))
         Rows.Add({TEXT("Blockout"), EKeys::R, TEXT("Return to start"), "builderReset"});
@@ -89,6 +101,23 @@ void FWorkshop::ResetRange()
 void FWorkshop::Action(FName Command)
 {
     if (Worker.Action(Command)) return;
+    if (Command=="resetDesk")
+    {
+        ResetTerminals();
+        bOpen=false;
+        return;
+    }
+    if (Command=="lineDesk" && LineDesk.IsValid())
+    {
+        if (Hiding.bHidden) Hiding.Leave();
+        if (bHasRobot) Robot.CancelSearch();
+        Field.Reset();
+        const FTransform T=LineDesk->GetActorTransform();
+        Place(T.TransformPositionNoScale({-90,0,-45}),T.Rotator().Yaw);
+        Player->SetControlRotation({-11,T.Rotator().Yaw,0});
+        bOpen=false;
+        return;
+    }
     if (Command=="builderReset" && Bindings().Contains("BuilderStart"))
     {
         if (Hiding.bHidden) Hiding.Leave();
@@ -190,6 +219,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (bRestart)
     {
+        ResetTerminals();
         if (Hiding.bHidden)
             Hiding.Leave();
         Place(SpawnLocation, SpawnView.Yaw);
@@ -225,6 +255,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
+        ResetTerminals();
         Death = 0;
         Worker.Rig.Traverse.Stop(*this,true);
         Player->SetIgnoreMoveInput(true);
@@ -260,5 +291,44 @@ void FWorkshop::Play(double Dt)
     bool Blocked = !bLineOnly && Workshop(Dt);
     Worker.Animate(Dt, Hiding.bHidden || Hiding.Transition >= 0 || HasDied());
     Hide("Aim", Blocked || Worker.Rig.Third);
+    UpdateTerminals(Dt,!Blocked && !Field.Busy() && !Worker.Rig.Third && !bMenuInput && DrillTime<0);
     if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
+}
+
+void FWorkshop::ResetTerminals()
+{
+    if (LineDesk.IsValid()) Station.Reset();
+    bReadMessage=false;
+    for (auto& T:Terminals)
+        if (T.IsValid()) T->ResetSession();
+}
+
+void FWorkshop::UpdateTerminals(double Dt, bool bCanUse)
+{
+    for (auto& Ref:Terminals)
+    {
+        auto* Desk=Ref.Get();
+        if (!Desk) continue;
+        const bool Line=bHasStation && Desk->Circuit=="Inspection";
+        if (Line)
+        {
+            if (Desk->CurrentPage()=="Message") bReadMessage=true;
+            Desk->SetField("unread",bReadMessage?TEXT(""):TEXT("    /    1 NEW"));
+            Desk->SetField("state",Station.bHold?TEXT("HOLD"):Station.bTestRun?TEXT("TEST"):TEXT("AUTO"));
+            Desk->SetField("motion",Station.bHold?TEXT("RESUME LINE"):TEXT("HOLD LINE"));
+            Desk->SetField("cycle",Station.bTestRun?TEXT("END TEST RUN"):TEXT("START TEST RUN"));
+            Desk->SetField("phase",Station.bHold?TEXT("Line held at this position."):
+                Station.Phase=="Travel"?TEXT("Carrier moving."):
+                Station.Phase=="Scan"?TEXT("Scan in progress."):
+                Station.bTestRun?TEXT("Passing sample ungraded."):
+                Station.Phase=="Wait"?TEXT("Awaiting inspection verdict."):TEXT("Verdict recorded."));
+        }
+        const FName Action=Desk->Drive(Eye,Forward,Pawn,bCanUse,Hit(EKeys::LeftMouseButton),Dt);
+        if (Desk->ConsumedClick()) Pressed.Remove(EKeys::LeftMouseButton);
+        if (!Line || Action.IsNone()) continue;
+        if (Action=="Hold") Station.bHold=!Station.bHold;
+        else if (Action=="TestRun") Station.ToggleTestRun();
+        else continue;
+        Sound("Relay",.44f);
+    }
 }

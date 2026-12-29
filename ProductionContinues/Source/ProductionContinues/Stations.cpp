@@ -28,13 +28,35 @@ bool FInspectionStation::Setup(FFactoryGame &Game)
     for (FName Name : TArray<FName>{"Wait", "Accept", "Reject", "Travel", "Scan", "Good", "Bad", "Blank", "Full",
                                     "Blind", "Cut"})
         Frames.Add(Name, G->Asset<UMaterialInterface>(TEXT("/Game/Line/M_") + Name.ToString()));
+    Reset();
+    return true;
+}
+void FInspectionStation::Reset()
+{
+    bHold=bTestRun=false;
+    Count=0;
+    Elapsed=0;
+    Finding=Findings[0];
+    Phase="Travel";
     G->Show("Xray", Frames["Blank"]);
     Display("Travel");
-    G->Hide("Beam", true);
-    return true;
+    G->Hide("Beam",true);
+}
+void FInspectionStation::ToggleTestRun()
+{
+    bTestRun=!bTestRun;
+    bHold=false;
+    // At a pending verdict the first ungraded carrier should depart on the click.
+    if (bTestRun && Phase=="Wait") Elapsed=1.5;
 }
 void FInspectionStation::Update(double Dt, bool Blocked)
 {
+    if (bHold)
+    {
+        Display("Held");
+        return;
+    }
+    if (Shown=="Held") Display(Phase);
     const FTransform Anchor = G->Part("Terminal")->GetActorTransform();
     const FVector Origin = Anchor.GetLocation();
     const FQuat Rotation = Anchor.GetRotation();
@@ -72,6 +94,19 @@ void FInspectionStation::Update(double Dt, bool Blocked)
     }
     else if (Phase == "Wait")
     {
+        // The maintenance run passes samples through without grading them.
+        if (bTestRun)
+        {
+            Display("TestRun");
+            if (Elapsed >= 1.5)
+            {
+                ++Count;
+                Finding = Findings[Count % UE_ARRAY_COUNT(Findings)];
+                G->Show("Xray", Frames["Blank"]);
+                Change("Travel");
+            }
+            return;
+        }
         FName Hover = "Wait";
         if (!Blocked && Direction.X > 0 && LocalEye.X < 0 && -LocalEye.X / Direction.X <= 180)
         {
