@@ -10,6 +10,7 @@
 AStaticMeshActor* Lab::Mesh(FFactoryGame& G,const TCHAR* Path,FVector At,FRotator Rotation,FVector Scale,bool Solid)
 {
     auto* A=G.World->SpawnActor<AStaticMeshActor>(At,Rotation);
+    if (G.Stations.Owner) A->SetOwner(G.Stations.Owner);
     A->Tags.Add("WorkshopSystemFixture");
     auto* M=A->GetStaticMeshComponent();
     M->SetMobility(EComponentMobility::Movable);
@@ -26,7 +27,7 @@ AStaticMeshActor* Lab::Box(FFactoryGame& G,FVector Center,FVector Dimensions,FRo
 {
     auto* A=Mesh(G,TEXT("/Engine/BasicShapes/Cube"),Center,Rotation,Dimensions/100.,Solid);
     A->GetStaticMeshComponent()->SetMaterial(0,G.Asset<UMaterialInterface>(
-        Material?Material:TEXT("/Engine/BasicShapes/BasicShapeMaterial")));
+        Material?Material:TEXT("/Game/Kits/Terminal/M_BenchEnamel")));
     return A;
 }
 
@@ -103,7 +104,7 @@ FLabInput FLabSurface::Input(FFactoryGame& G,double Dt,bool Allow,double Depth) 
 {
     FLabInput In;
     In.Dt=Dt;
-    if (!Allow) return In;
+    if (!Allow || !Glass) return In;
     const FTransform T=Glass->GetActorTransform();
     const FVector O=T.InverseTransformPosition(G.Eye);
     const FVector D=T.InverseTransformVector(G.Forward);

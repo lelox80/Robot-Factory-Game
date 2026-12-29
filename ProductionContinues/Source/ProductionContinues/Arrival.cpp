@@ -52,6 +52,7 @@ bool FArrival::Setup()
     Plant = UGameplayStatics::SpawnSound2D(World, Sounds["Plant"], .24f);
     LoadSounds(TEXT("Hall"), {"Fault"});
     Field.OnImpact = [this](FVector Point, AActor *HitActor) {
+        if (Stations.Impact(HitActor)) { Sound("Fault",.51f); return true; }
         if (HitActor && HitActor==Fixtures.FindRef("TestTarget"))
         {
             Show("TestSignal",Asset<UMaterialInterface>(TEXT("/Game/Factory/M_Status")));
@@ -72,6 +73,7 @@ bool FArrival::Setup()
         Part(Key)->Tags.AddUnique("NoTraversal");
     BindStorage();
     Reset();
+    Stations.Start(*this,nullptr);
     Player->SetControlRotation({11, -5, 0});
 #if !UE_BUILD_SHIPPING
     bReview = FParse::Param(FCommandLine::Get(), TEXT("NightReview"));
@@ -83,6 +85,7 @@ bool FArrival::Setup()
 }
 void FArrival::Reset()
 {
+    Stations.Reset();
     if (Torch.IsValid()) Torch->SetVisibility(false);
     ResetRoute();
     bBox = bPower = bEntered = false;
@@ -370,6 +373,16 @@ void FArrival::Play(double Dt)
     if (bReview) ReviewStep();
 #endif
     BindStorage();
+    if (Stations.Driving())
+    {
+        Eye=Camera->GetComponentLocation();
+        Forward=Camera->GetForwardVector();
+        Animate(Dt,Pawn->GetActorLocation());
+        Weather(Dt,Pawn->GetActorLocation());
+        Stations.Update(Dt,false,false);
+        Hide("Aim",true);
+        return;
+    }
     if (Worker.Rig.Third)
     {
         Eye=Camera->GetComponentLocation();
@@ -411,4 +424,6 @@ void FArrival::Play(double Dt)
         else Practice.TickPractice(*this,PracticeTime,Dt);
     }
     Prompt(Caption,bOpen ? -1 : PracticeTime>=0 ? Practice.Remaining : Rescue.Remaining);
+    Stations.Update(Dt,!Blocked && !Field.Busy() && !Worker.Rig.Third && Caption.IsEmpty() &&
+        !bMenuInput && Movement->IsMovingOnGround(),Concealed);
 }

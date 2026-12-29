@@ -12,6 +12,7 @@ class UFactoryWorld final : public UTickableWorldSubsystem
     void Tick(float DeltaSeconds) override;
     TStatId GetStatId() const override;
     void Deinitialize() override;
+    void AddStation(class AFactoryStation* Station);
 
   private:
     TSharedPtr<class FFactoryGame> Game;

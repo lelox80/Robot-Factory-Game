@@ -1,4 +1,5 @@
 #include "Workshop.h"
+#include "FactoryStation.h"
 #include "Camera/CameraActor.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
@@ -162,6 +163,8 @@ void FWorkshop::TestSystems(int Step)
         Shot(TEXT("Powered"));
     }
     if (Step==361) S.Jump(3,false);
+    if (Step==364) Control(3,EControl::Dock);
+    if (Step==368) Left();
     if (Step==370) Control(3);
     if (Step==380)
     {
@@ -172,6 +175,7 @@ void FWorkshop::TestSystems(int Step)
     if (Step==382) Left();
     if (Step==388)
     {
+        Expect(Remote.HasOptics() && !Remote.TypeA(),TEXT("Physical selector picks R04 and CCD optics"));
         Expect(Remote.Active() && Player->GetViewTarget()==Remote.View() && Player->IsMoveInputIgnored() &&
             Player->GetPawn()==Pawn,TEXT("Remote view retains operator possession"));
         Shot(TEXT("Crawler"),true);
@@ -246,6 +250,8 @@ void FWorkshop::TestSystems(int Step)
         S.Jump(3,true);
         Pressed.Add(EKeys::F2);
     }
+    if (Step==606) Control(3,EControl::Dock);
+    if (Step==610) Left();
     if (Step==612) Control(3);
     if (Step==620) Left();
     if (Step==625)
@@ -343,8 +349,248 @@ void FWorkshop::TestSystems(int Step)
         Player->SetControlRotation({-4,-90,0});
     }
     if (Step==869) Shot(TEXT("ColdBench"));
-    if (Step==877)
+    if (Step==877) S.Jump(2,true);
+    if (Step==882) Aim(2,{512,400});
+    if (Step==887) Left();
+    Connect(Step-915,1,Bay.Destination(1));
+    if (Step==934) Aim(2,Bay.Socket(false,0),Bay.SocketDepth());
+    if (Step==938) Left();
+    if (Step==941)
     {
+        Expect(Bay.Holding() && Bay.Connected()==1,TEXT("Loose lead beside a patched lead"));
+        Pressed.Add(EKeys::R);
+    }
+    if (Step==946) Expect(!Bay.Holding() && Bay.Closing(),TEXT("Closing releases the loose plug"));
+    if (Step==972)
+    {
+        Expect(Bay.Closed() && Bay.Connected()==1,TEXT("Shut cabinet retains wiring"));
+        Left();
+    }
+    if (Step==1002)
+    {
+        Expect(Bay.Open() && Bay.Link(1)==Bay.Destination(1),TEXT("Reopen preserves earlier connection"));
+        Bay.PrepareTest();
+        Aim(2,Bay.ClosePoint(),Bay.CloseDepth());
+    }
+    if (Step==1010) { Shot(TEXT("Pull"),true); Left(); }
+    if (Step==1040)
+    {
+        Expect(Bay.Closed() && Bay.Solved(),TEXT("Pull handle closes energized cabinet"));
+        Left();
+    }
+    if (Step==1070)
+    {
+        Expect(Bay.Open() && Bay.Solved(),TEXT("Reopen after final connection"));
+        S.Jump(3,true);
+    }
+    if (Step==1077) Control(3,EControl::Bench);
+    if (Step==1082) Left();
+    if (Step==1086) Control(3);
+    if (Step==1091) Shot(TEXT("Selector"),true);
+    if (Step==1093) Pressed.Add(EKeys::E);
+    static FVector2D BeforeDrive,ReleasePoint;
+    if (Step==1097)
+    {
+        Expect(Remote.Active() && Remote.TypeA() && Robot.Controlled() && Remote.HasOptics() &&
+            Player->GetViewTarget()==Remote.View(),TEXT("Type A takes the live camera and suspends the AI"));
+        BeforeDrive=Robot.Position;
+        Robot.HearImpact(Pawn->GetActorLocation());
+    }
+    if (Step>=1100 && Step<1130) Held.Add(EKeys::W);
+    if (Step==1126) Shot(TEXT("TypeA"),true);
+    if (Step==1134)
+    {
+        Expect((Robot.Position-BeforeDrive).Size()>10 && !Robot.bCaught && !Robot.bInvestigating &&
+               FVector::Distance(Remote.View()->GetActorLocation(),Robot.SensorTransform().GetLocation())<1.,
+               TEXT("Existing Type A rig moves with operator input"));
+        ReleasePoint=Robot.Position;
+        Pressed.Add(EKeys::R);
+    }
+    if (Step==1135)
+        Expect(!Remote.Active() && !Robot.Controlled() && !Player->IsMoveInputIgnored() &&
+               Player->GetViewTarget()==Pawn && (Robot.Position-ReleasePoint).Size()<.1 &&
+               FString(RetroFilterName())==TEXT("PS1 Balanced 432p"),TEXT("AI returns at the handoff position with player lens intact"));
+    if (Step==1198)
+    {
+        Expect((Robot.Position-ReleasePoint).Size()>5,TEXT("Patrol proceeds under AI control"));
+        Control(3);
+    }
+    if (Step==1205) Left();
+    if (Step==1209) { Expect(Robot.Controlled(),TEXT("Reacquire Type A")); Pressed.Add(EKeys::F1); }
+    if (Step==1213)
+    {
+        Expect(!Robot.Controlled() && !Remote.Active() && bOpen && Player->GetViewTarget()==Pawn,TEXT("F1 returns control to AI"));
+        Pressed.Add(EKeys::F1);
+    }
+    if (Step==1218)
+    {
+        Expect(!Player->IsLookInputIgnored() && !Player->IsMoveInputIgnored(),TEXT("Closing F1 restores human controls"));
+        Control(3);
+    }
+    if (Step==1224) Left();
+    if (Step==1228) Pressed.Add(EKeys::F2);
+    if (Step==1235)
+    {
+        Expect(!Remote.Active() && !Robot.Controlled() && Robot.Frame<216,TEXT("Breach reset safely breaks manual control"));
+    }
+    // Spawn individual, independently authored modules facing the other way.
+    // These are normal editor classes. No part of the default bench is reused.
+    static TWeakObjectPtr<AFactoryStation> Extra[4];
+    if (Step==1237)
+    {
+        S.Reset();
+        for (int I=0;I<4;++I)
+        {
+            FTransform Frame(FRotator(0,90,0),FVector(350.-122.*I,2425,0));
+            auto* Unit=World->SpawnActorDeferred<AFactoryStation>(AFactoryStation::StaticClass(),Frame);
+            Unit->Kind=static_cast<EFactoryStation>(I);
+            if (I>=2) Unit->Source=Extra[I-1].Get();
+            // Run across the clear aisle, away from the vault rail and the first duct.
+            Unit->Dock={-178,-446,0};
+            Unit->Relay={-178,-194,0};
+            Unit->FinishSpawning(Frame);
+            Extra[I]=Unit;
+        }
+    }
+    if (Step<1241) return;
+    if (Step==1241)
+    {
+        bool Installed=true;
+        for (int I=0;I<4;++I) Installed &= Extra[I].IsValid() && Extra[I]->System() && Extra[I]->System()->Panels[I].Glass;
+        Expect(Installed,TEXT("Four independent native station actors register at runtime"));
+        if (!Installed) { FinishTest(); return; }
+    }
+    const auto Screen=Extra[0]->System(),Osc=Extra[1].IsValid()?Extra[1]->System():nullptr,Box=Extra[2]->System(),Desk=Extra[3]->System();
+    auto AimUnit=[&](int Unit,FVector2D Pixel,double Depth){
+        Player->SetControlRotation((Extra[Unit]->System()->Panels[Unit].WorldPoint(Pixel,Depth)-Eye).Rotation());
+    };
+    auto AtSwitch=[&](int Unit,EControl Key)
+    {
+        auto& Video=Extra[Unit]->System()->Video[Unit/3];
+        AimUnit(Unit,Video.Target(Key),Video.Depth(Key));
+    };
+    if (Step==1241) Screen->Jump(0,false);
+    if (Step==1248) AtSwitch(0,EControl::Dock);
+    if (Step==1255) Left();
+    if (Step==1260)
+    {
+        Expect(Screen->Second && !S.Second && (!FApp::CanEverRender() || Screen->DockWatch.Feed()),
+            TEXT("Rotated surveillance unit has independent channel and live video"));
+        AtSwitch(0,EControl::Lever);
+    }
+    if (Step==1266) Left();
+    if (Step==1270)
+    {
+        Expect(!Screen->DockWatch.Enabled() && S.DockWatch.Enabled(),TEXT("Local isolation only affects its own camera"));
+        Box->Jump(2,false);
+    }
+    if (Step==1278) AimUnit(2,{512,400},0);
+    if (Step==1285) Left();
+    if (Step==1290)
+    {
+        Expect(Box->Patch.Closed(),TEXT("Linked cabinet waits for its own signal"));
+        Osc->Jump(1,false);
+    }
+    for (int I=0;I<3;++I)
+    {
+        const int T=Step-1297-I*14;
+        if (!T) AimUnit(1,Osc->Scope.Target(I),Osc->Scope.DialDepth());
+        if (T==6 || T==9) Scroll(I!=1);
+    }
+    if (Step==1344)
+    {
+        Expect(Osc->Scope.Solved() && Extra[1]->Output && !Scope.Solved(),TEXT("Rotated dials fire independent output"));
+        Shot(TEXT("SecondScope"));
+        Box->Jump(2,false);
+    }
+    if (Step==1350) AimUnit(2,{512,400},0);
+    if (Step==1355) Left();
+    if (Step==1385)
+    {
+        Expect(Box->Patch.Open() && !Bay.Open(),TEXT("Rotated doors open on the wired interlock"));
+        Shot(TEXT("SecondBox"));
+    }
+    for (int I=0;I<3;++I)
+    {
+        const int T=Step-1388-I*19;
+        if (T==0 || T==9) AimUnit(2,Box->Patch.Socket(T==9,T==0?I:Box->Patch.Destination(I)),Box->Patch.SocketDepth());
+        if (T==6 || T==15) Pressed.Add(EKeys::E);
+    }
+    if (Step==1449)
+    {
+        Expect(Extra[2]->Output && Box->Patch.Solved() && !Bay.Solved(),TEXT("Independent physical wiring feeds remote station"));
+        Desk->Jump(3,false);
+    }
+    static FVector DockAtStart;
+    if (Step==1457)
+    {
+        DockAtStart=Desk->Remote.Location();
+        AtSwitch(3,EControl::Dock);
+    }
+    if (Step==1463) Left();
+    if (Step==1467) AtSwitch(3,EControl::Lever);
+    if (Step==1474) Left();
+    if (Step==1480)
+    {
+        Expect(Extra[3]->Driving && !Desk->Remote.TypeA() && !Remote.Active(),TEXT("Rotated teleoperation has a separate crawler"));
+        Shot(TEXT("SecondR04"),true);
+    }
+    if (Step>=1480 && Step<1536) Held.Add(EKeys::W);
+    if (Step==1538) Pressed.Add(EKeys::E);
+    if (Step==1544)
+    {
+        Expect(Extra[3]->Output && !Remote.Restored() && FVector::Dist2D(DockAtStart,Desk->Remote.Location())>130.,
+            TEXT("Rotated crawler reaches local relay without workshop coordinates"));
+        Pressed.Add(EKeys::R);
+    }
+    if (Step==1548)
+    {
+        Expect(!Stations.Driving() && !Player->IsLookInputIgnored() && Desk->Remote.Returning(),
+            TEXT("Crawler releases view and starts its independent return"));
+        Extra[1]->ResetStation();
+    }
+    if (Step==1554)
+    {
+        Expect(!Extra[2]->Output && !Extra[3]->Output && Box->Patch.Solved(),TEXT("Source reset drops output and preserves plugs"));
+        Extra[2]->SetSource(nullptr);
+    }
+    if (Step==1559)
+    {
+        Expect(Extra[2]->Output,TEXT("Unlinked cabinet can operate alone"));
+        AtSwitch(3,EControl::Bench);
+    }
+    if (Step==1566) Left();
+    if (Step==1570) AtSwitch(3,EControl::Lever);
+    if (Step==1577) Left();
+    if (Step==1583)
+    {
+        Expect(Extra[3]->Driving && Robot.Controlled(),TEXT("Placed teleoperation can take over the real AI unit"));
+        Extra[2]->SetEnabled(false);
+    }
+    if (Step==1589)
+    {
+        Expect(!Robot.Controlled() && !Stations.Driving() && Player->GetViewTarget()==Pawn,
+            TEXT("Source power loss returns control to AI"));
+        Extra[0]->SetEnabled(false);
+        Extra[2]->SetEnabled(true);
+        Extra[2]->SetSource(Extra[1].Get());
+        Extra[1]->Destroy();
+    }
+    if (Step==1594)
+    {
+        Expect(!Screen->Watch.Enabled() && !Screen->Watch.Feed() && !Extra[0]->Alert,TEXT("Unpowered CCTV stops capturing"));
+        Expect(!Extra[2]->Output,TEXT("Removing an upstream station fails closed"));
+    }
+    if (Step==1608)
+        Expect(Desk->Remote.Returning() && FVector::Dist2D(DockAtStart,Desk->Remote.Location())<130.,
+            TEXT("R04 retraces the driven path while the desk is offline"));
+    if (Step==1720)
+    {
+        Expect(!Desk->Remote.Returning() && !Desk->Remote.Active() && Desk->Remote.Restored() &&
+            FVector::Dist2D(DockAtStart,Desk->Remote.Location())<.1,TEXT("R04 returns to its own dock without resetting the relay"));
+        const TWeakObjectPtr<AActor> OldPanel=Box->Panels[2].Glass;
+        for (auto& Unit:Extra) if (Unit.IsValid()) Unit->Destroy();
+        Expect(!OldPanel.IsValid(),TEXT("Removing a placed station cleans up its own fixtures"));
         FinishTest();
     }
 }

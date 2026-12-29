@@ -8,12 +8,13 @@ constexpr double Cm = DoorPlateScale / 16.;
 constexpr double GripDepth = 12.;
 constexpr double Gland = -16.;
 constexpr double HingeX = -10.2;
+constexpr double SwingDuration = .55;
 constexpr double RejectDuration = 1.3;
 constexpr double SeatingDuration = .11;
-const FLinearColor Paint(.119f,.225f,.216f), Lip(.195f,.319f,.286f), Enamel(.051f,.105f,.101f);
-const FLinearColor Rubber(.012f,.018f,.016f), Steel(.33f,.377f,.336f), Brass(.51f,.31f,.10f);
-const FLinearColor Ivory(.78f,.698f,.49f), Orange(.92f,.184f,.021f), Yellow(.976f,.596f,.043f);
-const FLinearColor Jacket[] = {Orange,FLinearColor(.045f,.395f,.714f),Yellow};
+const FLinearColor Paint(.117f,.128f,.084f), Lip(.17f,.17f,.122f), Enamel(.063f,.067f,.049f);
+const FLinearColor Rubber(.012f,.016f,.013f), Steel(.277f,.26f,.204f), Brass(.38f,.23f,.077f);
+const FLinearColor Ivory(.686f,.596f,.406f), Orange(.706f,.138f,.021f), Yellow(.68f,.421f,.042f);
+const FLinearColor Jacket[] = {Orange,FLinearColor(.043f,.29f,.512f),Yellow};
 
 FVector Face(FVector2D Pixel, double Depth)
 {
@@ -32,74 +33,31 @@ void FabricateDoor(FLabParts& P, int Side)
     const double Y = Side == 0 ? 20.5 : -20.5;
     P.Box({0,Y,-9.5},{1.4,40,47},Paint);
     P.Box({0,Y,29.5},{1.4,40,7},Paint);
-    P.Box({.6,Y,20},{.2,25,12},Rubber);
+    P.Box({.6,Y,20},{.2,22,12},Rubber);
     for (double Sign : {-1.,1.})
     {
-        P.Box({0,Y+Sign*16.,20},{1.4,8,12},Paint);
+        P.Box({0,Y+Sign*15.5,20},{1.4,9,12},Paint);
         P.Box({1.2,Y+Sign*18.6,0},{1.,1.2,64},Enamel);
         P.Box({1.2,Y,Sign*31.6},{1.,36,1.2},Enamel);
-        P.Box({-.82,Y,Sign*31.8},{.26,38,.44},Lip);
-        for (double Z : {-29.,29.}) Fastener(P,{-.82,Y+Sign*16.5,Z});
     }
-    for (int I=0; I<4; ++I)
+    for (int I=0; I<3; ++I)
     {
-        const double Z = 14.+3.*I;
-        P.Box({0,Y,Z+2.35},{1.4,24,1.3},Paint);
-        P.Box({-1.11,Y,Z+1.48},{.51,24,1.54},Lip,{-42,0,0});
+        const double Z = 14.+4.*I;
+        P.Box({0,Y,Z+3.1},{1.4,22,1.8},Paint);
+        P.Box({-1.11,Y,Z+1.94},{.51,22,1.98},Lip,{-42,0,0});
     }
-    P.Box({-.78,Y,-24},{.2,40,1.8},Orange);
-    P.Box({-.79,Y,-25.6},{.2,40,.44},Ivory);
-    // Bare metal at the meeting edges and small breaks in the old safety stripe.
-    const double Inward = Side == 0 ? 1. : -1.;
-    for (int I=0; I<8; ++I)
-    {
-        const double Edge = Y+Inward*(19.62-.18*(I%3));
-        P.Box({-.78,Edge,10.-I*3.48},{.18,.31+.19*(I%3),.7+.3*(I%5)},I%2 ? Steel : Enamel);
-        P.Box({-.89,Y-15.+(I*19+Side*11)%32,-24.76+.31*(I%3)},
-              {.11,.55+.23*(I%4),.26+.1*(I%3)},I%3 ? Paint : Enamel);
-    }
-    for (double Sign : {-1.,1.})
-    {
-        const double Stain=Y-Inward*18.;
-        P.Box({-.76,Stain,Sign*21.-1.4},{.15,1.2,5.1},Enamel);
-        P.Box({-.79,Stain+Inward*.8,Sign*21.-2.2},{.2,.39,6.6},Enamel);
-    }
-
     if (Side == 0)
     {
-        // Raised porcelain high voltage plaque and a black lightning flash.
-        P.Box({-.94,Y,-3},{.55,20,20},Rubber,{0,0,45});
-        P.Box({-1.26,Y,-3},{.23,17,17},Yellow,{0,0,45});
-        P.Box({-1.46,Y-.26,.78},{.19,2.4,8.9},Rubber,{0,0,32});
-        P.Box({-1.48,Y,-3},{.17,6.45,1.87},Rubber,{0,0,-12});
-        P.Box({-1.47,Y+.13,-6.62},{.2,1.7,9.3},Rubber,{0,0,33});
-        P.Box({-1.48,Y-2.45,-8.71},{.2,.96,4.1},Rubber,{0,0,-4});
-        P.Box({-1.49,Y-1.1,-9.62},{.21,.95,4.},Rubber,{0,0,66});
-        for (double Sign : {-1.,1.}) Fastener(P,{-1.49,Y+Sign*10,-3});
+        // The hazard mark identifies the enclosure independently of its downstream machine.
+        P.Box({-.94,Y,-3},{.55,15.8,15.8},Rubber,{0,0,45});
+        P.Box({-1.26,Y,-3},{.23,13.8,13.8},Yellow,{0,0,45});
+        P.Box({-1.46,Y-.2,0},{.19,2.,7.1},Rubber,{0,0,32});
+        P.Box({-1.48,Y,-3},{.17,5.2,1.67},Rubber,{0,0,-12});
+        P.Box({-1.47,Y+.1,-5.9},{.2,1.5,7.44},Rubber,{0,0,33});
+        P.Box({-1.48,Y-1.96,-7.56},{.2,.88,3.3},Rubber,{0,0,-4});
+        P.Box({-1.49,Y-.88,-8.29},{.21,.88,3.2},Rubber,{0,0,66});
         return;
     }
-
-    // Stamped R 04 stock code, with the latch spindle to its left.
-    const double Tag = Y+3.;
-    P.Box({-.91,Tag,0},{.5,20,9},Rubber);
-    P.Box({-1.23,Tag,0},{.17,19,8},Ivory);
-    auto Stroke = [&](double U,double Z,double W,double H,double Angle=0.)
-    {
-        P.Box({-1.36,Tag+U,Z},{.13,W,H},Enamel,{0,0,Angle});
-    };
-    Stroke(-7,0,1,6);
-    Stroke(-5.4,2.5,3.8,1);
-    Stroke(-4.,1.25,1,2.5);
-    Stroke(-5.4,0,3.8,1);
-    Stroke(-4.75,-1.45,1,3.25, -31);
-    for (double Sign : {-1.,1.})
-    {
-        Stroke(.5+Sign*1.65,0,1,6);
-        Stroke(.5,Sign*2.5,3.3,1);
-    }
-    Stroke(6.7,0,1,6);
-    Stroke(4.1,1.15,1,3.7);
-    Stroke(5.5,-.4,3.8,1);
     P.Disc({-1.,-34,0},4.75,.7,Rubber);
     P.Disc({-1.55,-34,0},4.1,.56,Steel);
     P.Disc({-1.95,-34,0},3.,.36,Enamel);
@@ -110,7 +68,7 @@ void FabricateDoor(FLabParts& P, int Side)
 // Loose leads bow out from the panel in different planes to clear one another.
 void Sleeve(FLabParts& P,FVector From,FVector To,FLinearColor Color,double Bow,double Sag)
 {
-    constexpr int Steps = 12;
+    constexpr int Steps = 10;
     FVector A=From;
     for (int I=1; I<=Steps; ++I)
     {
@@ -166,6 +124,13 @@ void FPatchBay::Setup(FFactoryGame& G, FLabSurface& Panel, FVector Center, FRota
     Latch.Box({-3.98,0,-4.75},{1.57,2.87,8.15},Orange);
     Fastener(Latch,{-4.43,0,.26});
 
+    // Both leaves are spring loaded. Pull the bar under the sockets to release their stays.
+    Shell.Box(Face(ClosePoint(),.6),{1.2,17.5,4.7},Rubber);
+    Pull.Init(G,Center,Facing);
+    Pull.Box({0,0,0},{1.85,15.,2.7},Orange);
+    for (double S : {-1.,1.})
+        Pull.Rod({0,S*6.25,0},{4.8,S*6.25,0},.74,Steel);
+
     for (int I=0; I<Count; ++I)
     {
         const int Source=Destination(I);
@@ -205,6 +170,8 @@ void FPatchBay::Setup(FFactoryGame& G, FLabSurface& Panel, FVector Center, FRota
 void FPatchBay::PoseDoors()
 {
     if (!Installed) return;
+    const double Tug=Closing() ? FMath::Sin(UE_DOUBLE_PI*FMath::Min(1.,(1.-Travel)*3.)) : 0.;
+    Pull.Move(Frame.TransformPosition(Face(ClosePoint(),CloseDepth()+1.15*Tug)),Frame.Rotator());
     for (int I=0; I<2; ++I)
     {
         const double S = I==0 ? -1. : 1.;
@@ -247,7 +214,9 @@ void FPatchBay::PoseLeads()
         Cables[I].ResetPieces();
         const double Span=FMath::Clamp((Tip.Y-Gland)/38.,0.,1.);
         const FVector End=Tip+FVector(1.19,-2.62,-.52);
-        Sleeve(Cables[I],{-2.62,Gland,Rest.Z},End,Jacket[Destination(I)],1.+(1.+I*2.)*Span,2.7+3.*Span);
+        // Only the top plug crosses the others. Both routing planes clear the folded door lips.
+        const double Bow=I==0 ? 1. : 1.+2.35*Span;
+        Sleeve(Cables[I],{-2.62,Gland,Rest.Z},End,Jacket[Destination(I)],Bow,2.7+3.*Span);
     }
     // The lower three bits represent the green lenses. The upper three mark a rejection.
     if (Failed()) State|=1<<(Count+FaultRight);
@@ -260,14 +229,21 @@ void FPatchBay::PoseLeads()
                 (State & (1<<I)) ? TEXT("/Game/Factory/M_Status") : TEXT("/Game/Factory/M_Stop"));
 }
 
+void FPatchBay::SettleLeads()
+{
+    Held=Hot=FaultLeft=FaultRight=Inserting=INDEX_NONE;
+    FaultTime=InsertionTime=0;
+    Cursor=FVector2D::ZeroVector;
+    PoseLeads();
+}
+
 void FPatchBay::Reset()
 {
     for (int& Cable:Links) Cable=INDEX_NONE;
-    Held=Hot=FaultLeft=FaultRight=Inserting=INDEX_NONE;
-    FaultTime=Travel=InsertionTime=0;
+    Travel=0;
     Unlatched=false;
+    SettleLeads();
     PoseDoors();
-    PoseLeads();
 }
 
 #if !UE_BUILD_SHIPPING
@@ -323,20 +299,44 @@ int FPatchBay::Hit(FVector2D Point) const
     return INDEX_NONE;
 }
 
-void FPatchBay::Update(const FLabInput& Input)
+bool FPatchBay::OnPull(const FLabInput& Input) const
+{
+    const FVector2D Delta=Input.AtDepth(CloseDepth())-ClosePoint();
+    return FMath::Abs(Delta.X)<=122 && FMath::Abs(Delta.Y)<=54;
+}
+
+const TCHAR* FPatchBay::Help(const FLabInput& Input) const
+{
+    if (!Input.Hover || Opening() || Closing()) return nullptr;
+    if (Closed()) return Input.Enabled || Solved() ? TEXT("[E]  Open cabinet") : TEXT("Signal lock required");
+    if (OnPull(Input)) return TEXT("[E]  Close cabinet");
+    if (Solved() || !Input.Enabled) return TEXT("[R]  Close cabinet");
+    return Holding() ? TEXT("[E]  Insert plug      RMB  Cancel      [R]  Close cabinet") :
+                       TEXT("[E]  Take plug      RMB  Unplug      [R]  Close cabinet");
+}
+
+void FPatchBay::Update(const FLabInput& Input, bool ClosePressed)
 {
     const bool Press=Input.Left || Input.Use;
-    if (!Open())
+    if (Input.Hover)
     {
-        if (Input.Enabled && Input.Hover && Press) Unlatched=true;
-        if (Unlatched)
+        if (Closed() && Press && (Input.Enabled || Solved())) Unlatched=true;
+        else if (Open() && (ClosePressed || (Press && OnPull(Input))))
         {
-            Travel=FMath::Min(1.,Travel+Input.Dt/.55);
-            PoseDoors();
+            Unlatched=false;
+            SettleLeads();
         }
-        // Never allow an opening click to pass through the moving leaves.
+    }
+    if (Opening() || Closing())
+    {
+        const double Stop=Unlatched ? 1. : 0.;
+        Travel=FMath::FInterpConstantTo(Travel,Stop,FMath::Max(0.,Input.Dt),1./SwingDuration);
+        if (FMath::IsNearlyEqual(Travel,Stop,1.e-6)) Travel=Stop;
+        PoseDoors();
+        // Consume input for the entire swing, including the frame that reaches the stop.
         return;
     }
+    if (Closed()) return;
     const bool Live=Input.Hover && Input.Enabled && !Solved();
     FaultTime=FMath::Max(0.,FaultTime-Input.Dt);
     InsertionTime=FMath::Max(0.,InsertionTime-Input.Dt);
@@ -389,16 +389,12 @@ void FPatchBay::Draw(FLabCanvas& C) const
     C.Rect(0,0,1024,800,Enamel);
     C.Rect(14,14,996,772,Paint);
     C.Rect(20,21,984,758,Enamel);
-    C.Rect(36,32,552,80,Rubber);
-    C.Text(TEXT("R04   AUX SUPPLY"),58,71,5,Ivory);
-    C.Rect(36,121,952,6,Orange);
+    C.Text(TEXT("AUX SUPPLY"),50,71,6,Ivory);
+    C.Rect(36,121,952,5,Steel);
     for (int X : {384,806})
     {
-        C.Rect(X-74,149,148,504,Rubber);
-        C.Rect(X-71,151,142,498,Steel);
-        C.Rect(X-66,155,132,490,Paint);
-        for (int I=0; I<Count; ++I)
-            C.Disc(X,Socket(false,I).Y,59,Enamel);
+        C.Rect(X-72,149,144,495,Rubber);
+        C.Rect(X-67,154,134,485,Paint);
     }
     for (int I=0; I<Count; ++I)
     {
@@ -414,16 +410,7 @@ void FPatchBay::Draw(FLabCanvas& C) const
         C.Line(114,Y,145,Y,9,Steel);
         C.Text(Label,591+I*8./Cm,72,5,Ivory);
     }
-    C.Rect(36,670,952,5,Steel);
     C.Text(TEXT("FEED"),43,723,6,Ivory);
     C.Text(TEXT("LOAD"),837,723,6,Ivory);
-    C.Rect(324,692,376,60,Rubber);
-    C.Text(TEXT("TYPE  K-37"),373,723,5,Ivory);
-
-    // Chipped coating along the rolled lips, away from the contact and legend areas.
-    for (int I=0; I<72; ++I)
-    {
-        const int X=27+(I*163)%946;
-        C.Rect(X,I%2 ? 767+I%6 : 20+I%5,4+(I*7)%23,2+I%6,I%4 ? Rubber : Brass);
-    }
+    C.Text(TEXT("CLOSE"),454,666,4,Ivory);
 }

@@ -18,7 +18,12 @@ bool FWorkshop::Setup()
     bHasStation = Original || bLineOnly || Bindings().Contains("Terminal");
     if (bHasStation && !Station.Setup(*this)) return false;
     if (bLineOnly)
+    {
+        LoadSounds(TEXT("Arrival"), {"Relay"});
+        LoadSounds(TEXT("Hall"), {"Fault"});
+        Stations.Start(*this,nullptr);
         return true;
+    }
     bHasRobot = Original || Bindings().Contains("Bulkhead0");
     if (bHasRobot && (!Require({"Bulkhead0"}) || !Robot.Setup(*this, Hiding)))
         return false;
@@ -66,6 +71,7 @@ bool FWorkshop::Setup()
     }
     Field.OnImpact = [this](FVector Point, AActor *HitActor) {
         if (bHasRobot) Robot.HearImpact(Point);
+        if (Stations.Impact(HitActor)) { Sound("Fault",.51f); return true; }
         if (Systems.Ready() && (Systems.Watch.Impact(HitActor) || Systems.DockWatch.Impact(HitActor)))
         {
             Sound("Fault", .51f);
@@ -87,6 +93,7 @@ bool FWorkshop::Setup()
     };
     LoadSounds(TEXT("Arrival"), {"Relay"});
     LoadSounds(TEXT("Hall"), {"Fault"});
+    Stations.Start(*this,bHasRobot?&Robot:nullptr);
     for (TActorIterator<AFactoryTerminal> It(World); It; ++It)
     {
         Terminals.Add(*It);
@@ -100,7 +107,7 @@ bool FWorkshop::Setup()
     }
     if (Original)
     {
-        Systems.Setup(*this);
+        Systems.Setup(*this,Robot);
         BindFixture("LabSupply",Systems.Supply);
         Rows.Add({TEXT("Systems"), EKeys::Insert, TEXT("Surveillance camera"), "labCamera"});
         Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Oscilloscope"), "labSignal"});
@@ -133,7 +140,7 @@ void FWorkshop::Action(FName Command)
         Field.Reset();
         DrillTime=-1;
         Drill={};
-        if (Command=="labReset") Systems.Reset();
+        if (Command=="labReset") { Systems.Reset(); Stations.Reset(); }
         const int Index=Command=="labCamera" || Command=="labReset"?0:Command=="labSignal"?1:Command=="labPatch"?2:3;
         Systems.Jump(Index,true);
         return;
@@ -257,6 +264,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (bRestart)
     {
+        Stations.Reset();
         Systems.Reset();
         ResetTerminals();
         if (Hiding.bHidden)
@@ -268,7 +276,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0;
     if (Worker.Enabled() && Movement->IsFalling()) Pressed.Remove(EKeys::C);
-    const bool Linked=Systems.Remote.Active();
+    const bool Linked=Systems.Remote.Active() || Stations.Driving();
     Locomotion(Dt, Linked || Concealed || Worker.Rig.Traverse.Active());
     if (!Linked) Worker.Update(Dt, Concealed, DrillTime >= 0);
     if (bHasRobot)
@@ -295,6 +303,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
+        Stations.Reset();
         Systems.Reset();
         ResetTerminals();
         Death = 0;
@@ -309,7 +318,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (Linked)
     {
-        Systems.Remote.Drive(Dt,Robot.bVisible || Systems.Watch.Alarm() || Systems.DockWatch.Alarm());
+        if (Systems.Remote.Active()) Systems.Remote.Drive(Dt,Robot.bVisible || Systems.Watch.Alarm() || Systems.DockWatch.Alarm());
         return true;
     }
     if (Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
@@ -328,7 +337,7 @@ bool FWorkshop::Workshop(double Dt)
 void FWorkshop::Play(double Dt)
 {
     // The test camera must not move the player's hearing, line of sight or throw origin.
-    if (Worker.Rig.Third || Systems.Remote.Active())
+    if (Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving())
     {
         Eye = Camera->GetComponentLocation();
         View = Player->GetControlRotation();
@@ -337,9 +346,10 @@ void FWorkshop::Play(double Dt)
     bool Blocked = !bLineOnly && Workshop(Dt);
     Worker.Animate(Dt, Hiding.bHidden || Hiding.Transition >= 0 || HasDied());
     const bool CanUse=!Blocked && !Field.Busy() && !Worker.Rig.Third && !bMenuInput && DrillTime<0;
-    Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),Robot);
-    Hide("Aim", Blocked || Worker.Rig.Third || Systems.Remote.Active());
-    UpdateTerminals(Dt,CanUse && !Systems.Remote.Active());
+    Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),&Robot);
+    Stations.Update(Dt,CanUse && !Systems.Remote.Active() && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied());
+    Hide("Aim", Blocked || Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving());
+    UpdateTerminals(Dt,CanUse && !Systems.Remote.Active() && !Stations.Driving());
     if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
 }
 

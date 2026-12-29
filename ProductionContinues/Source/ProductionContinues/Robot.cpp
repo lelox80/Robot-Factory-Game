@@ -96,6 +96,17 @@ bool FRobot::Setup(FFactoryGame &Owner, FHideouts &Hideouts)
         UE_LOG(LogTemp, Error, TEXT("Invalid Type A motion data or missing mechanical parts"));
         return false;
     }
+    // The exported head pivots about the rig origin, facing local +Y.
+    if (auto *Part = Game->Bindings().FindRef("A_Head"))
+    {
+        if (const UStaticMesh *Mesh = Part->GetStaticMeshComponent()->GetStaticMesh())
+        {
+            Head = Part;
+            const FBox Bounds = Mesh->GetBoundingBox();
+            SensorMount = Bounds.GetCenter();
+            SensorMount.Y = Bounds.Max.Y + 1.;
+        }
+    }
     for (int i = 0; i < 5; ++i)
     {
         auto *Mesh = Game->Asset<UStaticMesh>(FString::Printf(TEXT("/Game/Breach/SM_Bulkhead%d"), i));
@@ -113,6 +124,7 @@ bool FRobot::Setup(FFactoryGame &Owner, FHideouts &Hideouts)
 }
 void FRobot::Reset()
 {
+    ReleaseControl();
     CancelSearch();
     Vigilance = 0;
     bRunning = bVisible = bHeard = bCaught = bWalking = false;
@@ -140,12 +152,64 @@ void FRobot::Pose(const FPose &Transforms, const FTransform &Root)
                                               ETeleportType::TeleportPhysics);
     }
 }
+bool FRobot::TakeControl()
+{
+    if (bControlled || !Game || !IsValid(Game->Player) || !IsValid(Head))
+        return false;
+    if (Frame < 216)
+    {
+        // Reset stores the landing point relative to the hinge. Finish the breach
+        // silently at that point, just as the last authored frame would.
+        FHitResult Ground;
+        if (!GroundAt(Position, Ground) || Ground.ImpactNormal.Z < .7)
+            return false;
+        Floor = Ground.ImpactPoint.Z;
+        Frame = 216;
+        Clock = Frame;
+        Stage = Stages.Num() - 1;
+        auto *Door = Game->Part("Bulkhead0");
+        Door->GetStaticMeshComponent()->SetStaticMesh(Stages[Stage]);
+        PoseDoor(Door, Frame);
+    }
+    CancelSearch();
+    Path.Reset();
+    RouteIndex = INDEX_NONE;
+    bCaught = bVisible = bHeard = false;
+    Vigilance = Memory = Phase = Blend = 0;
+    bRunning = bWalking = bControlled = true;
+    MoveRig(0, 0, Heading, true);
+
+    // Hide only in the operator's view. Other cameras still see the complete unit.
+    bHidHead = !Game->Player->HiddenActors.Contains(Head);
+    if (bHidHead) Game->Player->HiddenActors.Add(Head);
+    return true;
+}
+
+void FRobot::ReleaseControl()
+{
+    if (!bControlled) return;
+    if (bHidHead && IsValid(Game->Player))
+        Game->Player->HiddenActors.RemoveSingle(Head);
+    // Advance will choose a fresh target and path from the last driven pose.
+    bControlled = bHidHead = false;
+}
+
+FTransform FRobot::SensorTransform() const
+{
+    if (!IsValid(Head)) return FTransform::Identity;
+    const FTransform &T = Head->GetActorTransform();
+    const FRotator Aim = bControlled ? FRotator(0, FMath::RadiansToDegrees(Heading), 0)
+                                     : T.GetUnitAxis(EAxis::Y).Rotation();
+    return FTransform(Aim, T.TransformPosition(SensorMount));
+}
+
 void FRobot::Sound(FName Name, double Volume, double Pitch)
 {
     UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], Hinge.TransformPosition({68,12,150}), Volume, Pitch);
 }
 void FRobot::Update(double Dt, bool Replay, bool Concealed)
 {
+    if (bControlled && !Replay) return;
     if (bTest)
         Dt = 1. / 30;
     double Old = Age;
@@ -191,15 +255,20 @@ void FRobot::Update(double Dt, bool Replay, bool Concealed)
     for (int i = 0; i < Steps.Num(); ++i)
         if (Crossed(Steps[i]))
             Sound(Indexed(TEXT("Metall_Gehen_"), i % 4 + 1), .58f);
-    double Elapsed = Stage ? Next - Hits[Stage - 1] : 100;
-    double Kick = (2 + Stage) * exp(-Elapsed * .38) * cos(Elapsed * 1.35);
-    double Yaw = 89 * Smooth(Next, 111, 125);
-    if (Next > 125)
-        Yaw += 3 * sin((Next - 125) * .48) * exp(-(Next - 125) * .11);
-    Door->SetActorLocationAndRotation(Hinge.TransformPosition({0,Kick,0}), Hinge.GetRotation() * FRotator(0,Yaw,0).Quaternion());
+    PoseDoor(Door, Next);
     if (bTest)
         for (int At : {12, 24, 93, 109, 136, 145, 160, 177, 192, 208})
             if (Crossed(At))
                 UKismetSystemLibrary::ExecuteConsoleCommand(Game->World, TEXT("shot"));
     Frame = Next;
+}
+
+void FRobot::PoseDoor(AStaticMeshActor *Door, int At)
+{
+    double Elapsed = Stage ? At - Hits[Stage - 1] : 100;
+    double Kick = (2 + Stage) * exp(-Elapsed * .38) * cos(Elapsed * 1.35);
+    double Yaw = 89 * Smooth(At, 111, 125);
+    if (At > 125)
+        Yaw += 3 * sin((At - 125) * .48) * exp(-(At - 125) * .11);
+    Door->SetActorLocationAndRotation(Hinge.TransformPosition({0,Kick,0}), Hinge.GetRotation() * FRotator(0,Yaw,0).Quaternion());
 }

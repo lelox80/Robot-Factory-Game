@@ -14,7 +14,7 @@ namespace
 constexpr float HorizontalFov = 78.f;
 constexpr int FeedWidth = 320, FeedHeight = 240;
 constexpr double SightRange = 1150.;
-constexpr const TCHAR* Paint = TEXT("/Engine/BasicShapes/BasicShapeMaterial");
+constexpr const TCHAR* Paint = TEXT("/Game/Kits/Terminal/M_BenchEnamel");
 }
 
 void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
@@ -31,7 +31,7 @@ void FWatchCamera::Setup(FFactoryGame& Game, FVector Origin, FRotator Facing)
         Material->SetVectorParameterValue(TEXT("Color"), Shade);
         return Material;
     };
-    auto* Enamel = Finish({.56f,.48f,.34f});
+    auto* Enamel = Finish({.36f,.33f,.23f});
     auto* Metal = Finish({.090f,.106f,.095f});
     auto* Rubber = Finish({.011f,.016f,.017f});
     auto* Brass = Finish({.56f,.25f,.034f});
@@ -115,6 +115,13 @@ void FWatchCamera::Toggle()
     if (!bDamaged) SetPower(!bPowered);
 }
 
+void FWatchCamera::Supply(bool Connected)
+{
+    if (bSupplied==Connected) return;
+    bSupplied=Connected;
+    SetPower(bPowered);
+}
+
 bool FWatchCamera::Impact(AActor* Hit)
 {
     if (!Hit || bDamaged) return false;
@@ -160,6 +167,7 @@ USceneCaptureComponent2D* Lab::VideoFeed(FFactoryGame* G,FVector Lens,FRotator A
     // The world owns the capture actor, and its component holds the render target.
     auto* Actor = G->World->SpawnActor<ASceneCapture2D>(Lens,Aim);
     if (!Actor) return nullptr;
+    if (G->Stations.Owner) Actor->SetOwner(G->Stations.Owner);
     Actor->Tags.Add("WorkshopSystemFixture");
     auto* Camera = Actor->GetCaptureComponent2D();
     Camera->bCaptureEveryFrame = false;

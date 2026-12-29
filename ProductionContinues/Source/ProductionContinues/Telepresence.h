@@ -6,12 +6,19 @@ class AStaticMeshActor;
 class ACameraActor;
 class SWidget;
 class STextBlock;
+class FRobot;
 
 // The operator stays possessed. Only the rendered view and movement input change.
 class FTelepresence
 {
 public:
-    void Setup(FFactoryGame& Game,FVector Dock,FVector Relay);
+    void Setup(FFactoryGame& Game,FVector Dock,FVector Relay,FRobot* Pilot=nullptr);
+    void Standby(double Dt);
+    bool Select(bool TypeA);
+    bool TypeA() const { return Guard && SelectGuard; }
+    bool HasGuard() const { return Guard!=nullptr; }
+    bool HasOptics() const;
+    bool Returning() const { return !Route.IsEmpty() && (!Live || TypeA()); }
     void Reset();
     void Connect();
     void Disconnect(bool Shutdown=false);
@@ -23,6 +30,14 @@ public:
     ACameraActor* View() const { return Sensor; }
 private:
     FFactoryGame* G=nullptr;
+    FRobot* Guard=nullptr;
+    bool SelectGuard=false;
+    TArray<FVector> Route;
+    double ReturnDelay=0;
+    FRotator RelayFacing=FRotator::ZeroRotator;
+    FRotator PilotView=FRotator::ZeroRotator;
+    bool Shift(FVector End);
+    void ReturnToDock(double Dt);
     FVector Home,Switch,Position;
     FRotator Rotation;
     ACameraActor* Sensor=nullptr;

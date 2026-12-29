@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Interactions.h"
+#include "StationSet.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Character.h"
@@ -94,6 +95,8 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
         return Pressed.Contains(Key);
     }
     FFieldInteractions Field;
+    FStationSet Stations;
+    bool bStationsOnly=false;
     bool bPeaceful = false;
     const auto &Bindings() const { return Parts; }
     bool Require(std::initializer_list<FName> Names);

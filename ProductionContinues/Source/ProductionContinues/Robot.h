@@ -14,6 +14,12 @@ class FRobot
     bool bInvestigating = false;
     void CancelSearch();
     void Update(double Dt, bool Replay, bool Concealed);
+    bool TakeControl();
+    void ReleaseControl();
+    bool Controlled() const { return bControlled; }
+    // Local X is forward, Y is right. Yaw is an absolute world angle.
+    void Pilot(double Dt, FVector2D LocalForwardRight, double YawDegrees);
+    FTransform SensorTransform() const;
     bool bCaught = false, bVisible = false, bHeard = false;
     int Frame = -1;
     FVector2D Position;
@@ -44,12 +50,18 @@ class FRobot
     FVector Waypoint(FVector Destination, double Dt);
     TArray<FString> Bones;
     TArray<AStaticMeshActor *> Links;
+    AStaticMeshActor *Head = nullptr;
+    FVector SensorMount = FVector::ZeroVector;
+    bool bControlled = false, bHidHead = false;
     TArray<FPose> Frames;
     TArray<int> Hits, Steps;
     TArray<UStaticMesh *> Stages;
     FMotion Walk, Run;
     bool LoadMotion(const FString &Name, FMotion *Motion);
     void Pose(const FPose &Transforms, const FTransform &Root);
+    void PoseDoor(AStaticMeshActor *Door, int At);
+    void MoveRig(double Dt, double Moved, double OldHeading, bool Changed);
+    bool GroundAt(FVector2D Point, FHitResult &Ground) const;
     void Reset();
     void Advance(double Dt, bool Concealed);
     void Sound(FName Name, double Volume, double Pitch = 1);

@@ -4,7 +4,7 @@
 namespace VideoParts
 {
 const FLinearColor Seal(.012f,.018f,.016f),Ink(.019f,.035f,.032f), Cream(.78f,.69f,.5f);
-const FLinearColor Allied(.042f,.106f,.098f), Nickel(.45f,.46f,.40f), Signal(.82f,.16f,.027f);
+const FLinearColor Allied(.082f,.112f,.086f), Nickel(.45f,.46f,.40f), Signal(.65f,.235f,.055f);
 FVector Pin(double X,double Y,double Out=0) { return {-Out,(X-512)/16.,(400-Y)/16.}; }
 void PrintAt(FLabCanvas& C,const FString& Title,double X,double Y,double Size,FLinearColor Color)
 {
@@ -28,7 +28,7 @@ FVideoInstrument::EControl FVideoInstrument::Hit(const FLabInput& Input) const
         {
             if (Delta.X<=103 && Delta.Y<=115) return Key;
         }
-        else if (!Remote && Delta.X<=100 && Delta.Y<=65) return Key;
+        else if (Delta.X<=100 && Delta.Y<=65) return Key;
     }
     return EControl::None;
 }
@@ -75,7 +75,6 @@ void FVideoInstrument::Setup(FFactoryGame& Game,FLabSurface& Plate,FVector Cente
         Lever.Rod({-7.,S*3.86,0},{-7.,S*4.4,0},1.58,Seal);
     Body.Box(Pin(707,427,.4),{1,4.9,3.7},Seal);
     Pilot=Lab::Box(Game,Frame.TransformPosition(Pin(707,427,1.1)),{.7,3.9,2.6},Facing,TEXT("/Game/Factory/M_Stop"));
-    if (!Remote)
     {
         for (int I=0;I<2;++I)
         {
@@ -87,27 +86,6 @@ void FVideoInstrument::Setup(FFactoryGame& Game,FLabSurface& Plate,FVector Cente
             for (int J=0;J<=I;++J)
                 Keys[I].Box({-3.56,(J-I*.5)*1.5,1.8},{.26,.69,1.62},Seal);
         }
-    }
-    else
-    {
-        for (int I=0;I<15;++I)
-        {
-            Body.Box(Pin(58+I*18,649,.27),{.62,.65,9.6},Seal);
-            Body.Box(Pin(63+I*18,649,.59),{.66,.35,9.6},Nickel);
-        }
-        Body.Disc(Pin(476,645,.87),6.,2.,Seal);
-        Body.Disc(Pin(476,645,1.94),4.8,.51,Nickel);
-        Body.Disc(Pin(476,645,2.71),3.7,1.4,Allied);
-        Body.Rod(Pin(476,645,3.3),Pin(476,645,7),2.4,Seal);
-        FVector Start=Pin(476,645,6.9);
-        for (int J=1;J<=12;++J)
-        {
-            const double T=J/12.;
-            const FVector End=Pin(476+153*T*T,645+470*T,7+2*FMath::Sin(T*UE_DOUBLE_PI));
-            Body.Rod(Start,End,1.4,Seal);
-            Start=End;
-        }
-        Body.Rod(Start,Start+FVector(35,0,-12),1.43,Seal);
     }
     Pose(0,false,false,false,0);
 }
@@ -129,7 +107,6 @@ void FVideoInstrument::Pose(double Dt,bool Second,bool Power,bool Broken,double 
     Swing=Approach(Swing,Power?1.:0.,7.);
     Move(Needle,Pin(815,307),{0,0,-52+104*Value});
     Move(Lever,Pin(811,594),{32.-64.*Swing,0,0});
-    if (!Remote)
     {
         Move(Keys[0],Pin(175,662,-1.7*(1.-Select)),{});
         Move(Keys[1],Pin(442,662,-1.7*Select),{});
@@ -163,15 +140,12 @@ void FVideoInstrument::Print(FLabCanvas& C,UTexture* Picture) const
         auto A0=Base+P*(I%5?144.:134.), A1=Base+P*157.;
         C.Line(A0.X,A0.Y,A1.X,A1.Y,I%5?2.8:5.2,I>=17?Signal:Ink);
     }
-    PrintAt(C,Remote?TEXT("R04 / LINK"):TEXT("EXPOSURE"),815,51,5.1,Cream);
+    PrintAt(C,Remote?TEXT("UPLINK"):TEXT("EXPOSURE"),815,51,5.1,Cream);
     PrintAt(C,TEXT("0"),692,267,3.4,Ink);
     PrintAt(C,TEXT("100"),923,267,3.1,Ink);
     PrintAt(C,Remote?TEXT("POWER"):TEXT("LIVE"),867,427,5.5,Cream);
     PrintAt(C,Remote?TEXT("CONTROL"):TEXT("POWER"),812,753,4.7,Cream);
-    PrintAt(C,Remote?TEXT("R04    FIELD UNIT"):TEXT("VIDEO   /   CCTV"),324,20,3.6,Cream);
-    if (!Remote)
-    {
-        PrintAt(C,TEXT("01  BENCH"),175,553,4.4,Cream);
-        PrintAt(C,TEXT("02  DOCK"),442,553,4.4,Cream);
-    }
+    PrintAt(C,Remote?TEXT("TELEOPERATION"):TEXT("VIDEO   /   CCTV"),324,20,3.6,Cream);
+    PrintAt(C,Remote?TEXT("TYPE A"):TEXT("01  BENCH"),175,551,4.4,Cream);
+    PrintAt(C,Remote?TEXT("R04"):TEXT("02  DOCK"),442,551,4.4,Cream);
 }

@@ -61,7 +61,7 @@ void FRobot::CancelSearch()
 
 void FRobot::HearImpact(FVector Point)
 {
-    if (Frame < 216 || Game->bPeaceful || bVisible || bWitnessed || Hiding->Checking >= 0)
+    if (bControlled || Frame < 216 || Game->bPeaceful || bVisible || bWitnessed || Hiding->Checking >= 0)
         return;
     const FVector Start(Position, Floor);
     if (FVector::Dist(Start + FVector(0,0,162), Point) > (Vigilance > 0 ? 2400 : 1800))
@@ -92,11 +92,60 @@ void FRobot::ApproachLocker(int Index)
 
 void FRobot::WitnessEntry(int Index)
 {
-    if (!bVisible || Game->bPeaceful) return;
+    if (bControlled || !bVisible || Game->bPeaceful) return;
     CancelSearch();
     ApproachLocker(Index);
     bWitnessed = true;
     Vigilance = 35;
+}
+
+bool FRobot::GroundAt(FVector2D Point, FHitResult &Ground) const
+{
+    const FVector At(Point, Floor);
+    return Game->World->LineTraceSingleByChannel(Ground, At + FVector(0,0,45), At - FVector(0,0,70),
+        ECC_Visibility, FCollisionQueryParams(NAME_None, false, Game->Pawn));
+}
+
+void FRobot::Pilot(double Dt, FVector2D LocalForwardRight, double YawDegrees)
+{
+    if (!bControlled) return;
+    const double OldHeading = Heading;
+    Heading = FMath::DegreesToRadians(FRotator::NormalizeAxis(YawDegrees));
+    const FVector2D Start = Position;
+    const FVector2D Move = LocalForwardRight.GetClampedToMaxSize(1.).GetRotated(YawDegrees) * (155. * Dt);
+    if (!Move.IsNearlyZero())
+    {
+        // Match the navigation agent's 34 cm radius and 190 cm clearance.
+        // Live sweeps also cover moving doors and props absent from the navmesh.
+        const auto Body = FCollisionShape::MakeCapsule(34.f, 86.f);
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(TypeAPilot), false);
+        for (auto *Link : Links)
+            if (Link->GetStaticMeshComponent()->IsCollisionEnabled()) Query.AddIgnoredActor(Link);
+        auto *Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(Game->World);
+        auto TryStep = [&](FVector2D Delta) {
+            if (Delta.IsNearlyZero()) return;
+            const FVector2D End = Position + Delta;
+            FHitResult Ground;
+            if (!GroundAt(End, Ground) || Ground.ImpactNormal.Z < .7 ||
+                FMath::Abs(Ground.ImpactPoint.Z - Floor) > 18.) return;
+            const double Height = Ground.ImpactPoint.Z;
+            if (Game->World->SweepTestByChannel(FVector(Position, Floor + 104), FVector(End, Height + 104),
+                FQuat::Identity, ECC_Pawn, Body, Query)) return;
+            // Stay inside the projection range of the regular AI path query.
+            FNavLocation Nearby;
+            if (!Nav || !Nav->ProjectPointToNavigation(FVector(End, Height), Nearby, FVector(75,75,60))) return;
+            Position = End;
+            Floor = Height;
+        };
+        // Sample support on long frames and allow sliding along a blocked axis.
+        const int Segments = FMath::Max(1, FMath::CeilToInt32(Move.Size() / 16.));
+        for (int i = 0; i < Segments; ++i)
+        {
+            TryStep({Move.X / Segments, 0});
+            TryStep({0, Move.Y / Segments});
+        }
+    }
+    MoveRig(Dt, (Position - Start).Size(), OldHeading, false);
 }
 
 void FRobot::Advance(double Dt, bool Concealed)
@@ -221,13 +270,18 @@ void FRobot::Advance(double Dt, bool Concealed)
                 Moved = FMath::Min3(Speed * Dt, Delta.Size(), FMath::Max(0., Gap - (bVisible ? 100. : 0.)));
                 Position += Delta.GetSafeNormal() * Moved;
                 FHitResult Ground;
-                FVector At(Position,Floor);
-                if (Game->World->LineTraceSingleByChannel(Ground, At + FVector(0,0,45), At - FVector(0,0,70),
-                    ECC_Visibility, FCollisionQueryParams(NAME_None,false,Game->Pawn)))
+                if (GroundAt(Position, Ground))
                     Floor = Ground.ImpactPoint.Z;
             }
         }
     }
+    MoveRig(Dt, Moved, OldHeading, Changed);
+}
+
+void FRobot::MoveRig(double Dt, double Moved, double OldHeading, bool Changed)
+{
+    const auto &Motion = bWalking ? Walk : Run;
+    const int Count = Motion.Cycles[0].Num();
     int Before = int(Phase), OldLevel = FMath::RoundHalfToEven(Blend * 5);
     Phase += Moved * Count / Motion.Stride;
     Blend = FMath::Clamp(Blend + (Moved > 0 ? 6 : -6) * Dt, 0., 1.);
@@ -240,7 +294,7 @@ void FRobot::Advance(double Dt, bool Concealed)
                                               bWalking ? .45f : .72f);
     }
     int Level = FMath::RoundHalfToEven(Blend * 5);
-    if (!Changed && Moved == 0 && OldHeading == Heading && OldLevel == Level && Age > 0 && Phase > 0)
+    if (!Changed && Moved == 0 && OldHeading == Heading && OldLevel == Level && (bControlled || (Age > 0 && Phase > 0)))
         return;
     int Index = Level ? int(Phase) % Count : 0;
     Pose(Motion.Cycles[Level][Index],

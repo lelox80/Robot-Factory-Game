@@ -20,7 +20,7 @@ constexpr double TubeX = 354, TubeY = 298;
 constexpr double Division = 54; // Ten divisions per second, two volts per division.
 constexpr double DialX = 860, LampX = 738;
 
-const FLinearColor Enamel(.56f,.48f,.33f), Petrol(.047f,.113f,.112f), Rubber(.009f,.013f,.012f);
+const FLinearColor Enamel(.365f,.342f,.263f), Petrol(.074f,.095f,.074f), Rubber(.009f,.013f,.012f);
 const FLinearColor Nickel(.43f,.45f,.39f), Bakelite(.031f,.039f,.037f), Ivory(.88f,.78f,.51f);
 const FLinearColor Vermilion(.85f,.12f,.025f);
 
@@ -66,14 +66,9 @@ void Case(FLabParts &P)
         }
         P.Rod({-8.5,Grip,-20}, {-8.5,Grip,20}, 1.32, Nickel);
         P.Rod({-8.5,Grip,-15}, {-8.5,Grip,15}, 1.64, Bakelite);
-        for (int I=0; I<10; ++I)
-            P.Box({13.+I*2.7,Side*45,15}, {1.15,.22,14}, Rubber);
-        P.Box({23,Side*17,34.4}, {7,6,1.1}, Nickel);
-        P.Rod({23,Side*17,34}, {23,Side*17,40}, 1.35, Nickel);
+        for (int I=0; I<5; ++I)
+            P.Box({15.+I*4.8,Side*45,15}, {2.35,.22,14}, Rubber);
     }
-    P.Rod({23,-18,40}, {23,18,40}, 1.65, Bakelite);
-    for (int I=0; I<12; ++I)
-        P.Box({9.+I*2.8,-28,34}, {1.3,14,.18}, Rubber);
 }
 
 // Straight sections meet three facets per corner. Concentric lips leave the graticule
@@ -123,9 +118,9 @@ void Knob(FLabParts &Rotor)
 {
     Rotor.Disc({-1.6,0,0}, 5.38,1.15,Bakelite);
     Rotor.Disc({-3.1,0,0}, 4.64,3.15,Rubber);
-    for (int I=0; I<18; ++I)
+    for (int I=0; I<10; ++I)
     {
-        const FRotator Flute(0,0,I*20.);
+        const FRotator Flute(0,0,I*36.);
         Rotor.Box(Flute.RotateVector({-3.34,0,4.58}), {2.65,.82,.59}, Bakelite, Flute);
     }
     Rotor.Disc({-4.7,0,0}, 3.95,.35,Nickel);
@@ -260,7 +255,7 @@ bool FSignalScope::ReadWheel(const FLabInput &Input)
 void FSignalScope::Draw(FLabCanvas &C) const
 {
     using namespace SignalInstrument;
-    const FLinearColor Ink(.014f,.024f,.023f), Face(.098f,.154f,.151f), Paint(.95f,.89f,.69f);
+    const FLinearColor Ink(.014f,.024f,.023f), Face(.106f,.135f,.108f), Paint(.95f,.89f,.69f);
     const FLinearColor Phosphor(.18f,1.f,.43f), Reference(.99f,.79f,.24f);
     const FLinearColor Grid(.032f,.13f,.073f), Axis(.072f,.25f,.155f);
     auto Legend = [&](const FString &Text, double X, double Y, double Dot, FLinearColor Color)

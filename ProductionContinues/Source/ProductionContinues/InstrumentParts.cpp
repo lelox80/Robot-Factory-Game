@@ -10,6 +10,7 @@ void FLabParts::Init(FFactoryGame& Game,FVector Center,FRotator Facing)
     check(!Root);
     G=&Game;
     Root=G->World->SpawnActor<AActor>();
+    if (G->Stations.Owner) Root->SetOwner(G->Stations.Owner);
     Root->Tags.Add("WorkshopSystemFixture");
     auto* Pivot=NewObject<USceneComponent>(Root,NAME_None,RF_Transient);
     Pivot->SetMobility(EComponentMobility::Movable);

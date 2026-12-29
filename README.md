@@ -2,7 +2,7 @@
 
 ## Workshop systems
 
-Open Workshop and choose **F1 → Systems**. Start at the CCTV console with **Insert** or the oscilloscope with **Delete**. Look at each knob and scroll to match the traces. Open the power cabinet with **E**, patch the leads and operate the R04 lever to take control of the crawler. [Controls, test shortcuts and reset](Docs/WorkshopSystems.md).
+Open Workshop and choose **F1 → Systems**. Use **Delete** to start at the oscilloscope. Look at each knob and scroll to match the traces. Open the cabinet with **E**, patch the leads and use **CLOSE** to shut it. For a powered console press **F1**, then **Home**. Select **TYPE A** or **R04** and pull **CONTROL**. Drive with WASD and the mouse. Press **R** to return control to the AI. See [controls and placing individual stations](Docs/WorkshopSystems.md).
 
 ## Workshop terminal
 

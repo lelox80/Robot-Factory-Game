@@ -1,4 +1,5 @@
 #include "FactoryWorld.h"
+#include "FactoryStation.h"
 #include "Arrival.h"
 #include "Workshop.h"
 #include "EngineUtils.h"
@@ -31,9 +32,17 @@ TStatId UFactoryWorld::GetStatId() const
 void UFactoryWorld::Deinitialize()
 {
     if (Game)
+    {
+        Game->Stations.End();
         Game->CloseMenu();
+    }
     Game.Reset();
     Super::Deinitialize();
+}
+void UFactoryWorld::AddStation(AFactoryStation* Station)
+{
+    if (Game) Game->Stations.Add(Station);
+    else RetryAt=0;
 }
 void UFactoryWorld::Tick(float DeltaSeconds)
 {
@@ -42,6 +51,7 @@ void UFactoryWorld::Tick(float DeltaSeconds)
         return;
     if (Game && !Game->Valid())
     {
+        Game->Stations.End();
         Game->CloseMenu();
         Game.Reset();
     }
@@ -51,6 +61,7 @@ void UFactoryWorld::Tick(float DeltaSeconds)
             return;
         RetryAt = Current->GetTimeSeconds() + .4;
         FString Map = UGameplayStatics::GetCurrentLevelName(Current, true);
+        bool Standalone=false;
         if (Map != "THALOS" && Map != "Workshop" && Map != "Line03")
         {
             bool bOptIn = false;
@@ -60,7 +71,8 @@ void UFactoryWorld::Tick(float DeltaSeconds)
                     bOptIn = true;
                     break;
                 }
-            if (!bOptIn)
+            Standalone=!bOptIn;
+            if (Standalone && !TActorIterator<AFactoryStation>(Current))
             {
                 RetryAt = MAX_flt;
                 return;
@@ -73,8 +85,10 @@ void UFactoryWorld::Tick(float DeltaSeconds)
             Game = MakeShared<FArrival>();
         else
             Game = MakeShared<FWorkshop>();
+        Game->bStationsOnly=Standalone;
         if (!Game->Start(Controller, Controller->GetCharacter(), Map))
         {
+            Game->Stations.End();
             Game.Reset();
             return;
         }
@@ -111,9 +125,16 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
     World = Pawn->GetWorld();
     Camera = Pawn->FindComponentByClass<UCameraComponent>();
     Movement = Pawn->GetCharacterMovement();
-    if (!Camera || !Camera->GetAttachParent() || !Movement)
+    if (!Camera || !Movement || (!bStationsOnly && !Camera->GetAttachParent()))
         return false;
     Scenario = Map;
+    if (bStationsOnly)
+    {
+        LoadSounds(TEXT("Arrival"), {"Relay"});
+        LoadSounds(TEXT("Hall"), {"Fault"});
+        Stations.Start(*this,nullptr);
+        return !bLoadFailed;
+    }
     bArrival = Map == "THALOS";
     bLineOnly = Map == "Line03";
     const FString Prefix = bArrival ? TEXT("Arrival_") : TEXT("QC_");
@@ -285,6 +306,15 @@ void FFactoryGame::Update(double Dt)
     Read(EKeys::PageDown);
 #endif
     PreviousKeys = Held;
+    if (bStationsOnly)
+    {
+        Eye=Camera->GetComponentLocation();
+        Forward=Camera->GetForwardVector();
+        if (Hit(EKeys::F1)) bOpen=true;
+        Stations.Update(Dt,!bOpen && Movement->IsMovingOnGround(),false);
+        bOpen=false;
+        return;
+    }
 #if !UE_BUILD_SHIPPING
     static const bool RunTests = FParse::Param(FCommandLine::Get(), TEXT("FactorySmokeTest"));
     static const bool CaptureRetro = FParse::Param(FCommandLine::Get(), TEXT("RetroShots"));

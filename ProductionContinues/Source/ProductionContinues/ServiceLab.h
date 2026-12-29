@@ -20,10 +20,11 @@ struct FServiceLab
     FLabSurface Panels[4];
     FVideoInstrument Video[2];
     void HideHelp();
-    void Setup(FFactoryGame& Game);
+    void Setup(FFactoryGame& Game,FRobot& Guard);
+    void Install(FFactoryGame& Game,int Index,const FTransform& Mount);
     void Reset();
     void Jump(int Index,bool Prepare);
-    void Tick(double Dt,bool Allow,bool Concealed,FRobot& Guard);
+    void Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool Incoming=true);
     bool Ready() const { return G!=nullptr; }
 private:
     FFactoryGame* G=nullptr;
@@ -37,6 +38,7 @@ private:
     TSharedPtr<class STextBlock> HelpText;
     void Help(const TCHAR* Caption);
     double NextPaint=0;
+    bool WasPowered=false;
     bool Painted=false;
     void SetIndicator(int Index,int State);
 };

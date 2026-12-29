@@ -6,8 +6,11 @@ The four machines sit against the south wall of the test hall. Start Workshop wi
 
 1. **Surveillance.** Press BENCH or DOCK under the left CRT to select a live camera. The needle shows how close that camera is to raising an alarm. The lever cuts or restores power to the selected camera. A broken lens needs a station reset. To try a physical hit, use F1 → Perception → Equip throwable (J), hold the right mouse button to aim and left click to throw. Detection alerts a nearby active guard.
 2. **Oscilloscope.** Aim at a ribbed knob. Scroll up or down to turn its pointer one stop at a time. Match the solid green trace to the dashed amber reference using frequency, phase and amplitude. Three pilot lights confirm the settings. A match latches the signal and releases the cabinet lock.
-3. **Power cabinet.** Look at the doors and press E. Wait for both leaves to swing clear. Follow a wire from its feed letter to the parked plug. Take it with E, aim at a socket on the right and press E again. Right click to cancel a held lead or unplug a connection before the last pair. A misplaced plug springs back. The third correct connection supplies R04.
-4. **Telepresence.** Check the crawler's view in the right CRT and operate the orange lever. Use WASD and the mouse to follow the yellow guides through the duct. Press E at the end switch to open the first aid locker. Press R to return and E to collect the kit if injured. The human stays behind and remains vulnerable while time advances. F1 interrupts the link. A death and restart reset the bench.
+3. **Power cabinet.** Look at the doors and press E. Wait for both leaves to swing clear. Follow a wire from its feed letter to the parked plug. Take it with E, aim at a socket on the right and press E again. Right click to cancel a held lead or unplug a connection before the last pair. A misplaced plug springs back. Close the doors using **E** on the lower **CLOSE** handle or **R** while aiming at the open cabinet. A loose lead returns to its seat. Connected leads stay in place, even after the last pair powers the remote station. Press **E** on the doors to reopen.
+4. **Type A.** Select **TYPE A** on the right console and pull **CONTROL** with E. WASD moves the actual guard. Aim with the mouse. The amber image comes from its head sensor. If you connect before the breach finishes, the test hall moves the bulkhead to its final state so the guard can walk. Press **R** to return to the operator. Watch the guard resume AI patrol from its last position.
+5. **R04.** Select **R04**, then pull **CONTROL**. Drive along the yellow guides through the duct, face the end switch and press **E**. The first aid locker opens. Press **R** to release the crawler. It retraces its route to the dock. Collect the kit with E if injured.
+
+The operator remains in the room and vulnerable throughout a link. F1 interrupts control. A death and restart reset the bench. Your usual filter returns when you leave the robot.
 
 ## F1 → Systems
 
@@ -17,22 +20,35 @@ The four machines sit against the south wall of the test hall. Start Workshop wi
 | Delete | Start at the oscilloscope |
 | C | Prepare a locked signal and approach the cabinet |
 | Home | Prepare power and start at the remote station |
-| Backspace | Clear the puzzles, repair both cameras and reset the crawler |
+| Backspace | Clear the puzzles, repair both cameras and reset both links and any placed stations |
 
 C and Home prepare prerequisites for isolated tests. To test the actual interlocks, start with Backspace, stay in the room and walk between the instruments. The filter defaults to PS1 Balanced. Page Up / Page Down cycle the presets and End switches filtering off.
 
 In the Workshop F1 menu, H inflicts a test injury, R restores health, K drains stamina and J equips a throwable. With the menu closed, R returns from a remote link or restarts after death.
 
+## Place stations in another level
+
+1. Drag **Factory Station** from Place Actors into the level. Set **Station → Kind**. The box previews the footprint. Set the pivot on the floor, leave scale at one and rotate about Z until the arrow points into the operator aisle. Allow clearance for both door leaves. Light the face from the aisle so the printed scales stay legible. Game geometry appears at Play.
+2. Leave **Source** empty for independent use. To link equipment, pick the upstream actor with the eyedropper. For the Workshop sequence, select the oscilloscope as the cabinet source and the cabinet as the teleoperation source. Keep chains free of loops. The surveillance console is independent.
+3. Edit the local **Camera One** and **Camera Two** transforms for surveillance. Each camera looks along its local +X axis. For teleoperation, drag **Dock** and **Relay** to clear floor points at the same elevation. Keep the relay within seven metres of the dock. Allow room for the crawler and the one-metre-wide relay frame. Reserve patrol lanes or add a navigation modifier around the cabinet footprint before building paths.
+4. Bind an event to **On Output Changed** to drive a level device such as a motor or shutter. **On Alarm Changed** reports local detection and **On Control Changed** reports a live link. Read **Output**, **Alert** and **Driving** for initial state. Call **Set Enabled** to cut or restore power and **Reset Station** to clear progress. **Set Source** changes the input during play. Disconnecting it explicitly allows independent use. Destroying a linked supply leaves the circuit off.
+
+| Kind | Output becomes true when powered and |
+| --- | --- |
+| Surveillance | Both camera heads are isolated or broken |
+| Oscilloscope | All three controls match the reference |
+| Power Cabinet | The last plug seats correctly |
+| Teleoperation | R04 resets the local relay |
+
+Use the project character or a locally controlled `ACharacter` with a camera and Character Movement. A plain level needs no Workshop tags to run placed units. Provide a central reticle and the usual mouse and keyboard inputs. A level with its own throw system can pass the struck actor to **Strike Camera**. The R04, its relay and both camera mounts belong to individual stations. Type A requires the host's existing guard, rig and navigation, available in Workshop. Desks share that guard. Where it is absent, R04 is selected and Type A is offline.
+
 ## Implementation
 
-The Workshop host assembles this prototype at runtime. It does not modify the main map or save state between launches. The video cases come from the editable terminal kit. The instrument assemblies use local pivots, centimetre dimensions and instanced geometry. Leads follow the plug along curved paths with a short spring return. The duct and crawler are test geometry.
-
-- `FLabSurface` projects the reticle to the depth of the dial caps, switch handles and plugs. Visibility traces account for both moving door leaves. `FSignalScope` and `FPatchBay` own independent state and can run without a renderer.
-- `FLabParts` groups stamped parts by shape and finish. `M_BenchEnamel` uses light-dependent print and a separate emissive rectangle for each CRT. The power cabinet is entirely non-emissive apart from its individual lamp meshes. Rebuild the material with the UE Python commandlet and `Tools/BuildBenchEnamel.py` with `-AllowCommandletRendering`.
-- `FWatchCamera` tests the real operator even during remote control. The selected powered camera and powered R04 preview capture at up to 8 Hz and 320 × 240 when viewed from the aisle. Direct sight, alarm timing and impacts are independent of video updates.
-- `FTelepresence` moves the view target and sweeps a separate chassis. The controller retains its original pawn. The test lead limits travel to seven metres. F1, return, death and shutdown release the input locks.
-- `FServiceLab` connects the state machines. Placement and the first-aid reward are specific to this bench. Move the anchors and supply the intended machine response before reusing a test in another level.
+- `AFactoryStation` installs one instrument in a local coordinate frame. `FStationSet` manages registration, input and removal. `WorkshopBench.cpp` supplies the example layout, duct, lighting and first aid prize. No changes to the main level are required.
+- `FLabSurface` projects the reticle to the depth of knobs, switches and plugs. `FLabParts` batches hardware by shape and finish. `M_BenchEnamel` samples the existing JPEG-baked terminal atlas. Scales and labels stay separate from the coarse metal finish.
+- `FWatchCamera` tests the real operator during remote control. The selected powered camera and the remote preview capture at up to 8 Hz and 320 × 240 when viewed. Detection and impacts run independently of video updates.
+- `FTelepresence` moves the view target while the controller retains its original pawn. `M_RobotOptics` is local to the robot camera. R, F1, power loss, reset and shutdown release control. To regenerate the materials, run the UE Python commandlet separately for `Tools/BuildBenchEnamel.py` and `Tools/RobotOptics.py` with `-AllowCommandletRendering`.
 
 ## Verification
 
-Use the standard Workshop smoke command with `-SystemsTest` and a rendered viewport. Add `-FactoryShots` to save the bench, waveforms, patch attempts, camera views, remote drive and switch. Test regular Workshop, Line03, FactoryBlockout and THALOS separately. Keep the existing terminal, filter cycle and lens checks. Require exit code 0 and `Factory test PASSED`.
+Use the standard Workshop smoke command with `-SystemsTest` and a rendered viewport. Add `-FactoryShots` to save the bench, waveforms, patch attempts, camera views, remote drive and switch. The last part spawns a second four-unit layout facing the opposite direction. It exercises independent inputs, wiring, both robots, source loss and removal. Test regular Workshop, Line03, FactoryBlockout and THALOS separately. Keep the existing terminal, filter cycle and lens checks. Require exit code 0 and `Factory test PASSED`.

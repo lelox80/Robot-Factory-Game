@@ -18,7 +18,8 @@ class FWatchCamera
     void Update(double Dt, bool Concealed, bool ShowFeed);
     bool Impact(AActor* Hit);
     void Toggle();
-    bool Enabled() const { return bPowered && !bDamaged; }
+    void Supply(bool Connected);
+    bool Enabled() const { return bSupplied && bPowered && !bDamaged; }
     bool Broken() const { return bDamaged; }
     bool Alarm() const { return bAlarm; }
     double Exposure() const { return Charge; }
@@ -33,7 +34,7 @@ class FWatchCamera
     TWeakObjectPtr<AStaticMeshActor> Lamp;
     TWeakObjectPtr<USceneCaptureComponent2D> Sensor;
     double Charge = 0, FeedDelay = 0;
-    bool bPowered = true, bDamaged = false, bAlarm = false;
+    bool bSupplied=true, bPowered = true, bDamaged = false, bAlarm = false;
     int LampState = INDEX_NONE;
 
     void SetPower(bool Power);

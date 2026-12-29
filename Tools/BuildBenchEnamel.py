@@ -2,17 +2,20 @@
 from pathlib import Path
 import unreal as u
 
-# Coarse paint loss follows the edge of a stamping. Colour variation stays in UV
-# space so the grain travels with a moving pointer or door. Only the tube emits.
+# TerminalAtlas.py quantizes the steel tiles before its Q54 4:4:4 JPEG round trip.
+# UVs stay on the same metal stamping as the handle turns. The CRT alone emits.
 PAINT = """
-float2 tile = floor(UV * float2(164,128));
-float fine = frac(52.982 * frac(dot(tile, float2(.06711,.005837))));
-float old = frac(52.982 * frac(dot(floor(tile/4), float2(.0731,.0093))));
-float2 d = min(UV,1.-UV);
-float edge = 1.-smoothstep(.0,.042,min(d.x,d.y));
-float3 color = Ink.rgb * Tint.rgb * (.84 + .14*fine + .07*old);
-float loss = edge*step(.91,old*.4+fine*.74);
-float3 coat = lerp(color*(1.-.41*edge),float3(.142,.095,.058),loss*.83);
+float2 sheet = (floor(saturate(UV)*61.99)+1.5)/256.;
+float3 enamel = Texture2DSampleLevel(Atlas,AtlasSampler,sheet,0).rgb;
+float3 wear = clamp(enamel / float3(.236,.22,.144),.12,1.52);
+float3 dye = Ink.rgb*Tint.rgb;
+float value = dot(dye,float3(.26,.64,.1));
+float3 body = lerp(dye, value * float3(1.,.945,.79), .20);
+float3 coat = body * lerp(wear,1.,.09);
+float chip = saturate((enamel.r-enamel.g-.042)*7.);
+coat = lerp(coat, enamel*float3(.74,.58,.46),chip*.72);
+// Keep screen-printed ivory legends legible and bypass the video area.
+coat = lerp(coat,body*.95,smoothstep(.57,.85,value)*.67);
 return max(0.,coat*(1.-Tube));
 """
 MASK = """
@@ -62,8 +65,10 @@ def build():
     mask = custom(MASK, "Glass cutout", -700, 40,
                   dict(UV=uv, Corner=vector("Corner", -40, 2.), Limit=vector("Limit", 180, -1.)),
                   u.CustomMaterialOutputType.CMOT_FLOAT1)
-    paint = custom(PAINT, "Stamped enamel", -310, -330,
-                   dict(UV=uv, Ink=ink, Tint=vector("Color", -535, 1.), Tube=mask))
+    atlas = node(u.MaterialExpressionTextureObject, -720, -790,
+                 texture=assets.load_asset("/Game/Kits/Terminal/T_TerminalCase"))
+    paint = custom(PAINT, "JPEG steel / terminal tile 0", -310, -330,
+                   dict(UV=uv, Ink=ink, Tint=vector("Color", -535, 1.), Tube=mask, Atlas=atlas))
     beam = custom("return Ink.rgb * Tube;", "Phosphor", -310, 170, dict(Ink=ink, Tube=mask))
     assert lib.connect_material_property(paint, "", u.MaterialProperty.MP_BASE_COLOR)
     assert lib.connect_material_property(beam, "", u.MaterialProperty.MP_EMISSIVE_COLOR)
