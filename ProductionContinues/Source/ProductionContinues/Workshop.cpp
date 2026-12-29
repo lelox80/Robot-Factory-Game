@@ -76,6 +76,7 @@ bool FWorkshop::Setup()
     for (TActorIterator<AFactoryTerminal> It(World); It; ++It)
     {
         Terminals.Add(*It);
+        RegisterDisplay(It->Screen);
         if (Original && It->Circuit=="Inspection") LineDesk=*It;
     }
     if (LineDesk.IsValid())

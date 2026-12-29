@@ -24,6 +24,8 @@ bool FInspectionStation::Setup(FFactoryGame &Game)
     G = &Game;
     if (!G->Require({"Terminal", "Xray", "Beam", "Head0"}))
         return false;
+    G->RegisterDisplay(G->Part("Terminal")->GetStaticMeshComponent());
+    G->RegisterDisplay(G->Part("Xray")->GetStaticMeshComponent());
     while (G->Bindings().Contains(Indexed(TEXT("Head"), HeadCount))) ++HeadCount;
     for (FName Name : TArray<FName>{"Wait", "Accept", "Reject", "Travel", "Scan", "Good", "Bad", "Blank", "Full",
                                     "Blind", "Cut"})

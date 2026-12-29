@@ -11,9 +11,14 @@
 using namespace Factory;
 
 static constexpr const TCHAR *RetroNames[] = {
-    TEXT("Off"), TEXT("15-bit dither"), TEXT("288p + dither"), TEXT("Composite CRT")
+    TEXT("Off"), TEXT("15-bit dither"), TEXT("288p + dither"), TEXT("Composite CRT"),
+    TEXT("PS1 Balanced 432p"), TEXT("PS1 Grit 360p"), TEXT("PS1 Raw 240p"),
+    TEXT("PS2 Soft 540p"), TEXT("PS2 Video 480i"), TEXT("RGB Monitor")
 };
 static constexpr int RetroCount = UE_ARRAY_COUNT(RetroNames);
+// Preserve the original command-line IDs. The live controls step from fine to coarse, then video.
+static constexpr int RetroOrder[] = {0, 1, 7, 4, 5, 2, 6, 8, 3, 9};
+static_assert(UE_ARRAY_COUNT(RetroOrder) == RetroCount);
 
 bool UFactoryWorld::DoesSupportWorldType(EWorldType::Type Type) const
 {
@@ -156,6 +161,8 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
         int Mode = 0;
         if (FParse::Value(FCommandLine::Get(), TEXT("RetroFilter="), Mode))
             SetRetroFilter(Mode);
+        if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("LineDeskStart")))
+            Action("lineDesk");
 #endif
     }
     return !bLoadFailed;
@@ -198,6 +205,20 @@ const TCHAR *FFactoryGame::RetroFilterName() const
 {
     return RetroNames[RetroFilter];
 }
+void FFactoryGame::RegisterDisplay(UStaticMeshComponent *Glass)
+{
+#if !UE_BUILD_SHIPPING
+    // Reserve stencil 73 for the visible face of world-space monitors, never the cabinet.
+    Displays.AddUnique(Glass);
+    Glass->SetCustomDepthStencilValue(73);
+    Glass->SetRenderCustomDepth(RetroFilter != 0);
+#endif
+}
+void FFactoryGame::CycleRetroFilter(int Direction)
+{
+    const int Index = MakeArrayView(RetroOrder).Find(RetroFilter);
+    SetRetroFilter(RetroOrder[(Index + RetroCount + Direction) % RetroCount]);
+}
 void FFactoryGame::SetRetroFilter(int Mode)
 {
     if (Mode < 0 || Mode >= RetroCount || Mode == RetroFilter)
@@ -220,6 +241,9 @@ void FFactoryGame::SetRetroFilter(int Mode)
         RetroFX->SetScalarParameterValue("RetroPreset", float(Mode));
         Camera->AddOrUpdateBlendable(RetroFX.Get(), 1);
     }
+    if ((RetroFilter == 0) != (Mode == 0))
+        for (const auto &Glass : Displays)
+            if (Glass.IsValid()) Glass->SetRenderCustomDepth(Mode != 0);
     RetroFilter = Mode;
     UE_LOG(LogTemp, Display, TEXT("Retro filter: %s"), RetroFilterName());
 }
@@ -251,6 +275,10 @@ void FFactoryGame::Update(double Dt)
         Read(Key);
     for (const auto &Row : Rows)
         Read(Row.Key);
+#if !UE_BUILD_SHIPPING
+    Read(EKeys::PageUp);
+    Read(EKeys::PageDown);
+#endif
     PreviousKeys = Held;
 #if !UE_BUILD_SHIPPING
     static const bool RunTests = FParse::Param(FCommandLine::Get(), TEXT("FactorySmokeTest"));
@@ -269,6 +297,15 @@ void FFactoryGame::Update(double Dt)
             bOpen = false;
         else if (Hit(EKeys::F1) && CanOpenMenu())
             bOpen = !bOpen;
+#if !UE_BUILD_SHIPPING
+        if (FilterNotice && (Time >= FilterNoticeUntil || bOpen)) UpdateFilterNotice(false);
+        if (!bOpen && CanOpenMenu() && (Hit(EKeys::PageUp) || Hit(EKeys::PageDown) || Hit(EKeys::End)))
+        {
+            if (Hit(EKeys::End)) SetRetroFilter(0);
+            else CycleRetroFilter(Hit(EKeys::PageUp) ? 1 : -1);
+            UpdateFilterNotice(true);
+        }
+#endif
         if (bOpen && (Pressed.Num() || ClickedRow != INDEX_NONE))
             Navigate();
         else if (!bOpen && CanOpenMenu())
@@ -349,7 +386,7 @@ void FFactoryGame::Navigate()
     else if (Command == "fisheye")
         SetLens((Lens + 1) % 3);
     else if (Command == "retro")
-        SetRetroFilter((RetroFilter + 1) % RetroCount);
+        CycleRetroFilter(Held.Contains(EKeys::LeftShift) || Held.Contains(EKeys::RightShift) ? -1 : 1);
     else if (Command == "retroOff")
         SetRetroFilter(0);
     else if (Command == "lighting")

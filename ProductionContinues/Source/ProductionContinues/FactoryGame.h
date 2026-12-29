@@ -113,6 +113,7 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     virtual FString MenuValue(FName Command) const { return TEXT("›"); }
     void SetLens(int Mode);
     const TCHAR *RetroFilterName() const;
+    void RegisterDisplay(UStaticMeshComponent *Glass);
     void SetupVitals();
     void UpdateVitals(double Dt);
     void RestoreVitals();
@@ -169,6 +170,11 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     UMaterialInterface *Lenses[3] = {};
     TStrongObjectPtr<class UMaterialInstanceDynamic> RetroFX;
     int RetroFilter = 0;
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> Displays;
+    TSharedPtr<class SWidget> FilterNotice;
+    double FilterNoticeUntil = 0;
+    void UpdateFilterNotice(bool Show);
+    void CycleRetroFilter(int Direction);
     void SetRetroFilter(int Mode);
     void ChangeStance(Factory::EGait Desired);
     class UTextureRenderTarget2D *PanelTarget(FName Name);

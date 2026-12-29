@@ -120,7 +120,7 @@ private:
     TObjectPtr<class UTextureRenderTarget2D> Display;
 
     UPROPERTY(Transient)
-    TObjectPtr<class UFont> Typeface;
+    TObjectPtr<class UTexture2D> Typeface;
 
     enum class ETransport : uint8 { Idle, Playing, Paused, Ended };
     ETransport Transport = ETransport::Idle;

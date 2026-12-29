@@ -8,7 +8,7 @@
 - Keep the approach cold and unwelcoming. Pair modern volumetric fog, fine rain and selective lighting with earthy surfaces. Show years of neglect through localized corrosion, chipped paint and runoff. The factory still operates. Preserve the cleaner prologue as a separate reference until the director decides how much wear belongs in each period.
 - Keep the damp brown grime, rust and worn paint visible at arm's length. Keep the unpowered intercom dark and its yellow cable legible. Reserve C · Soot for future individual accents. The approved treatment is baked into the texture. Keep the comparison controls and alternative finishes in the art trial.
 - The director approved the 165 autumn birches and the red estate with the corrected front lamps. The birches use a two-sided masked material. The newly arrived car has its own paint and glass. Keep both kits independent of the yard finish when updating the storm materials.
-- Keep retro filters off at startup. In a development build, open F1 → Graphics → Retro filter. F cycles through 15-bit dither, 288p + dither, Composite CRT and Off. End removes the effect without changing the lens. These settings last for the current session only.
+- Keep retro filters off at normal startup. In a development build, open F1 → Graphics → Retro filter. F cycles forward and Shift + F steps back. Page Up / Page Down switch live with the menu closed. End removes the effect without changing the lens. These settings last for the current session only. The [Workshop filter study](../WorkshopTerminal.md#retro-playtest) adds six options for review. The case and display treatment is local to the Workshop terminal.
 
 ## Rebuilding the gate materials
 

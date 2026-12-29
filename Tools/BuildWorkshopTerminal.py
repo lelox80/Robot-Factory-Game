@@ -15,6 +15,8 @@ editor = u.get_editor_subsystem(u.EditorActorSubsystem)
 levels = u.get_editor_subsystem(u.LevelEditorSubsystem)
 verify = "-verifyterminal" in u.SystemLibrary.get_command_line().lower()
 audio_only = "-terminalaudioonly" in u.SystemLibrary.get_command_line().lower()
+art_only = "-terminalartonly" in u.SystemLibrary.get_command_line().lower()
+HEADER = "LINE 03"
 assert Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve() == ROOT / "ProductionContinues"
 
 
@@ -51,8 +53,17 @@ def source(file, local=False):
     return asset
 
 
-def case_mesh():
+def case_texture():
     texture = source(KIT / "T_TerminalCase.png")
+    # Keep the JPEG-baked texels distinct at reading distance. Retain mips for long shots.
+    props(texture, filter=u.TextureFilter.TF_NEAREST,
+          mip_gen_settings=u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
+    save(texture)
+    return texture
+
+
+def case_mesh():
+    texture = case_texture()
     mesh = source(KIT / "SM_TerminalCase.fbx")
     name = "M_TerminalCase"
     if assets.does_asset_exist(DEST + "/" + name):
@@ -121,7 +132,7 @@ def example():
     else:
         factory = props(u.DataAssetFactory(), data_asset_class=u.TerminalProgram)
         program = tools.create_asset(name, DEST, u.TerminalProgram, factory)
-    props(program, header="THALOS   /   LINE 03", pages=pages)
+    props(program, header=HEADER, pages=pages)
     save(program)
     return program
 
@@ -165,7 +176,18 @@ def light_desk():
     light.set_intensity(1.7)
 
 
-if audio_only:
+if art_only:
+    # Refresh the exterior and station ID without rewriting the level, clips or page content.
+    texture = assets.load_asset(DEST + "/T_TerminalCase") if verify else case_texture()
+    program = assets.load_asset(DEST + "/DA_WorkshopLine")
+    if not verify:
+        props(program, header=HEADER)
+        save(program)
+    assert program.get_editor_property("header") == HEADER
+    assert texture.get_editor_property("filter") == u.TextureFilter.TF_NEAREST
+    assert texture.blueprint_get_size_x() == texture.blueprint_get_size_y() == 256
+    u.log("TERMINAL ART READY")
+elif audio_only:
     for clip in ("A_LineMessage", "A_ShiftTape"):
         assert isinstance(source(AUDIO / (clip + ".wav"), True), u.SoundWave)
     u.log("WORKSHOP TERMINAL AUDIO READY")
@@ -173,7 +195,7 @@ elif not verify:
     case = case_mesh()
     data = example()
 
-if not audio_only:
+if not audio_only and not art_only:
     assert levels.load_level(MAP)
     stations = [a for a in editor.get_all_level_actors()
                 if isinstance(a, u.FactoryTerminal) and str(a.get_editor_property("circuit")) == "Inspection"]

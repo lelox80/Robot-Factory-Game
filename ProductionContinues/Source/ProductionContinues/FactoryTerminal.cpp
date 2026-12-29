@@ -3,7 +3,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
-#include "Engine/Font.h"
+#include "TerminalFont.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/Pawn.h"
@@ -76,7 +76,7 @@ void AFactoryTerminal::BeginPlay()
             }
     if (FApp::CanEverRender())
     {
-        Typeface=LoadObject<UFont>(nullptr,TEXT("/Engine/EngineFonts/Roboto"));
+        Typeface=TerminalFont::Create();
         Display=UKismetRenderingLibrary::CreateRenderTarget2D(this,Width,Height,RTF_RGBA8);
         if (auto* Material=Screen->CreateDynamicMaterialInstance(0))
             Material->SetTextureParameterValue(TEXT("Panel"),Display);
@@ -237,8 +237,8 @@ void AFactoryTerminal::Draw()
     bDirty=false;
     const auto* P=Content();
     if (!P || !Display || !Typeface) return;
-    const FLinearColor Ink(.35f,1.f,.72f),Muted(.20f,.68f,.50f),Amber(1,.62f,.17f);
-    const FLinearColor Back(.004f,.021f,.017f),Rule(.047f,.19f,.14f);
+    const FLinearColor Ink(.42f,1.f,.64f),Muted(.22f,.70f,.44f),Amber(1,.63f,.17f);
+    const FLinearColor Back(.002f,.014f,.009f),Rule(.039f,.18f,.10f);
     UKismetRenderingLibrary::ClearRenderTarget2D(this,Display,Back);
     UCanvas* Canvas=nullptr;
     FVector2D Size;
@@ -246,31 +246,44 @@ void AFactoryTerminal::Draw()
     UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(this,Display,Canvas,Size,Context);
     if (Canvas)
     {
-        auto Text=[&](FString Label,double X,double Y,double FontSize,FLinearColor Color,double Span)
+        auto Block=[&](double X,double Y,double W,double H,FLinearColor Color)
         {
-            const double W=Canvas->K2_TextSize(Typeface,Label,FVector2D(1,1)).X;
-            const double Factor=FMath::Min(FontSize,Span/FMath::Max(1.,W));
-            Canvas->K2_DrawText(Typeface,Label,{X,Y},{Factor,Factor},Color,0,FLinearColor::Transparent,
-                                FVector2D::ZeroVector,false,true);
+            Canvas->K2_DrawTexture(nullptr,{X,Y},{W,H},{0,0},{1,1},Color,BLEND_Translucent);
         };
-        auto Bar=[&](double X,double Y,double Length,float Thickness,FLinearColor Color)
+        auto Text=[&](const FString& Label,double X,double Y,double Dot,FLinearColor Color,double Span)
         {
-            if (Length>0) Canvas->K2_DrawLine({X,Y},{X+Length,Y},Thickness,Color);
+            if (Label.IsEmpty()) return;
+            const double W=FMath::Min(Dot, Span/(Label.Len()*6.-1.));
+            const double H=Dot;
+            for (TCHAR C : Label)
+            {
+                const int I=(C>=32 && C<=126?C:'?')-32;
+                const FVector2D UV(double(I%16)/16.,double(I/16)/8.);
+                if (I!=0)
+                    Canvas->K2_DrawTexture(Typeface,{FMath::RoundToDouble(X),Y-3.5*H},{5*W,7*H},UV,
+                        {5./TerminalFont::Width,7./TerminalFont::Height},Color,BLEND_Translucent);
+                X+=6*W;
+            }
         };
-        Canvas->K2_DrawLine({Edge+4,33},{Edge+4,57},8,Ink);
-        Text(Program->Header,65,45,3.0,Muted,650);
-        if (const auto* State=Fields.Find("state")) Text(*State,730,45,2.95,Amber,250);
-        Bar(Edge,84,Width-2*Edge,3,Rule);
-        Text(Format(P->Heading),Edge,141,4.35,Ink,948);
+        Block(Edge,32,18,31,Muted);
+        Block(Edge+24,32,8,31,Muted);
+        Text(Program->Header,88,48,4,Muted,615);
+        if (const auto* State=Fields.Find("state"))
+        {
+            Block(818,38,19,19,Amber);
+            Text(*State,860,48,4,Amber,126);
+        }
+        Block(Edge,82,Width-2*Edge,4,Rule);
+        Text(Format(P->Heading),Edge,139,7,Ink,948);
         TArray<FString> Lines;
         Format(P->Body).ParseIntoArrayLines(Lines);
         for (int I=0;I<FMath::Min(Lines.Num(),3);++I)
-            Text(Lines[I],Edge,211.+I*51.,3.55,Ink,946);
+            Text(Lines[I],Edge,211.+I*51.,5,Ink,946);
         const int Offset=P->Recording.IsNull()?0:2;
         if (Offset)
         {
-            Bar(Edge,355,Width-2*Edge,8,Rule);
-            if (HasClip()) Bar(Edge,355,(Width-2*Edge)*Cursor/Speaker->Sound->GetDuration(),8,Amber);
+            const int Lit=HasClip()?FMath::FloorToInt(48*Cursor/Speaker->Sound->GetDuration()):0;
+            for (int I=0; I<48; ++I) Block(Edge+20*I,351,13,10,I<Lit?Amber:Rule);
         }
         for (int Row=0;Row<Offset+P->Choices.Num();++Row)
         {
@@ -283,27 +296,38 @@ void AFactoryTerminal::Draw()
             const FLinearColor Fore=Media&&!HasClip()?Muted:Color;
             if (Active)
             {
-                Bar(Edge+HalfRow,Y,Width-2*(Edge+HalfRow),HalfRow*2,
-                    Machine?FLinearColor(.14f,.056f,.008f):FLinearColor(.009f,.102f,.070f));
-                Canvas->K2_DrawLine({Edge+9,Y-HalfRow+7},{Edge+9,Y+HalfRow-7},14,Color);
+                Block(Edge,Y-HalfRow,Width-2*Edge,HalfRow*2,
+                      Machine?FLinearColor(.10f,.034f,.003f):FLinearColor(.004f,.070f,.035f));
+                Block(Edge,Y-HalfRow,Width-2*Edge,5,Color);
+                Block(Edge,Y+HalfRow-5,Width-2*Edge,5,Color);
+                Block(Edge,Y-HalfRow,12,HalfRow*2,Color);
+                Block(Width-Edge-12,Y-HalfRow,12,HalfRow*2,Color);
+                Text(TEXT(">"),Edge+24,Y,5,Color,29);
             }
-            Canvas->K2_DrawBox({Edge,Y-HalfRow},{Width-2*Edge,HalfRow*2},Active?6:3,Active||Machine?Color:Rule);
+            else
+            {
+                Block(Edge,Y-HalfRow,Width-2*Edge,3,Machine?Amber:Rule);
+                Block(Edge,Y-HalfRow,7,HalfRow*2,Machine?Amber:Rule);
+            }
             FString Label;
             if (Choice) Label=Format(Choice->Label);
             else if (!HasClip()) Label=Row==0?TEXT("TRANSCRIPT ONLY"):TEXT("AUDIO UNAVAILABLE");
             else if (Row==1) Label=TEXT("RESTART");
             else Label=Playing()?TEXT("PAUSE"):Transport==ETransport::Paused?TEXT("RESUME"):
                 Transport==ETransport::Ended?TEXT("REPLAY"):TEXT("PLAY");
-            Text(Label,Edge+33,Y,3.55,Fore,Media && Row==0?620:831);
+            Text(Label,Edge+62,Y,5,Fore,Media && Row==0?570:780);
             if (Media && Row==0 && HasClip())
             {
                 const int Total=FMath::CeilToInt(Speaker->Sound->GetDuration());
                 const int At=Transport==ETransport::Ended?Total:int(Cursor);
-                Text(FString::Printf(TEXT("%d:%02d / %d:%02d"),At/60,At%60,Total/60,Total%60),698,Y,2.95,Fore,248);
+                Text(FString::Printf(TEXT("%d:%02d / %d:%02d"),At/60,At%60,Total/60,Total%60),656,Y,4,Fore,308);
             }
             else if (Choice && !Choice->Destination.IsNone())
-                Text(Choice->Label.StartsWith(TEXT("BACK"))?TEXT("<"):TEXT(">"),916,Y,3.8,Fore,46);
+                Text(Choice->Label.StartsWith(TEXT("BACK"))?TEXT("<"):TEXT(">"),924,Y,5,Fore,46);
         }
+        // Stationary phosphor gaps are part of the glass, independent of the scene filter.
+        for (int Y=0; Y<Height; Y+=6)
+            Block(0,Y,Width,1,FLinearColor(0,0,0,.26f));
     }
     UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this,Context);
 }

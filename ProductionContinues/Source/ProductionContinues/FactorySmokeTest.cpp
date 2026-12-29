@@ -41,11 +41,11 @@ void FFactoryGame::TestRetroControls(int Step)
         Pressed.Add(EKeys::Enter);
         break;
     case 2:
-        Expect(Attached && RetroFilter == 2, TEXT("Enter selects 288p"));
+        Expect(Attached && RetroFilter == 7, TEXT("Enter selects PS2 Soft"));
         Pressed.Add(EKeys::SpaceBar);
         break;
     case 3:
-        Expect(Attached && RetroFilter == 3, TEXT("Space selects CRT"));
+        Expect(Attached && RetroFilter == 4, TEXT("Space selects Balanced"));
         Pressed.Add(EKeys::End);
         break;
     case 4:
@@ -87,13 +87,13 @@ void FFactoryGame::RetroShots(int Step)
         break;
     case 137: Pressed.Add(EKeys::Enter); break;
     case 148:
-        Expect(RetroFilter == 2 && !bOpen, TEXT("288p after closing menu"));
-        Shot(TEXT("2"));
+        Expect(RetroFilter == 7 && !bOpen, TEXT("PS2 Soft after closing menu"));
+        Shot(TEXT("7"));
         break;
     case 155: Pressed.Add(EKeys::SpaceBar); break;
     case 166:
-        Expect(RetroFilter == 3 && !bOpen, TEXT("CRT after closing menu"));
-        Shot(TEXT("3"));
+        Expect(RetroFilter == 4 && !bOpen, TEXT("Balanced after closing menu"));
+        Shot(TEXT("4"));
         break;
     case 173: Pressed.Add(EKeys::Down); break;
     case 175:

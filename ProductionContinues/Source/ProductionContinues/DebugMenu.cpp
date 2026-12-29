@@ -182,8 +182,24 @@ class SFactoryMenu final : public SCompoundWidget
     TArray<TSharedPtr<STextBlock>> Values;
 };
 
+void FFactoryGame::UpdateFilterNotice(bool Show)
+{
+    auto *Viewport = IsValid(World) ? World->GetGameViewport() : nullptr;
+    if (Viewport && FilterNotice) Viewport->RemoveViewportWidgetContent(FilterNotice.ToSharedRef());
+    FilterNotice.Reset();
+    if (!Show || !Viewport || !FApp::CanEverRender()) return;
+    FilterNoticeUntil = Time + 2.2;
+    FilterNotice = SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+        .HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(24)
+        [SNew(SBorder).BorderImage(&FactoryMenu::White).BorderBackgroundColor(FactoryMenu::Ink).Padding(FMargin(14,8))
+            [FactoryMenu::Label(FString::Printf(TEXT("PG UP / DN     %s     |     END   Off"), RetroFilterName()),
+                                12, FactoryMenu::Accent, true)]];
+    Viewport->AddViewportWidgetContent(FilterNotice.ToSharedRef());
+}
+
 void FFactoryGame::CloseMenu()
 {
+    if (FilterNotice) UpdateFilterNotice(false);
     bOpen = bCloseRequested = false;
     ClickedRow = INDEX_NONE;
     if (!bMenuInput) return;

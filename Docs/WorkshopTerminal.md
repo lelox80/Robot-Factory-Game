@@ -2,12 +2,37 @@
 
 Open Workshop from **Pruefraum starten.cmd**. The third CRT stands to the right of the X-ray station. In the F1 menu, choose **Test hall → Go to line terminal** (Q). To reset this station, use **Test hall → Reset terminal and line** (X). These are workshop navigation tools. The terminal has no keyboard shortcuts.
 
-Aim at a row in first person and left-click. Walk freely and look away at any time. There is no separate cursor, camera change, pause or interaction mode. A thick outline and a stripe show the selected row. Amber rows issue commands to the line.
+Aim at a row in first person and left-click. Walk freely and look away at any time. There is no separate cursor, camera change, pause or interaction mode. A bright frame and a pointer show the selected row. Amber rows issue commands to the line.
 
 - **Messages** offers two replies and a short conversation. Try both routes and follow the reference to the shift log. The sender is deliberately unidentified. This is sample dialogue for playtesting.
 - **Recordings** contains a voice message and a shift log. Play, pause, resume, restart or return to the archive. Looking away leaves the speaker on. Leaving a recording page stops it. The sound comes from the console and falls away with distance. Each recording has a transcript.
 - **Line control** shows the actual carrier or scanner state. Start a test run to feed heads continuously without grading, hold the line in motion and resume it. Ending a test run returns to manual inspection on the normal station. Starting a test run clears a pending verdict without scoring it. The original inspection is unchanged before the first command.
 - Switch to a held object, stand farther than 185 cm away, hide, open the debug menu or move behind an obstruction. The terminal should not accept a click. A death or a full restart clears the session. A trip back to the terminal with Q keeps it.
+
+## Retro playtest
+
+In a development build, launch Workshop with `-LineDeskStart -RetroFilter=4` for a quick comparison. Use Page Up to move down this table and Page Down to go back. End resets the effect. F1 → Graphics shows the current preset. Click Retro filter or press F to step forward. Shift + F steps back. Standard startup stays unfiltered.
+
+| Preset | ID | What to compare |
+| --- | --- | --- |
+| Off | 0 | Native reference |
+| 15-bit dither | 1 | Original fine colour pattern |
+| PS2 Soft 540p | 7 | Soft edges, warm midtones and highlight spill |
+| PS1 Balanced 432p | 4 | Grid with some continuous detail retained on thin silhouettes |
+| PS1 Grit 360p | 5 | Stronger dither, cooler darks and warmer lit metal |
+| 288p + dither | 2 | Original coarse point samples |
+| PS1 Raw 240p | 6 | Coarsest grid and strongest dither |
+| PS2 Video 480i | 8 | Spatial approximation of interlaced video with colour bleed and no temporal flicker |
+| Composite CRT | 3 | Chroma spread, grain and scanlines |
+| RGB Monitor | 9 | Staggered phosphor stripes and defined scanlines |
+
+These are stylized displays. The resolution names describe the scene sampling grid. Use the normal 100% render scale when comparing text. The 1 and 2 debug keys reduce the resolution before post-processing. Press 3 to restore it.
+
+The masks follow the monitor meshes. Call `FFactoryGame::RegisterDisplay` on each opaque glass component during station setup, including any newly streamed screens. The controller reserves stencil 73 in the custom depth pass while a filter is active. The material tests visible depth before lens distortion. Keep the cabinet outside the mask. Slate and the close camera prompts retain their own resolution.
+
+The local 5 × 7 typeface in `TerminalFont.h` covers printable ASCII. Use short lines of up to about 32 characters and check playback time, text and highlighted choices at normal distance. Longer lines compress horizontally. The shell uses the existing UVs, nearest texture sampling and a 256 × 256 atlas with 15-bit colour followed by JPEG quality 54 and 4:4:4 chroma. The PNG stores the decoded result. `AssetKits/Terminal/TerminalAtlas.py` reproduces it. Update the packed image in the Blender source if the atlas changes.
+
+To reimport only this atlas and the example station header, use `Tools/BuildWorkshopTerminal.py` with `-TerminalArtOnly`. Add `-VerifyTerminal` to check without writing. To regenerate the post-process material use `Tools/RetroFilters.py` with `-AllowCommandletRendering -dx11`. Use the same Unreal Python command shown below and substitute the appropriate script and flags.
 
 ## Reuse in another area
 
@@ -30,9 +55,11 @@ $script = (Resolve-Path Tools/BuildWorkshopTerminal.py).Path
 & $editor $project -run=pythonscript "-script=$script" -VerifyTerminal -unattended -nullrhi -NoSound
 ```
 
-The expected markers are `WORKSHOP TERMINAL AUDIO READY` and `WORKSHOP TERMINAL VERIFIED`. Without either option the authoring script rebuilds the example kit, replaces the example program and saves Workshop. Duplicate customized content first. The terminal actor does not modify the main level.
+The expected markers are `WORKSHOP TERMINAL AUDIO READY` and `WORKSHOP TERMINAL VERIFIED`. With no mode flags the authoring script rebuilds the example kit, replaces the example program and saves Workshop. Duplicate customized content first. The terminal actor does not modify the main level.
 
 ## Regression checks
+
+Use `-TerminalTest -TerminalLooks -FactoryShots` on a rendered Workshop smoke run with the default filter to capture the same paused transcript while cycling through every preset. Check the desk, the X-ray glass and the surrounding metal. Repeat the regular interaction run with `-RetroFilter=6` for the strongest effect. Use `-RetroShots` on its own for the F1 and lens reset checks.
 
 Run the standard Workshop and Line03 smoke checks. For the dedicated terminal traversal, add `-TerminalTest` to the Workshop smoke command. To test the actual mixer, use the following command and repeat with `-TerminalFullTape` to let the entire shift recording finish. Look for zero exit status and `Factory test PASSED`.
 

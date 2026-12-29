@@ -27,6 +27,39 @@ void FWorkshop::TestTerminal(int Step)
         Expect(Desk->Hovered()==Row,TEXT("Reticle matches terminal row"));
         Pressed.Add(EKeys::LeftMouseButton);
     };
+    // Same view and transcript for the entire sweep, without advancing playback.
+    if (Step>=100 && FParse::Param(FCommandLine::Get(),TEXT("TerminalLooks")))
+    {
+        static const TCHAR* Names[]={TEXT("Off"),TEXT("15-bit dither"),TEXT("PS2 Soft 540p"),
+            TEXT("PS1 Balanced 432p"),TEXT("PS1 Grit 360p"),TEXT("288p + dither"),TEXT("PS1 Raw 240p"),
+            TEXT("PS2 Video 480i"),TEXT("Composite CRT"),TEXT("RGB Monitor"),TEXT("Off")};
+        const int Look=(Step-100)/20;
+        if (Look<UE_ARRAY_COUNT(Names))
+        {
+            if (Step%20==15)
+            {
+                Expect(FString(RetroFilterName())==Names[Look] && Desk->CurrentPage()=="Call" &&
+                    !bOpen && Desk->Hovered()==0, TEXT("Filter cycle preserves glass interaction"));
+                Expect(Desk->Screen->CustomDepthStencilValue==73 &&
+                    bool(Desk->Screen->bRenderCustomDepth)==(Look!=0 && Look!=10) &&
+                    !Desk->Cabinet->bRenderCustomDepth,TEXT("Only active monitor glass writes depth"));
+                Shot(*FString::Printf(TEXT("Look%02d"),Look));
+            }
+            if (Step%20==18 && Look<10) Pressed.Add(EKeys::PageUp);
+        }
+        if (Step==321) Pressed.Add(EKeys::PageDown);
+        if (Step==325)
+        {
+            Expect(FString(RetroFilterName())==TEXT("RGB Monitor"),TEXT("Previous filter wraps"));
+            Pressed.Add(EKeys::End);
+        }
+        if (Step==331)
+        {
+            Expect(!Desk->Screen->bRenderCustomDepth && Lens==2 && !bOpen,TEXT("Live filter reset"));
+            FinishTest();
+        }
+        return;
+    }
     if (Step>=186 && FParse::Param(FCommandLine::Get(),TEXT("TerminalFullTape")))
     {
         if (Step==186) Expect(Desk->Playing(),TEXT("Full tape started"));
