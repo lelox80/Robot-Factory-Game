@@ -33,19 +33,19 @@ void FFactoryGame::TestRetroControls(int Step)
     switch (Step)
     {
     case 0:
-        Expect(bOpen && !RetroFX.IsValid() && RetroFilter == 0, TEXT("retro filters off at startup"));
+        Expect(bOpen && Attached && RetroFilter == 4, TEXT("PS1 Balanced is the startup filter"));
         Pressed.Add(EKeys::F);
         break;
     case 1:
-        Expect(Attached && RetroFilter == 1 && Rows[Selected].Action == "retro", TEXT("F selects dither"));
+        Expect(Attached && RetroFilter == 5 && Rows[Selected].Action == "retro", TEXT("F selects Grit"));
         Pressed.Add(EKeys::Enter);
         break;
     case 2:
-        Expect(Attached && RetroFilter == 7, TEXT("Enter selects PS2 Soft"));
+        Expect(Attached && RetroFilter == 2, TEXT("Enter selects 288p"));
         Pressed.Add(EKeys::SpaceBar);
         break;
     case 3:
-        Expect(Attached && RetroFilter == 4, TEXT("Space selects Balanced"));
+        Expect(Attached && RetroFilter == 6, TEXT("Space selects Raw"));
         Pressed.Add(EKeys::End);
         break;
     case 4:
@@ -63,10 +63,10 @@ void FFactoryGame::RetroShots(int Step)
     switch (Step)
     {
     case 1:
-        Expect(FApp::CanEverRender() && RetroFilter == 0, TEXT("retro capture starts unfiltered"));
+        Expect(FApp::CanEverRender() && RetroFilter == 4, TEXT("retro capture starts with Balanced"));
         if (bTestFailed) FinishTest();
         break;
-    case 105: Shot(TEXT("0")); break;
+    case 105: Shot(TEXT("4")); break;
     case 108:
         Selected = Rows.IndexOfByPredicate([](const Factory::FMenuRow &Row) { return Row.Action == "retro"; });
         Expect(Selected != INDEX_NONE, TEXT("graphics menu includes retro filter"));
@@ -76,24 +76,24 @@ void FFactoryGame::RetroShots(int Step)
         Pressed.Add(EKeys::F1);
         break;
     case 113:
-        Expect(bOpen && !RetroFX.IsValid() && RetroFilter == 0, TEXT("opening F1 keeps retro filter off"));
-        Shot(TEXT("Off"), true);
+        Expect(bOpen && RetroFX.IsValid() && RetroFilter == 4, TEXT("opening F1 keeps Balanced"));
+        Shot(TEXT("Balanced"), true);
         break;
     case 115: Pressed.Add(EKeys::F); break;
     case 118: Shot(TEXT("Menu"), true); break;
     case 130:
-        Expect(RetroFilter == 1 && !bOpen, TEXT("dither after closing menu"));
-        Shot(TEXT("1"));
+        Expect(RetroFilter == 5 && !bOpen, TEXT("Grit after closing menu"));
+        Shot(TEXT("5"));
         break;
     case 137: Pressed.Add(EKeys::Enter); break;
     case 148:
-        Expect(RetroFilter == 7 && !bOpen, TEXT("PS2 Soft after closing menu"));
-        Shot(TEXT("7"));
+        Expect(RetroFilter == 2 && !bOpen, TEXT("288p after closing menu"));
+        Shot(TEXT("2"));
         break;
     case 155: Pressed.Add(EKeys::SpaceBar); break;
     case 166:
-        Expect(RetroFilter == 4 && !bOpen, TEXT("Balanced after closing menu"));
-        Shot(TEXT("4"));
+        Expect(RetroFilter == 6 && !bOpen, TEXT("Raw after closing menu"));
+        Shot(TEXT("6"));
         break;
     case 173: Pressed.Add(EKeys::Down); break;
     case 175:
@@ -489,6 +489,11 @@ void FArrival::TestFrame(int Step)
 }
 void FWorkshop::TestFrame(int Step)
 {
+    if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(),TEXT("SystemsTest")))
+    {
+        TestSystems(Step);
+        return;
+    }
     if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(),TEXT("TerminalTest")))
     {
         TestTerminal(Step);

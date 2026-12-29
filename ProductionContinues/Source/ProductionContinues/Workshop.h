@@ -3,10 +3,12 @@
 #include "Robot.h"
 #include "Stations.h"
 #include "WorkerMovement.h"
+#include "ServiceLab.h"
 
 class FWorkshop final : public FFactoryGame
 {
   public:
+    ~FWorkshop() override;
     bool Setup() override;
 #if !UE_BUILD_SHIPPING
     void TestFrame(int Step) override;
@@ -26,6 +28,7 @@ class FWorkshop final : public FFactoryGame
 
   private:
     FRobot Robot;
+    FServiceLab Systems;
     FWorkerMovement Worker;
     TMap<FName, UMaterialInterface *> Frames;
     FInspectionStation Station;
@@ -36,6 +39,7 @@ class FWorkshop final : public FFactoryGame
     void ResetTerminals();
 #if !UE_BUILD_SHIPPING
     void TestTerminal(int Step);
+    void TestSystems(int Step);
 #endif
     FHideouts Hiding;
     bool bHasStation = false, bHasRobot = false;

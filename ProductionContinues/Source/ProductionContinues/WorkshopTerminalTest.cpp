@@ -30,9 +30,9 @@ void FWorkshop::TestTerminal(int Step)
     // Same view and transcript for the entire sweep, without advancing playback.
     if (Step>=100 && FParse::Param(FCommandLine::Get(),TEXT("TerminalLooks")))
     {
-        static const TCHAR* Names[]={TEXT("Off"),TEXT("15-bit dither"),TEXT("PS2 Soft 540p"),
-            TEXT("PS1 Balanced 432p"),TEXT("PS1 Grit 360p"),TEXT("288p + dither"),TEXT("PS1 Raw 240p"),
-            TEXT("PS2 Video 480i"),TEXT("Composite CRT"),TEXT("RGB Monitor"),TEXT("Off")};
+        static const TCHAR* Names[]={TEXT("PS1 Balanced 432p"),TEXT("PS1 Grit 360p"),TEXT("288p + dither"),
+            TEXT("PS1 Raw 240p"),TEXT("PS2 Video 480i"),TEXT("Composite CRT"),TEXT("RGB Monitor"),
+            TEXT("Off"),TEXT("15-bit dither"),TEXT("PS2 Soft 540p"),TEXT("PS1 Balanced 432p")};
         const int Look=(Step-100)/20;
         if (Look<UE_ARRAY_COUNT(Names))
         {
@@ -41,7 +41,7 @@ void FWorkshop::TestTerminal(int Step)
                 Expect(FString(RetroFilterName())==Names[Look] && Desk->CurrentPage()=="Call" &&
                     !bOpen && Desk->Hovered()==0, TEXT("Filter cycle preserves glass interaction"));
                 Expect(Desk->Screen->CustomDepthStencilValue==73 &&
-                    bool(Desk->Screen->bRenderCustomDepth)==(Look!=0 && Look!=10) &&
+                    bool(Desk->Screen->bRenderCustomDepth)==(Look!=7) &&
                     !Desk->Cabinet->bRenderCustomDepth,TEXT("Only active monitor glass writes depth"));
                 Shot(*FString::Printf(TEXT("Look%02d"),Look));
             }
@@ -50,7 +50,7 @@ void FWorkshop::TestTerminal(int Step)
         if (Step==321) Pressed.Add(EKeys::PageDown);
         if (Step==325)
         {
-            Expect(FString(RetroFilterName())==TEXT("RGB Monitor"),TEXT("Previous filter wraps"));
+            Expect(FString(RetroFilterName())==TEXT("PS2 Soft 540p"),TEXT("Previous filter from Balanced"));
             Pressed.Add(EKeys::End);
         }
         if (Step==331)

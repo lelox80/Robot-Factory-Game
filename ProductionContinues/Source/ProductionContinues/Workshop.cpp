@@ -3,6 +3,14 @@
 #include "EngineUtils.h"
 
 using namespace Factory;
+FWorkshop::~FWorkshop()
+{
+    Systems.Remote.Disconnect(true);
+    if (!Systems.Ready() || !IsValid(World) || World->bIsTearingDown) return;
+    for (TActorIterator<AActor> It(World); It; ++It)
+        if (It->ActorHasTag("WorkshopSystemFixture")) It->Destroy();
+}
+
 bool FWorkshop::Setup()
 {
     const bool Original = Scenario == "Workshop";
@@ -57,6 +65,11 @@ bool FWorkshop::Setup()
     }
     Field.OnImpact = [this](FVector Point, AActor *HitActor) {
         if (bHasRobot) Robot.HearImpact(Point);
+        if (Systems.Ready() && (Systems.Watch.Impact(HitActor) || Systems.DockWatch.Impact(HitActor)))
+        {
+            Sound("Fault", .51f);
+            return true;
+        }
         if (HitActor)
             for (const auto &Pair : Bindings())
             {
@@ -84,6 +97,16 @@ bool FWorkshop::Setup()
         Rows.Add({TEXT("Test hall"), EKeys::Q, TEXT("Go to line terminal"), "lineDesk"});
         Rows.Add({TEXT("Test hall"), EKeys::X, TEXT("Reset terminal and line"), "resetDesk"});
     }
+    if (Original)
+    {
+        Systems.Setup(*this);
+        BindFixture("LabSupply",Systems.Supply);
+        Rows.Add({TEXT("Systems"), EKeys::Insert, TEXT("Surveillance camera"), "labCamera"});
+        Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Signal diagnostics"), "labSignal"});
+        Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Patch bay (signal ready)"), "labPatch"});
+        Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Telepresence (powered)"), "labRemote"});
+        Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset systems"), "labReset"});
+    }
     if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
     if (Bindings().Contains("BuilderStart"))
         Rows.Add({TEXT("Blockout"), EKeys::R, TEXT("Return to start"), "builderReset"});
@@ -101,6 +124,19 @@ void FWorkshop::ResetRange()
 }
 void FWorkshop::Action(FName Command)
 {
+    if (Systems.Ready() && Command.ToString().StartsWith(TEXT("lab")))
+    {
+        if (Hiding.bHidden) Hiding.Leave();
+        if (Worker.Rig.Third) Worker.Action("orbit");
+        Robot.CancelSearch();
+        Field.Reset();
+        DrillTime=-1;
+        Drill={};
+        if (Command=="labReset") Systems.Reset();
+        const int Index=Command=="labCamera" || Command=="labReset"?0:Command=="labSignal"?1:Command=="labPatch"?2:3;
+        Systems.Jump(Index,true);
+        return;
+    }
     if (Worker.Action(Command)) return;
     if (Command=="resetDesk")
     {
@@ -220,6 +256,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (bRestart)
     {
+        Systems.Reset();
         ResetTerminals();
         if (Hiding.bHidden)
             Hiding.Leave();
@@ -230,8 +267,9 @@ bool FWorkshop::Workshop(double Dt)
     }
     const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0;
     if (Worker.Enabled() && Movement->IsFalling()) Pressed.Remove(EKeys::C);
-    Locomotion(Dt, Concealed || Worker.Rig.Traverse.Active());
-    Worker.Update(Dt, Concealed, DrillTime >= 0);
+    const bool Linked=Systems.Remote.Active();
+    Locomotion(Dt, Linked || Concealed || Worker.Rig.Traverse.Active());
+    if (!Linked) Worker.Update(Dt, Concealed, DrillTime >= 0);
     if (bHasRobot)
         Robot.Update(Dt, bRestart || Hit(EKeys::F2), Hiding.bHidden || Hiding.Transition >= 0);
     bRestart = false;
@@ -247,7 +285,7 @@ bool FWorkshop::Workshop(double Dt)
         Pressed.Remove(EKeys::E);
     }
     int Target = Field.bHeld ? -1 : Hiding.TargetLocker();
-    if (Hit(EKeys::E) && (Hiding.bHidden || Target >= 0) && !Movement->IsFalling() && !Hit(EKeys::SpaceBar) &&
+    if (!Linked && Hit(EKeys::E) && (Hiding.bHidden || Target >= 0) && !Movement->IsFalling() && !Hit(EKeys::SpaceBar) &&
         !Worker.Rig.Traverse.Active())
     {
         bOpen = false;
@@ -256,6 +294,7 @@ bool FWorkshop::Workshop(double Dt)
     }
     if (Robot.bCaught && bLethal && !bOpen && !Hiding.bHidden && Hiding.Transition < 0)
     {
+        Systems.Reset();
         ResetTerminals();
         Death = 0;
         Worker.Rig.Traverse.Stop(*this,true);
@@ -265,6 +304,11 @@ bool FWorkshop::Workshop(double Dt)
         Prompt({});
         Sound("Fault", .78f);
         DeathScreen(Dt);
+        return true;
+    }
+    if (Linked)
+    {
+        Systems.Remote.Drive(Dt,Robot.bVisible || Systems.Watch.Alarm() || Systems.DockWatch.Alarm());
         return true;
     }
     if (Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
@@ -283,7 +327,7 @@ bool FWorkshop::Workshop(double Dt)
 void FWorkshop::Play(double Dt)
 {
     // The test camera must not move the player's hearing, line of sight or throw origin.
-    if (Worker.Rig.Third)
+    if (Worker.Rig.Third || Systems.Remote.Active())
     {
         Eye = Camera->GetComponentLocation();
         View = Player->GetControlRotation();
@@ -291,8 +335,10 @@ void FWorkshop::Play(double Dt)
     }
     bool Blocked = !bLineOnly && Workshop(Dt);
     Worker.Animate(Dt, Hiding.bHidden || Hiding.Transition >= 0 || HasDied());
-    Hide("Aim", Blocked || Worker.Rig.Third);
-    UpdateTerminals(Dt,!Blocked && !Field.Busy() && !Worker.Rig.Third && !bMenuInput && DrillTime<0);
+    const bool CanUse=!Blocked && !Field.Busy() && !Worker.Rig.Third && !bMenuInput && DrillTime<0;
+    Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),Robot);
+    Hide("Aim", Blocked || Worker.Rig.Third || Systems.Remote.Active());
+    UpdateTerminals(Dt,CanUse && !Systems.Remote.Active());
     if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
 }
 

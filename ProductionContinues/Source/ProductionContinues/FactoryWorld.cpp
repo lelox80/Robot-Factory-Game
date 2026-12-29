@@ -158,13 +158,19 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
             Rows.Insert(FMenuRow{TEXT("Graphics"), EKeys::F, TEXT("Retro filter"), "retro"}, Graphics + 1);
             Rows.Insert(FMenuRow{TEXT("Graphics"), EKeys::End, TEXT("Reset retro filter"), "retroOff"}, Graphics + 2);
         }
-        int Mode = 0;
-        if (FParse::Value(FCommandLine::Get(), TEXT("RetroFilter="), Mode))
-            SetRetroFilter(Mode);
         if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("LineDeskStart")))
             Action("lineDesk");
+        if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("SystemsStart")))
+            Action("labSignal");
 #endif
     }
+    int Mode = 4;
+#if !UE_BUILD_SHIPPING
+    int Override;
+    if (FParse::Value(FCommandLine::Get(),TEXT("RetroFilter="),Override) && Override>=0 && Override<RetroCount)
+        Mode=Override;
+#endif
+    SetRetroFilter(Mode);
     return !bLoadFailed;
 }
 void FFactoryGame::Move(FName Name, FVector Location)
@@ -207,12 +213,10 @@ const TCHAR *FFactoryGame::RetroFilterName() const
 }
 void FFactoryGame::RegisterDisplay(UStaticMeshComponent *Glass)
 {
-#if !UE_BUILD_SHIPPING
     // Reserve stencil 73 for the visible face of world-space monitors, never the cabinet.
     Displays.AddUnique(Glass);
     Glass->SetCustomDepthStencilValue(73);
     Glass->SetRenderCustomDepth(RetroFilter != 0);
-#endif
 }
 void FFactoryGame::CycleRetroFilter(int Direction)
 {
@@ -227,7 +231,7 @@ void FFactoryGame::SetRetroFilter(int Mode)
         Camera->RemoveBlendable(RetroFX.Get());
     else
     {
-        // The default path loads nothing and adds no pass. Keep the existing lens and vitals intact.
+        // Keep the existing lens and vitals intact when swapping presets.
         if (!RetroFX.IsValid())
         {
             auto *Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Lens/M_RetroFilters"));
@@ -270,6 +274,7 @@ void FFactoryGame::Update(double Dt)
             Pressed.Add(Key);
     };
     for (const FKey &Key : {EKeys::E, EKeys::R, EKeys::F1, EKeys::F2, EKeys::C, EKeys::LeftShift,
+                            EKeys::W, EKeys::A, EKeys::S, EKeys::D,
                             EKeys::RightShift, EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::SpaceBar,
                             EKeys::Enter, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right})
         Read(Key);

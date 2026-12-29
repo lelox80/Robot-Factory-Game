@@ -11,7 +11,7 @@ Aim at a row in first person and left-click. Walk freely and look away at any ti
 
 ## Retro playtest
 
-In a development build, launch Workshop with `-LineDeskStart -RetroFilter=4` for a quick comparison. Use Page Up to move down this table and Page Down to go back. End resets the effect. F1 → Graphics shows the current preset. Click Retro filter or press F to step forward. Shift + F steps back. Standard startup stays unfiltered.
+PS1 Balanced 432p is the provisional default. In a development build, launch Workshop with `-LineDeskStart` for a quick comparison or add `-RetroFilter=0` for an unfiltered reference. Use Page Up to move down this table and Page Down to go back. End switches the filter off. F1 → Graphics shows the current preset. Click Retro filter or press F to step forward. Shift + F steps back.
 
 | Preset | ID | What to compare |
 | --- | --- | --- |

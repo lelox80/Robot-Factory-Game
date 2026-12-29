@@ -36,7 +36,8 @@ void FFactoryGame::SetupVitals()
     if (!bLineOnly)
     {
         Rows.Add({TEXT("Vitals"), EKeys::H, TEXT("Inflict critical injury"), "hurt"});
-        Rows.Add({TEXT("Vitals"), EKeys::J, TEXT("Restore health"), "heal"});
+        // Workshop already uses J to equip a throwable. Leave that shortcut intact.
+        Rows.Add({TEXT("Vitals"), Scenario=="Workshop" ? EKeys::R : EKeys::J, TEXT("Restore health"), "heal"});
         Rows.Add({TEXT("Vitals"), EKeys::K, TEXT("Drain stamina"), "exhaust"});
     }
 }

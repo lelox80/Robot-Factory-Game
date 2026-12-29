@@ -1,0 +1,43 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class FFactoryGame;
+class AActor;
+class AStaticMeshActor;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
+
+// One fixed surveillance head. Awareness follows the human pawn, independent
+// of the view target and of whether anyone is currently watching the feed.
+class FWatchCamera
+{
+  public:
+    void Setup(FFactoryGame& Game, FVector Origin, FRotator Facing);
+    void Reset();
+    void Update(double Dt, bool Concealed, bool ShowFeed);
+    bool Impact(AActor* Hit);
+    void Toggle();
+    bool Enabled() const { return bPowered && !bDamaged; }
+    bool Broken() const { return bDamaged; }
+    bool Alarm() const { return bAlarm; }
+    double Exposure() const { return Charge; }
+    UTextureRenderTarget2D* Feed() const;
+    FVector Eye() const { return Lens; }
+
+  private:
+    FFactoryGame* G = nullptr;
+    FVector Lens = FVector::ZeroVector;
+    FRotator Aim = FRotator::ZeroRotator;
+    TArray<TWeakObjectPtr<AActor>> Housing;
+    TWeakObjectPtr<AStaticMeshActor> Lamp;
+    TWeakObjectPtr<USceneCaptureComponent2D> Sensor;
+    double Charge = 0, FeedDelay = 0;
+    bool bPowered = true, bDamaged = false, bAlarm = false;
+    int LampState = INDEX_NONE;
+
+    void SetPower(bool Power);
+    void RefreshLamp();
+    bool CanSee(FVector Target) const;
+    void OpenFeed();
+};

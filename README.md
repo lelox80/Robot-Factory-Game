@@ -1,8 +1,12 @@
 # Production Continues
 
+## Workshop systems
+
+Open Workshop and choose **F1 → Systems**. Start at the surveillance console with **Insert** or go to signal diagnostics with **Delete**. Trace the leads in the cabinet, then take control of the crawler to release the supply locker. [Controls, test shortcuts and reset](Docs/WorkshopSystems.md).
+
 ## Workshop terminal
 
-Use **Page Up / Page Down** while playing to compare the [nine retro presets](Docs/WorkshopTerminal.md#retro-playtest). **End** switches them off. For a direct start at the monitor, append `-LineDeskStart -RetroFilter=4` to the Workshop game command.
+PS1 Balanced 432p is the default. Use **Page Up / Page Down** while playing to compare the [nine retro presets](Docs/WorkshopTerminal.md#retro-playtest). **End** switches them off. For a direct start at the monitor, append `-LineDeskStart` to the Workshop game command.
 
 Run **Pruefraum starten.cmd**. Use **F1 → Test hall → Go to line terminal** (Q) or walk to the screen right of the X-ray station. Aim and left-click. Try Messages, Recordings and Line Control. Use F1 then X to reset. See the [terminal guide](Docs/WorkshopTerminal.md) to generate the optional local test voices or reuse the actor.
 
