@@ -4,6 +4,7 @@
 #include "SignalScope.h"
 #include "Telepresence.h"
 #include "WatchCamera.h"
+#include "VideoInstrument.h"
 #include "UObject/StrongObjectPtr.h"
 
 class FRobot;
@@ -17,6 +18,8 @@ struct FServiceLab
     FPatchBay Patch;
     FTelepresence Remote;
     FLabSurface Panels[4];
+    FVideoInstrument Video[2];
+    void HideHelp();
     void Setup(FFactoryGame& Game);
     void Reset();
     void Jump(int Index,bool Prepare);
@@ -28,13 +31,12 @@ private:
     AStaticMeshActor* Indicators[4]={};
     int LampState[4]={-1,-1,-1,-1};
     AStaticMeshActor* Shutter=nullptr;
-    bool bReleased=false;
     double Travel=0;
-    FVector2D LastPoint[4]{};
-    bool LastFault=false;
+    TWeakObjectPtr<USceneCaptureComponent2D> Preview;
+    TSharedPtr<class SWidget> HelpLayer;
+    TSharedPtr<class STextBlock> HelpText;
+    void Help(const TCHAR* Caption);
     double NextPaint=0;
     bool Painted=false;
-    void DisplayCamera(FLabCanvas& C,bool Hot,bool Change);
-    void DisplayRemote(FLabCanvas& C,bool Hot);
     void SetIndicator(int Index,int State);
 };

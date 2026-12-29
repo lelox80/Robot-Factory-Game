@@ -7,9 +7,13 @@ class UTexture;
 class UTexture2D;
 class UTextureRenderTarget2D;
 class AStaticMeshActor;
+class USceneCaptureComponent2D;
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
 
 namespace Lab
 {
+USceneCaptureComponent2D* VideoFeed(FFactoryGame* G,FVector Lens,FRotator Aim);
 AStaticMeshActor* Box(FFactoryGame& Game, FVector Center, FVector Dimensions, FRotator Rotation,
                      const TCHAR* Material, bool Solid=false);
 AStaticMeshActor* Mesh(FFactoryGame& Game, const TCHAR* Path, FVector At, FRotator Rotation,
@@ -21,7 +25,38 @@ struct FLabInput
 {
     FVector2D Point{-10000,-10000};
     bool Hover=false, Left=false, Right=false, HoldLeft=false, HoldRight=false, Enabled=true;
+    bool Use=false;
+    int Wheel=0;
+    FVector2D Parallax=FVector2D::ZeroVector;
+    FVector2D AtDepth(double OutwardCm) const { return Point+Parallax*OutwardCm; }
     double Dt=0;
+};
+
+// One fixture per moving assembly. Repeated pieces of the same finish share a draw.
+// X points into the case, Y to the right, Z up. Dimensions are centimetres.
+struct FLabParts
+{
+    void Init(FFactoryGame& Game,FVector Center,FRotator Facing);
+    void Box(FVector Pos,FVector Size,FLinearColor Color,FRotator Rot={});
+    void Glow(FVector Pos,FVector Size,const TCHAR* Material,FRotator Rot={});
+    void Disc(FVector Pos,double Radius,double Depth,FLinearColor Color,FRotator Rot={});
+    void Rod(FVector A,FVector B,double Radius,FLinearColor Color);
+    void Move(FVector CenterWorld,FRotator FacingWorld);
+    void Show(bool Visible);
+    void ResetPieces();
+private:
+    FFactoryGame* G=nullptr;
+    AActor* Root=nullptr;
+    struct FBatch
+    {
+        FLinearColor Color;
+        bool Round;
+        UInstancedStaticMeshComponent* Pieces;
+    };
+    TArray<FBatch> Groups;
+    TArray<class UStaticMeshComponent*> Lenses;
+    int LensCount=0;
+    UInstancedStaticMeshComponent* Batch(bool Round,FLinearColor Color);
 };
 
 struct FLabCanvas
@@ -40,8 +75,10 @@ struct FLabSurface
 {
     AStaticMeshActor* Glass=nullptr;
     UTextureRenderTarget2D* Target=nullptr;
-    void Setup(FFactoryGame& G,FVector Center,FRotator Facing,double Scale=1.);
-    FLabInput Input(FFactoryGame& G,double Dt,bool Allow) const;
-    FVector WorldPoint(FVector2D Pixel) const;
+    UMaterialInstanceDynamic* Finish=nullptr;
+    void Setup(FFactoryGame& G,FVector Center,FRotator Facing,double Scale=1.,bool Faceplate=false);
+    void Phosphor(double X1,double Y1,double X2,double Y2);
+    FLabInput Input(FFactoryGame& G,double Dt,bool Allow,double Depth=0.) const;
+    FVector WorldPoint(FVector2D Pixel,double Depth=0.) const;
     void Paint(UTexture2D* Font,TFunctionRef<void(FLabCanvas&)> Draw) const;
 };

@@ -10,6 +10,12 @@
 - The director approved the 165 autumn birches and the red estate with the corrected front lamps. The birches use a two-sided masked material. The newly arrived car has its own paint and glass. Keep both kits independent of the yard finish when updating the storm materials.
 - The director chose **PS1 Balanced 432p** as the provisional startup filter on 29 December 2026. Preserve native monitor text. In a development build open F1 → Graphics → Retro filter. F cycles forward and Shift + F steps back. Page Up / Page Down switch live with the menu closed. End removes the effect without changing the lens. Overrides last for the current session only. See [Retro playtest](../WorkshopTerminal.md#retro-playtest).
 
+## Workshop instruments · playtest
+
+The director asked for physical controls and displays reserved for information that needs a screen. The oscilloscope carries two traces and a graticule. The other two tubes carry camera pictures. Stamped scales, moving needles, recessed switches, mechanical doors, patch leads and pilot lamps communicate the rest. The line terminal keeps its dedicated message and machine interface.
+
+The current study pairs worn petrol enamel with warm dial markings, black ribbed knobs, metal guards and orange handles. Rebuild the lit finish with `Tools/BuildBenchEnamel.py`. Check the instruments in PS1 Balanced from the aisle and from an oblique angle under the bench lights. The director's visual and interaction review is pending.
+
 ## Rebuilding the gate materials
 
 The three Storm instances for Yard, Paving and Water override `Yard albedo` with `T_GateUmberQ84`. Keep the parent defaults on Chalk. Of 128 atlas cells, 86 use the weathered finish and 42 retain the original artwork. Keep the six cells previously shared with the old birches unchanged to preserve the approved fence, approach, markings and planters.

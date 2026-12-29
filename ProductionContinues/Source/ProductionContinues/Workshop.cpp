@@ -5,6 +5,7 @@
 using namespace Factory;
 FWorkshop::~FWorkshop()
 {
+    Systems.HideHelp();
     Systems.Remote.Disconnect(true);
     if (!Systems.Ready() || !IsValid(World) || World->bIsTearingDown) return;
     for (TActorIterator<AActor> It(World); It; ++It)
@@ -102,8 +103,8 @@ bool FWorkshop::Setup()
         Systems.Setup(*this);
         BindFixture("LabSupply",Systems.Supply);
         Rows.Add({TEXT("Systems"), EKeys::Insert, TEXT("Surveillance camera"), "labCamera"});
-        Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Signal diagnostics"), "labSignal"});
-        Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Patch bay (signal ready)"), "labPatch"});
+        Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Oscilloscope"), "labSignal"});
+        Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Power cabinet (signal ready)"), "labPatch"});
         Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Telepresence (powered)"), "labRemote"});
         Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset systems"), "labReset"});
     }

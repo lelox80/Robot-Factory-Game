@@ -2,7 +2,7 @@
 
 ## Workshop systems
 
-Open Workshop and choose **F1 → Systems**. Start at the surveillance console with **Insert** or go to signal diagnostics with **Delete**. Trace the leads in the cabinet, then take control of the crawler to release the supply locker. [Controls, test shortcuts and reset](Docs/WorkshopSystems.md).
+Open Workshop and choose **F1 → Systems**. Start at the CCTV console with **Insert** or the oscilloscope with **Delete**. Look at each knob and scroll to match the traces. Open the power cabinet with **E**, patch the leads and operate the R04 lever to take control of the crawler. [Controls, test shortcuts and reset](Docs/WorkshopSystems.md).
 
 ## Workshop terminal
 

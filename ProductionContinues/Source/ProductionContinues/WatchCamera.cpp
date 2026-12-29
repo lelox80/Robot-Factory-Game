@@ -155,11 +155,11 @@ bool FWatchCamera::CanSee(FVector Target) const
     return !G->World->LineTraceTestByChannel(Lens,Target,ECC_Visibility,Trace);
 }
 
-void FWatchCamera::OpenFeed()
+USceneCaptureComponent2D* Lab::VideoFeed(FFactoryGame* G,FVector Lens,FRotator Aim)
 {
     // The world owns the capture actor, and its component holds the render target.
     auto* Actor = G->World->SpawnActor<ASceneCapture2D>(Lens,Aim);
-    if (!Actor) return;
+    if (!Actor) return nullptr;
     Actor->Tags.Add("WorkshopSystemFixture");
     auto* Camera = Actor->GetCaptureComponent2D();
     Camera->bCaptureEveryFrame = false;
@@ -175,15 +175,22 @@ void FWatchCamera::OpenFeed()
     Camera->PostProcessSettings.AutoExposureBias = 3.35f;
     Camera->PostProcessSettings.bOverride_ColorGamma = true;
     Camera->PostProcessSettings.ColorGamma = FVector4(1.,1.,1.,1.35);
-    for (const auto& Piece : Housing)
-        if (Piece.IsValid()) Camera->HideActorComponents(Piece.Get());
     for (const FName Key : {FName("Aim"),FName("Hint"),FName("Menu")})
         if (auto* Indicator = G->Bindings().FindRef(Key)) Camera->HideActorComponents(Indicator);
     for (const auto& Arc : G->Field.Segments)
         if (Arc.IsValid()) Camera->HideActorComponents(Arc.Get());
     for (TActorIterator<AStaticMeshActor> It(G->World); It; ++It)
         if (It->ActorHasTag("LabGlass")) Camera->HideActorComponents(*It);
-    Sensor = Camera;
+    return Camera;
+}
+
+void FWatchCamera::OpenFeed()
+{
+    auto* Camera=Lab::VideoFeed(G,Lens,Aim);
+    if (!Camera) return;
+    for (const auto& Piece : Housing)
+        if (Piece.IsValid()) Camera->HideActorComponents(Piece.Get());
+    Sensor=Camera;
 }
 
 UTextureRenderTarget2D* FWatchCamera::Feed() const
