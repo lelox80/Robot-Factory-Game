@@ -51,6 +51,13 @@ void FWorkshop::BuildServiceWing()
         L->SetLightColor(Tint);
         L->SetIntensity(Power);
     };
+    // A caged work light over the storage bay catches the return-side seam
+    // and the bracing glove when the operator comes around the cabinet.
+    Face({-248,2034,243},{69,45,6},Iron);
+    Face({-248,2050,236},{66,10,10},Steel);
+    Lab::Box(*this,{-248,2050,230},{57,9,4},{},TEXT("/Game/Factory/M_Filament"));
+    for (double X:{-275.,-257.,-239.,-221.}) Face({X,2050,227.5},{1.6,13,1.3},Iron);
+    Light({-248,2077,197},420,5.1f,{.98f,.77f,.51f});
     Solid({-1560,2695,300},{20,1390,600});
     Solid({-1560,4060,300},{20,680,600});
     Solid({-1560,3555,445},{20,330,310});

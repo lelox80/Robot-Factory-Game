@@ -1,5 +1,6 @@
 #include "SecurityDoor.h"
 #include "FactoryGame.h"
+#include "WorkshopCupboard.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -151,6 +152,8 @@ bool FSecurityDoor::Setup(FFactoryGame& Game)
         for (double X:{15.,35.}) Rails.Rod({S*(X-.65),39,94},{S*(X+.65),39,94},2.35,Steel);
     }
     Rails.Rod({-37,39,94},{37,39,94},1.95,Ochre);
+    Cupboard.Init(Game,Origin,{});
+    BuildWorkshopCupboard(Cupboard);
     Scope=Game.World->SpawnActor<ACameraActor>();
     Scope->Tags.Add("WorkshopSystemFixture");
     Scope->GetCameraComponent()->bConstrainAspectRatio=false;
@@ -199,6 +202,7 @@ void FSecurityDoor::Reset()
 {
     if (!G) return;
     Release();
+    SelectBarricade(false);
     Angle=Goal=Grip=Slide=Destination=Kick=Hold=0;
     Braced=Ruined=false;
     LastHeld=-100.;
@@ -209,18 +213,28 @@ void FSecurityDoor::Reset()
     Transform();
 }
 
-void FSecurityDoor::Jump(bool Barricaded)
+void FSecurityDoor::Jump(bool Barricaded,bool Tall)
 {
     if (!G) return;
     Reset();
+    if (Tall) SelectBarricade(true);
     if (Barricaded)
     {
         Slide=Destination=1.;
         Braced=true;
         Transform();
     }
-    G->Place(Origin+FVector(0,152,100),-90);
-    G->Player->SetControlRotation({-13,-90,0});
+    if (Tall)
+    {
+        Transform();
+        G->Place(Origin+FVector(44,184,100),-103);
+        G->Player->SetControlRotation({-14,-103,0});
+    }
+    else
+    {
+        G->Place(Origin+FVector(0,152,100),-90);
+        G->Player->SetControlRotation({-13,-90,0});
+    }
     G->bOpen=false;
 }
 
@@ -233,6 +247,14 @@ void FSecurityDoor::Transform()
     Skin.Move(P,R);
     Lever.Move(P+R.RotateVector({111,0,117}), (R.Quaternion()*FRotator(25.*Grip+5.*Damage,0,0).Quaternion()).Rotator());
     for (int I=0;I<FMath::Min(4,Damage);++I) Tear[I].Move(P,R);
+    if (TallCabinet)
+    {
+        const FVector Base=CabinetBase(Slide)+FVector(0,Shake*2.,0);
+        const FRotator Tilt(0,0,Shake*.95);
+        Cart->SetActorLocationAndRotation(Base+Tilt.RotateVector({0,0,93}),Tilt);
+        Cupboard.Move(Base,Tilt);
+        return;
+    }
     const double T=Factory::Smooth(Slide);
     const FVector Base=Origin+FVector((1.-T)*165,56+Shake*3*T,0);
     const FRotator Heading(0,5.*FMath::Sin(UE_DOUBLE_PI*T),0);
@@ -254,7 +276,7 @@ bool FSecurityDoor::Intersects(FVector2D From,FVector2D To,double Radius) const
         const FBox Bounds=FBox(-Extent,Extent).ExpandBy(Radius);
         return Bounds.IsInsideOrOn(A) || FMath::LineBoxIntersection(Bounds,A,B,B-A);
     };
-    return Crosses(Leaf,{64,3,115}) || Crosses(Cart,{40.5,28.5,45});
+    return Crosses(Leaf,{64,3,115}) || Crosses(Cart,TallCabinet?FVector(49,27,93):FVector(40.5,28.5,45));
 }
 
 void FSecurityDoor::OpenForPatrol(FVector2D From)
@@ -304,6 +326,11 @@ void FSecurityDoor::Animate(double Dt)
         // Walking into the rolling cabinet pauses its travel until the player steps clear.
         auto Distance=[&](double T)
         {
+            if (TallCabinet)
+            {
+                const FVector P=Body+Origin+Pivot-CabinetBase(T);
+                return FVector2D(P.X-FMath::Clamp(P.X,-49.,49.),P.Y-FMath::Clamp(P.Y,-27.,27.)).Size();
+            }
             const double X=Body.X+Pivot.X-165.*(1.-Factory::Smooth(T));
             const double Y=Body.Y-56.;
             return FVector2D(X-FMath::Clamp(X,-43.,43.),Y-FMath::Clamp(Y,-30.,30.)).Size();
@@ -408,17 +435,31 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         return {};
     }
     if (Grabbing || Rolling) return Operate(Dt);
-    if (!InReach()) return {};
+    const bool OnCupboard=TallCabinet && AimingAtCabinet();
+    if (!OnCupboard && !InReach()) return {};
     const FVector Local=G->Pawn->GetActorLocation()-Origin;
     const bool Inside=Local.Y>0;
     const bool Closed=Angle==0 && Goal==0;
-    if (Slide!=Destination) return TEXT("Moving cart");
+    if (Slide!=Destination) return TallCabinet?TEXT("Moving cabinet"):TEXT("Moving cart");
+    if (TallCabinet && Closed && Inside)
+    {
+        if (G->Hit(EKeys::B) || (OnCupboard && (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton))))
+        {
+            if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to push");
+            if (Braced && Damage>=3) BreakFree();
+            else BeginAction(true);
+            return {};
+        }
+        if (OnCupboard)
+            return Braced?TEXT("E or B  Shoulder aside"):TEXT("E or B  Barricade");
+    }
+    if (OnCupboard && !Closed) return TEXT("Close the door first");
     if (Closed && G->Held.Contains(EKeys::RightMouseButton))
     {
         Engage(true);
         return {};
     }
-    if (Closed && Inside && G->Hit(EKeys::B))
+    if (Closed && Inside && !TallCabinet && G->Hit(EKeys::B))
     {
         if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to move the cart");
         if (Braced && Damage>=3) BreakFree();

@@ -56,11 +56,17 @@ void FSecurityDoor::BeginAction(bool MoveCart)
     }
     Approach=FMath::Clamp(FVector::Dist2D(Start,Stand())/355.,Rolling?.33:.20,Rolling?.76:.59);
     if (Rolling && Start.Y-Origin.Y<128.) Approach+=.24;
+    if (Rolling && TallCabinet)
+    {
+        const double X=CabinetBase(Slide).X-PushSide()*94.;
+        Approach=.70+FMath::Abs(X-Start.X)/275.;
+    }
 }
 
 FString FSecurityDoor::Operate(double Dt)
 {
     using Factory::Smooth;
+    if (Rolling && TallCabinet) return ShoulderMove(Dt);
     const double Old=Hold;
     Hold+=Dt;
     if (Rolling)
@@ -164,6 +170,7 @@ FString FSecurityDoor::Operate(double Dt)
 void FSecurityDoor::PoseHands()
 {
     if (!G || (!Grabbing && !Rolling)) return;
+    if (Rolling && TallCabinet) { PoseShoulder(); return; }
     const FTransform LeafPose=Leaf->GetActorTransform();
     const FTransform Truck=Cart->GetActorTransform();
     const double Handle=Grip+.2*Damage;

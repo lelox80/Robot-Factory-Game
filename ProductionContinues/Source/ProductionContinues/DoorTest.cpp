@@ -7,8 +7,13 @@
 // Inputs are injected after sampling, before the normal Workshop frame at 45 Hz.
 void FSecurityDoor::Test(int Step)
 {
+    // Optional real-time motion review, sampled at 15 fps from the 45 Hz run.
+    static const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("DoorReel"));
+    if (Reel && Step%3==0 && ((Step>=30 && Step<=255) || (Step>=477 && Step<=726) ||
+        (Step>=1506 && Step<=2028)))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("ShoulderFrame-%04d"),Step),false,false);
     auto Shot=[](const TCHAR* Name,bool UI=false){
-        if (FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")))
+        if (!Reel && FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")))
             FScreenshotRequest::RequestScreenshot(FString(TEXT("Door-"))+Name,UI,false);
     };
     auto HoldKey=[&](FKey Key,int First,int Last){
@@ -218,6 +223,99 @@ void FSecurityDoor::Test(int Step)
     if (Step==1230)
     {
         G->Expect(Released() && Barred(),TEXT("Finish the angled push without blocking the operator"));
+    }
+
+    // Try the alternate fixture through the real menu. Do not teleport the
+    // operator between clearing, replacing and opening the barricade.
+    HoldKey(EKeys::F1,1232,1232);
+    HoldKey(EKeys::F10,1235,1235);
+    auto CabinetContact=[&](double Direction)
+    {
+        const FVector Offset=G->Pawn->GetActorLocation()-CabinetBase(Slide);
+        UE_LOG(LogTemp,Display,TEXT("Cabinet direction %.0f, offset %s, contacts %d, travel %.3f, load %.2f"),
+            Direction,*Offset.ToString(),Hands.Contacts,Slide,Weight);
+        return TallCabinet && Rolling && Weight>.98 && Hands.Contacts>=1 &&
+            FMath::Abs(Offset.X+Direction*94.)<6. && FMath::Abs(Offset.Y-6.)<6.;
+    };
+    if (Step==1244)
+    {
+        G->Expect(TallCabinet && Barred() && InReach() && !G->bOpen && Cabinet->IsHidden(),
+                  TEXT("F1 cabinet replaces only the wheeled barricade"));
+        auto Sees=[&](double X,AActor* Expected)
+        {
+            FHitResult Hit;
+            G->World->LineTraceSingleByChannel(Hit,G->Eye,Origin+FVector(X,0,117),
+                ECC_Visibility,FCollisionQueryParams(NAME_None,false,G->Pawn));
+            return Hit.GetActor()==Expected;
+        };
+        G->Expect(Sees(47,Leaf) && Sees(-42,Cart),TEXT("Steel case blocks the passage but exposes the handle"));
+        Shot(TEXT("Cabinet"));
+    }
+    HoldKey(EKeys::B,1250,1250);
+    if (Step==1323)
+    {
+        G->Expect(CabinetContact(1.) && Slide==1.,TEXT("Plant right shoulder before breaking the cabinet loose"));
+        Shot(TEXT("Plant"));
+    }
+    HoldKey(EKeys::F1,1361,1361);
+    if (Step==1378)
+    {
+        G->Expect(!G->bOpen && CabinetContact(1.) && Slide>.30 && Slide<.70,TEXT("Right shoulder and feet track the cabinet out of the doorway"));
+        Shot(TEXT("Clear"));
+    }
+    if (Step==1430) Shot(TEXT("Settle"));
+    if (Step==1497)
+    {
+        G->Expect(TallCabinet && Released() && !Barred() && Slide==0 && InReach() &&
+            Cart->GetActorLocation().X>Origin.X+150,TEXT("Door is in reach after shouldering the cabinet aside"));
+        Shot(TEXT("Parked"));
+    }
+    HoldKey(EKeys::B,1505,1505);
+    if (Step==1587)
+    {
+        G->Expect(CabinetContact(-1.) && Slide==0.,TEXT("Walk around and brace the opposite shoulder"));
+        Shot(TEXT("Lean"));
+    }
+    if (Step==1640)
+    {
+        G->Expect(CabinetContact(-1.) && Slide>.30 && Slide<.70,TEXT("Push back with the left shoulder instead of pulling"));
+        Shot(TEXT("Replace"));
+    }
+    if (Step==1765)
+    {
+        OpenForPatrol(Attacker);
+        G->Expect(TallCabinet && Barred() && Released() && Angle==0 && Goal==0 && InReach(),
+            TEXT("Cabinet stops patrol after replacing it"));
+        Shot(TEXT("Replaced"));
+        G->Player->SetControlRotation((Cart->GetActorLocation()-G->Eye).Rotation());
+    }
+    HoldKey(EKeys::LeftMouseButton,1771,1771);
+    if (Step==1860)
+    {
+        G->Expect(Rolling && Slide<1. && Slide>0.,TEXT("Click the cabinet directly to move it"));
+        Reset();
+        G->Expect(!TallCabinet && Released() && !Barred() && !Cabinet->IsHidden() && Slide==0.,
+            TEXT("Interrupt shoulder motion and restore the cart and input"));
+        Jump(true,true);
+    }
+    if (Step==1870)
+    {
+        for (int I=0;I<4;++I) Strike(Attacker);
+        G->Expect(!Broken() && Barred() && Blows()==4,TEXT("Heavy barricade withstands four blows"));
+        Strike(Attacker);
+    }
+    if (Step==1915)
+    {
+        G->Expect(Broken() && !Barred() && Slide==0. && !Crosses() && Released(),
+            TEXT("Fifth impact clears the broken door and cabinet"));
+        Jump(true,true);
+    }
+    HoldKey(EKeys::B,1921,1921);
+    HoldKey(EKeys::E,2170,2170);
+    if (Step==2234)
+    {
+        G->Expect(TallCabinet && Released() && !Barred() && Angle< -88 && !Crosses(),
+            TEXT("Tap the lever after a full shoulder push and walk through"));
         G->FinishTest();
     }
 }

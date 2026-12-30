@@ -10,7 +10,7 @@ struct FSecurityDoor
     bool Setup(FFactoryGame& Game);
     void Reset();
     void Shutdown();
-    void Jump(bool Barricaded=false);
+    void Jump(bool Barricaded=false,bool Tall=false);
     FString Tick(double Dt,bool Allow);
     bool Busy() const { return Grabbing || Rolling || Peeking(); }
     void PoseHands();
@@ -31,7 +31,14 @@ private:
     FVector Origin{-500,2010,0};
     AStaticMeshActor *Leaf=nullptr, *Cart=nullptr, *Cabinet=nullptr;
     ACameraActor* Scope=nullptr;
-    FLabParts Frame, Skin, Lever, Rails, Tear[4];
+    FLabParts Frame, Skin, Lever, Rails, Cupboard, Tear[4];
+    bool TallCabinet=false;
+    void SelectBarricade(bool Tall);
+    FVector CabinetBase(double Fraction) const;
+    bool AimingAtCabinet() const;
+    FString ShoulderMove(double Dt);
+    void PoseShoulder();
+    double PushSide() const { return FirstSlide>.5 ? 1. : -1.; }
     TSharedPtr<SWidget> Mask;
     bool Grabbing=false, Looking=false, Rolling=false, Braced=false, Ruined=false;
     bool Mouse=false, Tapped=false, Sent=false;

@@ -121,6 +121,7 @@ bool FWorkshop::Setup()
         Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Robot control"), "labRemote"});
         Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset all stations"), "labReset"});
         Rows.Add({TEXT("Service wing"), EKeys::D, TEXT("Security door"), "serviceDoor"});
+        Rows.Add({TEXT("Service wing"), EKeys::F10, TEXT("Steel cabinet barricade"), "serviceCabinet"});
         Rows.Add({TEXT("Service wing"), EKeys::A, TEXT("Barricade and breach drill"), "serviceAttack"});
         Rows.Add({TEXT("Service wing"), EKeys::S, TEXT("Memory recovery"), "serviceCard"});
         Rows.Add({TEXT("Service wing"), EKeys::W, TEXT("Ventilation tools"), "serviceVent"});
@@ -161,7 +162,8 @@ void FWorkshop::Action(FName Command)
             else
             {
                 const bool Attack=Command=="serviceAttack";
-                Access.Jump(Attack);
+                const bool Tall=Command=="serviceCabinet";
+                Access.Jump(Attack || Tall,Tall);
                 if (Attack) Robot.BeginDoorDrill();
             }
             return;

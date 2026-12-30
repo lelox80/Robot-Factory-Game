@@ -25,7 +25,7 @@ class FWorkshop final : public FFactoryGame
     }
     bool CanOpenMenu() const override
     {
-        return Hiding.Transition < 0 && !Worker.Rig.Traverse.Active() && !Memory.Busy() && !Duct.Busy();
+        return Hiding.Transition < 0 && !Worker.Rig.Traverse.Active() && !Memory.Busy() && !Duct.Busy() && !Access.Busy();
     }
     void Radar(UCanvas *Canvas) override;
 

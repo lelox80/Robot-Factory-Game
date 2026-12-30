@@ -187,7 +187,8 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
             Action("labRemote");
         if (Scenario=="Workshop")
         {
-            if (FParse::Param(FCommandLine::Get(),TEXT("DoorStart"))) Action("serviceDoor");
+            if (FParse::Param(FCommandLine::Get(),TEXT("CabinetStart"))) Action("serviceCabinet");
+            else if (FParse::Param(FCommandLine::Get(),TEXT("DoorStart"))) Action("serviceDoor");
             if (FParse::Param(FCommandLine::Get(),TEXT("MemoryStart"))) Action("serviceCard");
             if (FParse::Param(FCommandLine::Get(),TEXT("DuctStart"))) Action("serviceVent");
         }

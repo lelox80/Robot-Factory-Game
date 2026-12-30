@@ -54,7 +54,10 @@ UStaticMesh* Surface(FFactoryGame& Game,bool Display)
         Attr.GetPolygonGroupMaterialSlotNames()[ID]=Name;
         auto* Finish=UMaterialInstanceDynamic::Create(Enamel,Result);
         Finish->SetVectorParameterValue("Color",Color);
-        Result->GetStaticMaterials().Emplace(Finish,Name);
+        auto& Slot=Result->GetStaticMaterials().Emplace_GetRef(Finish,Name);
+        // Fast runtime builds have no editor UV analysis. Supply the approximate
+        // physical width of one UV tile for streaming on cooked clients.
+        Slot.UVChannelData=FMeshUVChannelInfo(Display?64.f:100.f);
         return ID;
     };
     auto Triangle=[&](FPolygonGroupID ID,FVector A,FVector B,FVector C,bool Tube=false){

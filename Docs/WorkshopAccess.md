@@ -10,6 +10,10 @@ Tap **E** or **left click** to grab the lever and swing the door fully open or c
 
 On the test hall side, stand about a step and a half back. **B** puts the rolling tool cabinet against a closed door or pulls it away. The worker steps up to the rail, braces with both hands and side-steps with the cart. After pulling it back the worker returns within reach of the latch. The cart holds against two additional blows. Clearing it after three blows can release a damaged door. **F1 → D** repairs the door.
 
+## F10 · Steel cabinet
+
+A tall locker covers most of the same doorway, leaving the lever visible. Press **B** near the door to step around the case, brace a shoulder and push it clear. Press **B** again with the door closed to take the opposite side and push it back. You can also aim at the case itself and use **E** or **left click**. The worker steps back into reach of the latch when finished. **F1 → D** brings back the wheeled cart.
+
 ## A · Barricade and breach drill
 
 The drill sets up the cart and sends the guard towards you. Hold the right mouse button early to see it coming. The guard strikes five times before getting through. Unbraced doors fail on the third blow. Each impact advances visible damage. The drill uses the same reach and impact handling as investigation and pursuit. Normal patrols can use unbarred doors. The drill leaves the peaceful setting unchanged.
@@ -31,4 +35,4 @@ The ordinary Workshop crawl moves at 80 cm/s. Hold either **Shift** while moving
 
 ## Test entry points
 
-Append `-DoorStart`, `-MemoryStart` or `-DuctStart` to a Workshop game launch. On the existing Workshop smoke command use one of `-DoorTest`, `-AccessTest`, `-MemoryTest` or `-DuctTest` at a fixed 45 Hz with rendering. Add `-FactoryShots` to inspect key moments. Check both the exit code and the Factory test PASSED marker.
+Append `-CabinetStart`, `-DoorStart`, `-MemoryStart` or `-DuctStart` to a Workshop game launch. On the existing Workshop smoke command use one of `-DoorTest`, `-AccessTest`, `-MemoryTest` or `-DuctTest` at a fixed 45 Hz with rendering. Add `-FactoryShots` to inspect key moments. Check both the exit code and the Factory test PASSED marker.
