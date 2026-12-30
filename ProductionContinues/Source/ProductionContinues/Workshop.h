@@ -4,6 +4,9 @@
 #include "Stations.h"
 #include "WorkerMovement.h"
 #include "ServiceLab.h"
+#include "SecurityDoor.h"
+#include "MemoryBench.h"
+#include "ServiceDuct.h"
 
 class FWorkshop final : public FFactoryGame
 {
@@ -22,13 +25,25 @@ class FWorkshop final : public FFactoryGame
     }
     bool CanOpenMenu() const override
     {
-        return Hiding.Transition < 0 && !Worker.Rig.Traverse.Active();
+        return Hiding.Transition < 0 && !Worker.Rig.Traverse.Active() && !Memory.Busy() && !Duct.Busy();
     }
     void Radar(UCanvas *Canvas) override;
 
   private:
     FRobot Robot;
     FServiceLab Systems;
+    FSecurityDoor Access;
+    FMemoryBench Memory;
+    FServiceDuct Duct;
+    void BuildServiceWing();
+    void RestoreWing();
+    void AccessHint(const FString& Text);
+    TArray<TWeakObjectPtr<AStaticMeshActor>> WingWalls;
+    TSharedPtr<class SWidget> ServiceHelp;
+    TSharedPtr<class STextBlock> ServiceText;
+    FString AccessCaption;
+    bool AtFixture=false;
+    void ResetAccess();
     FWorkerMovement Worker;
     TMap<FName, UMaterialInterface *> Frames;
     FInspectionStation Station;
@@ -40,6 +55,7 @@ class FWorkshop final : public FFactoryGame
 #if !UE_BUILD_SHIPPING
     void TestTerminal(int Step);
     void TestSystems(int Step);
+    void TestAccess(int Step);
 #endif
     FHideouts Hiding;
     bool bHasStation = false, bHasRobot = false;

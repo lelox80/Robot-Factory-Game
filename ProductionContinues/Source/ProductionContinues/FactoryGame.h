@@ -179,6 +179,7 @@ class FFactoryGame : public TSharedFromThis<FFactoryGame>
     void UpdateFilterNotice(bool Show);
     void CycleRetroFilter(int Direction);
     void SetRetroFilter(int Mode);
+    friend class FServiceDuct;
     void ChangeStance(Factory::EGait Desired);
     class UTextureRenderTarget2D *PanelTarget(FName Name);
     TMap<FName, TStrongObjectPtr<UObject>> Targets;

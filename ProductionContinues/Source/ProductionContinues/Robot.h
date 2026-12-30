@@ -8,6 +8,10 @@ class FRobot
   public:
     bool Setup(FFactoryGame &Owner, FHideouts &Hideouts);
     void HearImpact(FVector Point);
+    struct FSecurityDoor* Passage=nullptr;
+    void BeginDoorDrill();
+    void EndDoorDrill();
+    bool Drilling() const { return Drill; }
     void WitnessEntry(int Index);
     double Vigilance = 0;
     int SearchLocker = INDEX_NONE;
@@ -65,6 +69,9 @@ class FRobot
     bool GroundAt(FVector2D Point, FHitResult &Ground) const;
     void Reset();
     void Advance(double Dt, bool Concealed);
+    bool AtPassage(double Dt,FVector2D Next,bool Pursuing);
+    double BlowTime=0;
+    bool Drill=false;
     void Sound(FName Name, double Volume, double Pitch = 1);
     double Age = 0, Clock = 0, Phase = 0, Blend = 0, Memory = 0;
     int Stage = 0, RouteIndex = -1, StepIndex = 0;

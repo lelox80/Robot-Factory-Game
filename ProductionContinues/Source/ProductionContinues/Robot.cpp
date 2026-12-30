@@ -128,6 +128,8 @@ void FRobot::ClearIntent()
 {
     CancelSearch();
     Path.Reset();
+    BlowTime=0;
+    Drill=false;
     RouteIndex = INDEX_NONE;
     bCaught = bVisible = bHeard = false;
     Vigilance = Memory = 0;

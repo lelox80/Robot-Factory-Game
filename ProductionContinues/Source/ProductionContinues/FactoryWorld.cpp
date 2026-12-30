@@ -185,6 +185,12 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
             Action("labSignal");
         if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(), TEXT("RobotStart")))
             Action("labRemote");
+        if (Scenario=="Workshop")
+        {
+            if (FParse::Param(FCommandLine::Get(),TEXT("DoorStart"))) Action("serviceDoor");
+            if (FParse::Param(FCommandLine::Get(),TEXT("MemoryStart"))) Action("serviceCard");
+            if (FParse::Param(FCommandLine::Get(),TEXT("DuctStart"))) Action("serviceVent");
+        }
 #endif
     }
     int Mode = 4;

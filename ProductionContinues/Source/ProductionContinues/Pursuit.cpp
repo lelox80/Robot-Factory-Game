@@ -1,4 +1,5 @@
 #include "Robot.h"
+#include "SecurityDoor.h"
 #include "Stations.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
@@ -170,6 +171,21 @@ void FRobot::Pilot(double Dt, FVector2D LocalForwardRight, double YawDegrees)
 
 void FRobot::Advance(double Dt, bool Concealed)
 {
+    if (Drill && Passage)
+    {
+        const auto Center=FVector2D(Passage->Center());
+        if (AtPassage(Dt, Center+FVector2D(0,160),true)) return;
+        // The training guard stops short of an observer who has not stepped back.
+        const FVector2D Body(Game->Pawn->GetActorLocation());
+        double End=Center.Y+160.;
+        if (FMath::Abs(Body.X-Position.X)<80. && Body.Y>=Position.Y)
+            End=FMath::Min(End,Body.Y-80.);
+        const double Move=FMath::Clamp(End-Position.Y,0.,155.*Dt);
+        Position.Y+=Move;
+        MoveRig(Dt,Move,Heading,false);
+        if (Position.Y>=End-1.) EndDoorDrill();
+        return;
+    }
     FVector2D Target(Game->Eye);
     auto Error = [&](FVector2D Point) {
         return Wrap(atan2(Point.Y - Position.Y, Point.X - Position.X) - Heading + UE_DOUBLE_PI, 2 * UE_DOUBLE_PI) -
@@ -277,6 +293,7 @@ void FRobot::Advance(double Dt, bool Concealed)
         else
         {
             FVector Next = Waypoint(Destination, Dt);
+            if (AtPassage(Dt,FVector2D(Next),!Game->bPeaceful && Last.IsSet())) return;
             FVector2D Delta = FVector2D(Next) - Position;
             double Angle = Error(Delta.Size() < 1 ? FVector2D(Destination) : FVector2D(Next));
             double Rate = bWalking ? 1.6 : 5.;
@@ -285,6 +302,12 @@ void FRobot::Advance(double Dt, bool Concealed)
             {
                 double Speed = bWalking ? 74 : 24 * Motion.Stride / Count;
                 Moved = FMath::Min3(Speed * Dt, Delta.Size(), FMath::Max(0., Gap - (bVisible ? 100. : 0.)));
+                if (Passage && !Last && FMath::Abs(Position.Y-Passage->Center().Y)<240. &&
+                    FMath::Abs(Position.X-Passage->Center().X)<170.)
+                {
+                    const auto Clearance=FVector2D(Game->Pawn->GetActorLocation())-Position;
+                    if ((Clearance | Delta)>0) Moved=FMath::Min(Moved,FMath::Max(0.,Clearance.Size()-78.));
+                }
                 Position += Delta.GetSafeNormal() * Moved;
                 FHitResult Ground;
                 if (GroundAt(Position, Ground))

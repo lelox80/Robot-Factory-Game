@@ -1,5 +1,9 @@
 # Production Continues
 
+## Workshop service wing
+
+In Workshop press **F1**, then **D** to try the security door, **A** to watch the guard break through the barricade, **S** to recover a damaged unit's memory or **W** to reach the screwdriver. The new reader and the robot control desk are independent. See the [service wing playtest](Docs/WorkshopAccess.md) for controls, location and reset.
+
 ## Workshop systems
 
 Open Workshop and choose **F1 → Systems**. Use **Delete** to start at the oscilloscope. Look at each knob and scroll to match the traces. Open the cabinet with **E**, patch the leads and use **CLOSE** to shut it. Press **F1**, then **Home** to reach the independent robot console without changing the wiring. Select **TYPE A** or **R04** and pull **CONTROL**. Drive with WASD and the mouse. Press **R** to resume peaceful patrol at the current position or park R04. Toggle pursuit with **F1 → P**. See [controls and placing individual stations](Docs/WorkshopSystems.md).

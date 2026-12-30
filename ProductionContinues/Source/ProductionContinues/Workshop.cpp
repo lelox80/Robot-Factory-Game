@@ -5,6 +5,7 @@
 using namespace Factory;
 FWorkshop::~FWorkshop()
 {
+    RestoreWing();
     Systems.HideHelp();
     Systems.Remote.Disconnect(true);
     if (!Systems.Ready() || !IsValid(World) || World->bIsTearingDown) return;
@@ -108,12 +109,21 @@ bool FWorkshop::Setup()
     if (Original)
     {
         Systems.Setup(*this,Robot);
+        BuildServiceWing();
+        if (!Access.Setup(*this)) return false;
+        Robot.Passage=&Access;
+        Duct.Setup(*this);
+        Memory.Setup(*this);
         BindFixture("LabSupply",Systems.Supply);
         Rows.Add({TEXT("Systems"), EKeys::Insert, TEXT("Surveillance camera"), "labCamera"});
         Rows.Add({TEXT("Systems"), EKeys::Delete, TEXT("Oscilloscope"), "labSignal"});
         Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Power cabinet (signal ready)"), "labPatch"});
         Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Robot control"), "labRemote"});
-        Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset systems"), "labReset"});
+        Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset all stations"), "labReset"});
+        Rows.Add({TEXT("Service wing"), EKeys::D, TEXT("Security door"), "serviceDoor"});
+        Rows.Add({TEXT("Service wing"), EKeys::A, TEXT("Barricade and breach drill"), "serviceAttack"});
+        Rows.Add({TEXT("Service wing"), EKeys::S, TEXT("Memory recovery"), "serviceCard"});
+        Rows.Add({TEXT("Service wing"), EKeys::W, TEXT("Ventilation tools"), "serviceVent"});
     }
     if (Original || Bindings().Contains("BuilderStart")) Worker.Setup(*this);
     if (Bindings().Contains("BuilderStart"))
@@ -132,7 +142,7 @@ void FWorkshop::ResetRange()
 }
 void FWorkshop::Action(FName Command)
 {
-    if (Systems.Ready() && Command.ToString().StartsWith(TEXT("lab")))
+    if (Systems.Ready() && (Command.ToString().StartsWith(TEXT("lab")) || Command.ToString().StartsWith(TEXT("service"))))
     {
         if (Hiding.bHidden) Hiding.Leave();
         if (Worker.Rig.Third) Worker.Action("orbit");
@@ -140,7 +150,22 @@ void FWorkshop::Action(FName Command)
         Field.Reset();
         DrillTime=-1;
         Drill={};
-        if (Command=="labReset") { Systems.Reset(); Stations.Reset(); }
+        if (Robot.Drilling()) Robot.EndDoorDrill();
+        if (Command=="labReset") { Systems.Reset(); Stations.Reset(); ResetAccess(); }
+        if (Command.ToString().StartsWith(TEXT("service")))
+        {
+            Systems.Remote.Disconnect();
+            bOpen=false;
+            if (Command=="serviceVent") Duct.Jump();
+            else if (Command=="serviceCard") Memory.Jump();
+            else
+            {
+                const bool Attack=Command=="serviceAttack";
+                Access.Jump(Attack);
+                if (Attack) Robot.BeginDoorDrill();
+            }
+            return;
+        }
         const int Index=Command=="labCamera" || Command=="labReset"?0:Command=="labSignal"?1:Command=="labPatch"?2:3;
         Systems.Jump(Index,true);
         return;
@@ -266,6 +291,7 @@ bool FWorkshop::Workshop(double Dt)
     {
         Stations.Reset();
         Systems.Reset();
+        ResetAccess();
         ResetTerminals();
         if (Hiding.bHidden)
             Hiding.Leave();
@@ -277,8 +303,19 @@ bool FWorkshop::Workshop(double Dt)
     const bool Concealed = Hiding.bHidden || Hiding.Transition >= 0;
     if (Worker.Enabled() && Movement->IsFalling()) Pressed.Remove(EKeys::C);
     const bool Linked=Systems.Remote.Active() || Stations.Driving();
-    Locomotion(Dt, Linked || Concealed || Worker.Rig.Traverse.Active());
-    if (!Linked) Worker.Update(Dt, Concealed, DrillTime >= 0);
+    AccessCaption.Reset();
+    AtFixture=false;
+    if (Systems.Ready())
+    {
+        const bool Available=!Linked && !Concealed && !bOpen && !bMenuInput && !Worker.Rig.Third &&
+            !Field.Busy() && !Worker.Rig.Traverse.Active() && DrillTime<0;
+        AccessCaption=Access.Tick(Dt,Available && !Duct.Busy() && !Memory.Busy());
+        const FString Tool=Duct.Tick(Dt,Available && !Access.Busy() && !Memory.Busy());
+        if (!Tool.IsEmpty()) AccessCaption=Tool;
+        AtFixture=Access.Busy() || Memory.Busy() || Duct.Busy();
+    }
+    Locomotion(Dt,Linked || Concealed || Worker.Rig.Traverse.Active() || Access.Busy() || Memory.Busy());
+    if (!Linked) Worker.Update(Dt,Concealed || AtFixture,DrillTime>=0);
     if (bHasRobot)
         Robot.Update(Dt, bRestart || Hit(EKeys::F2), Hiding.bHidden || Hiding.Transition >= 0);
     bRestart = false;
@@ -305,6 +342,7 @@ bool FWorkshop::Workshop(double Dt)
     {
         Stations.Reset();
         Systems.Reset();
+        ResetAccess();
         ResetTerminals();
         Death = 0;
         Worker.Rig.Traverse.Stop(*this,true);
@@ -321,7 +359,7 @@ bool FWorkshop::Workshop(double Dt)
         if (Systems.Remote.Active()) Systems.Remote.Drive(Dt,Robot.bVisible || Systems.Watch.Alarm() || Systems.DockWatch.Alarm());
         return true;
     }
-    if (Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
+    if (AtFixture || Worker.Rig.Traverse.Active()) { Prompt({}); return true; }
     bool Blocked = bOpen || Hiding.bHidden || Hiding.Transition >= 0;
     FString Hint;
     if (!bOpen && Hiding.Transition < 0)
@@ -337,18 +375,25 @@ bool FWorkshop::Workshop(double Dt)
 void FWorkshop::Play(double Dt)
 {
     // The test camera must not move the player's hearing, line of sight or throw origin.
-    if (Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving())
+    if (Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving() || Access.Peeking())
     {
         Eye = Camera->GetComponentLocation();
         View = Player->GetControlRotation();
         Forward = View.Vector();
     }
     bool Blocked = !bLineOnly && Workshop(Dt);
-    Worker.Animate(Dt, Hiding.bHidden || Hiding.Transition >= 0 || HasDied());
+    if (Duct.Busy()) Duct.Animate(Worker,Dt);
+    else Worker.Animate(Dt,Hiding.bHidden || Hiding.Transition>=0 || HasDied());
     const bool CanUse=!Blocked && !Field.Busy() && !Worker.Rig.Third && !bMenuInput && DrillTime<0;
+    if (Systems.Ready())
+    {
+        const FString Note=Memory.Tick(Dt,CanUse || Memory.Busy());
+        if (!Note.IsEmpty()) AccessCaption=Note;
+        AccessHint((HasDied() || bOpen) ? FString() : AccessCaption);
+    }
     Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),&Robot);
     Stations.Update(Dt,CanUse && !Systems.Remote.Active() && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied());
-    Hide("Aim", Blocked || Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving());
+    Hide("Aim", Blocked || Memory.Busy() || Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving());
     UpdateTerminals(Dt,CanUse && !Systems.Remote.Active() && !Stations.Driving());
     if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
 }

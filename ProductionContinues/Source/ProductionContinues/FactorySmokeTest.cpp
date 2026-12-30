@@ -489,6 +489,13 @@ void FArrival::TestFrame(int Step)
 }
 void FWorkshop::TestFrame(int Step)
 {
+    if (Scenario=="Workshop")
+    {
+        if (FParse::Param(FCommandLine::Get(),TEXT("DoorTest"))) return Access.Test(Step);
+        if (FParse::Param(FCommandLine::Get(),TEXT("MemoryTest"))) return Memory.Test(Step);
+        if (FParse::Param(FCommandLine::Get(),TEXT("DuctTest"))) return Duct.Test(Step);
+        if (FParse::Param(FCommandLine::Get(),TEXT("AccessTest"))) return TestAccess(Step);
+    }
     if (Scenario=="Workshop" && FParse::Param(FCommandLine::Get(),TEXT("SystemsTest")))
     {
         TestSystems(Step);
@@ -693,9 +700,12 @@ void FWorkshop::TestFrame(int Step)
     if (Step == 2542)
     {
         Expect(Pawn->GetActorLocation().Y > 3480, TEXT("crawl through lower duct"));
-        Place({-500,1780,98},90);
+        Place({-500,1885,98},90);
+        Player->SetControlRotation({-12,90,0});
     }
-    if (Step > 2545 && Step < 2640) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step==2548 && Access.Blocks()) Pressed.Add(EKeys::E);
+    if (Step==2579) Expect(!Access.Blocks(),TEXT("Hall entrance opens from the pump side"));
+    if (Step > 2580 && Step < 2640) Pawn->AddMovementInput(FVector(0,1,0),1.);
     if (Step == 2642)
     {
         Expect(Pawn->GetActorLocation().Y > 2140, TEXT("walk through hall entrance"));
