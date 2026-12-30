@@ -42,6 +42,7 @@ struct FLabParts
     void Disc(FVector Pos,double Radius,double Depth,FLinearColor Color,FRotator Rot={});
     void Rod(FVector A,FVector B,double Radius,FLinearColor Color);
     void Move(FVector CenterWorld,FRotator FacingWorld);
+    FVector Location() const;
     void Show(bool Visible);
     void ResetPieces();
 private:
@@ -78,7 +79,7 @@ struct FLabSurface
     UMaterialInstanceDynamic* Finish=nullptr;
     void Setup(FFactoryGame& G,FVector Center,FRotator Facing,double Scale=1.,bool Faceplate=false);
     void Phosphor(double X1,double Y1,double X2,double Y2);
-    FLabInput Input(FFactoryGame& G,double Dt,bool Allow,double Depth=0.) const;
+    FLabInput Input(FFactoryGame& G,double Dt,bool Allow,double Depth=0.,double Below=25.) const;
     FVector WorldPoint(FVector2D Pixel,double Depth=0.) const;
     void Paint(UTexture2D* Font,TFunctionRef<void(FLabCanvas&)> Draw) const;
 };

@@ -29,6 +29,11 @@ void FLabParts::Move(FVector CenterWorld,FRotator FacingWorld)
     if (Root) Root->SetActorLocationAndRotation(CenterWorld,FacingWorld);
 }
 
+FVector FLabParts::Location() const
+{
+    return Root->GetActorLocation();
+}
+
 void FLabParts::ResetPieces()
 {
     for (auto& Group:Groups) Group.Pieces->ClearInstances();

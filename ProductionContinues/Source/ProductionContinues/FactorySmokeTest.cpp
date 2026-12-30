@@ -624,8 +624,8 @@ void FWorkshop::TestFrame(int Step)
     {
         UE_LOG(LogTemp, Display, TEXT("Factory crawl speed %f limit %f"), Pawn->GetVelocity().Size2D(),
                Movement->MaxWalkSpeed);
-        Expect(FMath::IsNearlyEqual(Pawn->GetVelocity().Size2D(), 50., 1.) && NoiseRadius == 0,
-               TEXT("silent crawl at 50 cm/s"));
+        Expect(FMath::IsNearlyEqual(Pawn->GetVelocity().Size2D(), 80., 1.) && NoiseRadius == 0,
+               TEXT("quiet crawl at 80 cm/s"));
     }
     if (Step == 910)
         Held.Add(EKeys::LeftShift);
@@ -704,8 +704,8 @@ void FWorkshop::TestFrame(int Step)
         Player->SetControlRotation({-12,90,0});
     }
     if (Step==2548 && Access.Blocks()) Pressed.Add(EKeys::E);
-    if (Step==2579) Expect(!Access.Blocks(),TEXT("Hall entrance opens from the pump side"));
-    if (Step > 2580 && Step < 2640) Pawn->AddMovementInput(FVector(0,1,0),1.);
+    if (Step==2595) Expect(!Access.Blocks(),TEXT("Hall entrance opens from the pump side"));
+    if (Step > 2587 && Step < 2640) Pawn->AddMovementInput(FVector(0,1,0),1.);
     if (Step == 2642)
     {
         Expect(Pawn->GetActorLocation().Y > 2140, TEXT("walk through hall entrance"));

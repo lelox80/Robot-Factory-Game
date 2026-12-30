@@ -1,4 +1,5 @@
 #include "MemoryBench.h"
+#include "CRTMonitor.h"
 #include "FactoryGame.h"
 #include "Engine/StaticMesh.h"
 #include "TerminalFont.h"
@@ -126,40 +127,53 @@ void FMemoryBench::BuildReader()
 {
     using namespace MemoryFinish;
     const FRotator Facing(0,-90,0);
-    Panel.Setup(*G,Reader,Facing,1.,true);
-    Panel.Phosphor(150,47,874,535);
+    CRTMonitor::Install(*G,Panel,Reader,Facing);
     if (FApp::CanEverRender()) Font.Reset(TerminalFont::Create());
-    Lab::Mesh(*G,TEXT("/Game/Kits/Terminal/SM_TerminalCase"),Reader,Facing);
     Block(*G,Reader+FVector(0,-29,-57),{83,56,180});
     FLabParts Desk;
     Desk.Init(*G,Reader,{});
-    Desk.Box({0,-44,-51},{152,85,6},Iron);
-    Desk.Box({0,-44,-48},{150,84,1},Nickel);
+    Desk.Box({0,-38,-51},{152,96,6},Iron);
+    Desk.Box({0,-38,-48},{150,95,1},Nickel);
+    Desk.Box({0,-18,-46.5},{66,46,2.1},Ink);
+    Desk.Box({0,-18,-38.5},{57,39,14.4},Iron);
+    Desk.Box({0,-18,-30.5},{64,43,2.},Ink);
     Desk.Box({0,-47,-98},{136,74,89},Iron);
     Desk.Box({0,-47,-142},{129,72,10},Ink);
     for (double S:{-1.,1.})
     {
         Desk.Box({S*34,-9,-98},{65.,3,84},S>0?Primer:Iron);
         Desk.Box({S*10,-6,-81},{9,4,3},Nickel);
-        Desk.Box({S*23.35,1,6.8},{1.6,2.8,32},Ink);
-        Desk.Box({0,1,6.8+S*15.43},{48.,1.5,.58},Ink);
-        Desk.Box({S*23.44,2.52,6.8},{.6,.41,31},Nickel);
-        Desk.Box({S*25,1,-16},{4,2,7},Iron);
+        Desk.Box({S*16,1.55,-38.5},{20,1.,11},Ink);
         for (int I=0;I<5;++I)
         {
             Desk.Box({S*34,-7.2,-112.-4*I},{41,.9,1.3},Ink);
-            Desk.Box({S*25,2.1,-13.+I*1.5},{3,.55,.49},Ink);
+            Desk.Box({S*16,2.1,-34.5-I*2.},{19,.8,.71},Nickel);
+            Desk.Box({S*27.4,6.15,-19.1-I*1.7},{5.2,.46,.91},Ink);
         }
     }
-    Desk.Box({0,3,23},{49,9,1.3},Iron);
-    Desk.Box({12,.59,-16},{17,1.8,6},Ink);
-    Desk.Box({12,1.63,-16},{15,.7,4.2},Nickel);
-    Desk.Box({12,2,-16},{11,.64,2.53},Ink);
-    Desk.Box({-15,.91,-16},{13.,2.5,7.85},Ink);
+    const FVector Bay=Slot()-Reader;
+    Desk.Box(Bay-FVector(0,1.62,0),{19,1.87,6.7},Ink);
+    Desk.Box(Bay-FVector(0,.82,0),{17,.83,5.1},Nickel);
+    Desk.Box(Bay-FVector(0,.24,0),{13,.71,3.8},Iron);
+    Desk.Box(Bay,{11,.63,2.66},Ink);
+    for (double S:{-1.,1.})
+    {
+        Desk.Box(Bay+FVector(0,.51,1.43*S),{11.7,.64,.34},Nickel);
+        Desk.Box(Bay+FVector(S*7.42,-.22,0),{.72,.69,3.1},Ink);
+        Desk.Box(Bay+FVector(S*7.42,.15,0),{.26,.19,2.1},Signal);
+    }
+    Desk.Box(PlayKey()-Reader-FVector(0,2.8,0),{14.,1.8,8.24},Ink);
+    Desk.Box(PlayKey()-Reader-FVector(0,2.,0),{12.7,1.,7.53},Primer);
     Key.Init(*G,PlayKey(),{});
-    Key.Box({0,0,0},{11,3.48,6.38},Signal);
-    for (double S:{-1.,1.}) Key.Box({0,1.8,S*.85},{3.92,.17,.51},Ink,{S*-26,0,0});
-    Key.Box({-1.66,1.8,0},{.5,.17,3.8},Ink);
-    Desk.Box({-3,1,-16},{4,2,4},Ink);
-    Pilot=Lab::Box(*G,Reader+FVector(-3,2.1,-16),{2.57,.79,2.57},{},TEXT("/Game/Factory/M_Stop"));
+    Key.Box({0,-.35,0},{11.72,3.18,6.76},Signal);
+    Key.Box({0,1.3,0},{10.86,.97,5.96},Signal);
+    for (double S:{-1.,1.})
+    {
+        Key.Box({0,1.83,S*.87},{4.32,.19,.62},Ink,{S*-26,0,0});
+        for (int I=0;I<3;++I) Key.Box({S*(3.74+I*.46),1.83,0},{.21,.17,3.7},Primer);
+    }
+    Key.Box({-1.89,1.83,0},{.62,.19,4.1},Ink);
+    Desk.Box({-3,6.59,-23.8},{4.1,1.5,4.1},Ink);
+    Desk.Box({-3,7.45,-23.8},{3.3,.52,3.3},Nickel);
+    Pilot=Lab::Box(*G,Reader+FVector(-3,7.84,-23.8),{2.57,.79,2.57},{},TEXT("/Game/Factory/M_Stop"));
 }

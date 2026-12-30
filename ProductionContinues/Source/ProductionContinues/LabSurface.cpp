@@ -100,7 +100,7 @@ FVector FLabSurface::WorldPoint(FVector2D Pixel,double Depth) const
     return T.TransformPosition({0,(Pixel.X-512)/16.,(400-Pixel.Y)/16.})-Glass->GetActorForwardVector()*Depth;
 }
 
-FLabInput FLabSurface::Input(FFactoryGame& G,double Dt,bool Allow,double Depth) const
+FLabInput FLabSurface::Input(FFactoryGame& G,double Dt,bool Allow,double Depth,double Below) const
 {
     FLabInput In;
     In.Dt=Dt;
@@ -114,7 +114,7 @@ FLabInput FLabSurface::Input(FFactoryGame& G,double Dt,bool Allow,double Depth) 
     if (O.X>=-Front) return In;
     const FVector Tip=P-D*(Front/D.X);
     if (FMath::Min(FMath::Abs(P.Y),FMath::Abs(Tip.Y))>32 ||
-        FMath::Min(FMath::Abs(P.Z),FMath::Abs(Tip.Z))>25) return In;
+        FMath::Min(P.Z,Tip.Z)>25 || FMath::Max(P.Z,Tip.Z)<-Below) return In;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(PanelSight),false,G.Pawn);
     if (G.World->LineTraceTestByChannel(G.Eye,T.TransformPosition(Tip),ECC_Visibility,Query)) return In;
     In.Hover=true;

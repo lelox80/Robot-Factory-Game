@@ -61,9 +61,24 @@ void FWorkshop::TestSystems(int Step)
     if (Step==42)
     {
         Expect(S.Watch.Enabled() && !S.Second,TEXT("Picture tube is not a switch"));
-        Control(0);
+        Control(0,EControl::Previous);
     }
+    if (Step==47) Pressed.Add(EKeys::E);
+    if (Step==50)
+    {
+        Expect(S.Second && S.Watch.Enabled() && S.DockWatch.Enabled(),TEXT("PREV wraps from the bench to the dock"));
+        Expect(S.Video[0].KeyDepth(0)<9.1 && S.Video[0].KeyDepth(1)>10.,
+            TEXT("Only the physical PREV cap moves on E"));
+        Shot(TEXT("Previous"),true);
+    }
+    if (Step==53) Left();
+    if (Step==56) Expect(!S.Second,TEXT("Repeat PREV steps back from the dock"));
     if (Step==64) { Aim(0,{512,400}); }
+    if (Step==69)
+    {
+        Expect(S.Video[0].KeyDepth(0)>10.,TEXT("PREV springs back without changing feed"));
+        Shot(TEXT("CRT"));
+    }
     if (Step==72) { Shot(TEXT("Video")); Control(0); }
     if (Step==79)
     {
@@ -269,8 +284,14 @@ void FWorkshop::TestSystems(int Step)
     }
     if (Step==561) Shot(TEXT("Bench"));
     if (Step==564) S.Jump(0,false);
-    if (Step==575) Control(0,EControl::Dock);
+    if (Step==575) Control(0,EControl::Next);
     if (Step==582) Left();
+    if (Step==585)
+    {
+        Expect(S.Video[0].KeyDepth(1)<9.1 && S.Video[0].KeyDepth(0)>10.,
+            TEXT("Only the physical NEXT cap moves on click"));
+        Shot(TEXT("Next"),true);
+    }
     if (Step==592)
     {
         Expect(S.Second && S.DockWatch.Enabled(),TEXT("Switch live camera"));
@@ -536,7 +557,7 @@ void FWorkshop::TestSystems(int Step)
         AimUnit(Unit,Video.Target(Key),Video.Depth(Key));
     };
     if (Step==1241) Screen->Jump(0,false);
-    if (Step==1248) AtSwitch(0,EControl::Dock);
+    if (Step==1248) AtSwitch(0,EControl::Next);
     if (Step==1255) Left();
     if (Step==1260)
     {
@@ -651,6 +672,23 @@ void FWorkshop::TestSystems(int Step)
     if (Step==1608)
         Expect(!Desk->Remote.Active() && Desk->Remote.Location().Equals(ReleaseAt,.1),
             TEXT("R04 stays parked during a power loss"));
+    if (Step==1611) Place({-77,2156,99},-53);
+    if (Step==1620) Aim(0,{512,400});
+    if (Step==1630) { Shot(TEXT("CRT-Side")); Control(0,EControl::Next); }
+    if (Step==1638) Pressed.Add(EKeys::E);
+    if (Step==1643)
+    {
+        Expect(S.Second && S.DockWatch.Enabled(),TEXT("Oblique NEXT picks the projecting keybed"));
+        Shot(TEXT("Keyboard"),true);
+    }
+    if (Step==1652) Left();
+    if (Step==1666)
+        Expect(!S.Second && S.Video[0].KeyDepth(1)>10.,TEXT("NEXT wraps back to the bench and releases"));
+    if (Step==1670)
+        Aim(0,S.Video[0].Target(EControl::Next)+FVector2D(0,43),S.Video[0].Depth(EControl::Next));
+    if (Step==1676) Left();
+    if (Step==1684)
+        Expect(S.Second && S.DockWatch.Enabled(),TEXT("Lower lip of NEXT key responds below the glass"));
     if (Step==1720)
     {
         Expect(!Desk->Remote.Active() && Desk->Remote.Restored() && Desk->Remote.Location().Equals(ReleaseAt,.1),

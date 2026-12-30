@@ -1,5 +1,6 @@
 #pragma once
 #include "LabSurface.h"
+#include "DoorHands.h"
 
 class ACameraActor;
 class SWidget;
@@ -11,7 +12,8 @@ struct FSecurityDoor
     void Shutdown();
     void Jump(bool Barricaded=false);
     FString Tick(double Dt,bool Allow);
-    bool Busy() const { return Grabbing || Peeking(); }
+    bool Busy() const { return Grabbing || Rolling || Peeking(); }
+    void PoseHands();
     bool Peeking() const { return Looking; }
     bool Blocks() const { return G && !Broken() && FMath::Abs(Angle)<68.; }
     bool Barred() const { return Braced; }
@@ -23,7 +25,6 @@ struct FSecurityDoor
     FVector Center() const { return Origin; }
 #if !UE_BUILD_SHIPPING
     void Test(int Step);
-    double MouseSample=0.;
 #endif
 private:
     FFactoryGame* G=nullptr;
@@ -32,8 +33,19 @@ private:
     ACameraActor* Scope=nullptr;
     FLabParts Frame, Skin, Lever, Rails, Tear[4];
     TSharedPtr<SWidget> Mask;
-    bool Grabbing=false, Looking=false, Dragged=false, Braced=false, Ruined=false;
-    double Angle=0, Goal=0, Swing=1, Hold=0, Grip=0, Travel=0;
+    bool Grabbing=false, Looking=false, Rolling=false, Braced=false, Ruined=false;
+    bool Mouse=false, Tapped=false, Sent=false;
+    double Angle=0, Goal=0, Swing=1, Hold=0, Grip=0;
+    FDoorHands Hands;
+    FRotator InitialView=FRotator::ZeroRotator;
+    FVector Start=FVector::ZeroVector;
+    double Approach=0, LetGo=-1, Weight=0, Focus=0, Latch=0, Push=0;
+    double FirstSlide=0, StartAngle=0, LastHeld=-100.;
+    FVector LastStand=FVector::ZeroVector;
+    void BeginAction(bool MoveCart);
+    FString Operate(double Dt);
+    void Follow(FVector Target,double Blend);
+    FVector Stand() const;
     double Slide=0, Destination=0, Kick=0, ImpactSide=1;
     double Azimuth=0, Elevation=0, Side=1;
     int Damage=0;
@@ -42,7 +54,6 @@ private:
     void Transform();
     void BreakFree();
     void Animate(double Dt);
-    void Drag(double Delta);
     bool InReach() const;
     void Rattle(FName Name,float Level,float Pitch=1.f) const;
 };

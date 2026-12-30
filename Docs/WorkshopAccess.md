@@ -6,9 +6,9 @@ Press **F1** and release it before choosing the shortcut. **F1 → Backspace** r
 
 ## D · Security door
 
-Tap **E** to swing the door away or close it. Hold **E** and move the mouse vertically to open or close by degrees. Release to leave the door at that angle. Stand clear of the swing. Hold the **right mouse button** at the closed door to look through the keyhole and move the mouse to look around.
+Tap **E** or **left click** to grab the lever and swing the door fully open or closed. Hold either input to keep a hand on the lever. Walk forward with **W** to ease it open or back up with **S** to draw it shut. Stop walking to pause, or let go to leave a gap. Stand clear of the swing. Hold the **right mouse button** at the closed door to look through the keyhole and move the mouse to look around.
 
-On the test hall side, stand about a step and a half back. **B** puts the rolling tool cabinet against a closed door or pulls it away. The cart holds against two additional blows. Clearing it after three blows can release a damaged door. **F1 → D** repairs the door.
+On the test hall side, stand about a step and a half back. **B** puts the rolling tool cabinet against a closed door or pulls it away. The worker steps up to the rail, braces with both hands and side-steps with the cart. After pulling it back the worker returns within reach of the latch. The cart holds against two additional blows. Clearing it after three blows can release a damaged door. **F1 → D** repairs the door.
 
 ## A · Barricade and breach drill
 
@@ -17,7 +17,7 @@ The drill sets up the cart and sends the guard towards you. Hold the right mouse
 ## S · Memory recovery
 
 1. Aim at the orange latch on the head and press **E** or **left click**. The worker releases the catch, draws the cartridge out and takes it. **R** cancels a hand action.
-2. Walk to the separate optical reader to the right of the unit. Aim below its screen at the right slot and use **E** or **left click** again. The card must be seated before playback.
+2. Walk to the separate optical reader to the right of the unit. A curved 4:3 tube sits on a separate playback deck. Aim below its screen at the right slot and use **E** or **left click** again. The card must be seated before playback.
 3. Press the physical **PLAY** control on the left. The short staged view from the failed unit ends in a fall. Replay uses the same 48 camera frames. It has no connection to the live robot or the control console.
 
 ## W · Ventilation tools
@@ -26,6 +26,8 @@ Take the screwdriver from the lit workbench with **E** or **left click**. Hold e
 
 - Upper opening — stand at the striped lip, tap **Space** to grab it, then tap **Space** four more times once the hands catch. **C** lets go before the final pull. Crawl along the duct, turn left and descend the slope. Unscrew the other cover from inside.
 - Lower opening — hold **C** to crawl in. Follow the duct uphill to return through the high opening. Keep moving past the edge to drop to the floor. Tap **C** in the clear to stand up.
+
+The ordinary Workshop crawl moves at 80 cm/s. Hold either **Shift** while moving to crawl at 140 cm/s without standing up or spending sprint stamina. The faster cloth sounds carry up to seven metres to a guard at normal alertness. Holding Shift while stationary is quiet.
 
 ## Test entry points
 

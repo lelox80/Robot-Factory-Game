@@ -242,10 +242,13 @@ void FWorkerRig::Update(double Dt,bool Concealed,double Landing,double Bob)
     if (Speed > 2 || G->Movement->IsFalling() || Traverse.Active()) Preview=0;
     const double Low = Preview ? 1 : Smooth(G->CameraDrop(),0,59);
     const double Crawl = Preview ? double(Preview==2) : Smooth(G->CameraDrop(),59,124);
-    if (Preview) { Speed = Crawl ? 50 : 115; Local = FVector(Speed,0,0); }
+    if (Preview) { Speed = Crawl ? (G->Scenario=="Workshop" ? 80 : 50) : 115; Local = FVector(Speed,0,0); }
     Effort = FMath::FInterpConstantTo(Effort,Speed>2 ? 1. : 0.,Dt,8.);
     if (Speed>2) Travel = FMath::VInterpTo(Travel,Local/Speed,Dt,13.);
     Phase = Wrap(Phase+Dt*Speed*UE_DOUBLE_PI/FMath::Lerp(118.,76.,Crawl),2*UE_DOUBLE_PI);
+    // Keep full hand travel at the new cadence but damp the faster shoulder motion at the eye.
+    if (Crawl>0 && G->Scenario=="Workshop")
+        Bob *= 1.-Crawl*.45*Smooth(Speed,80,140);
     Camera(Height,Crawl,Low,Landing,Bob);
     const FVector Eye = G->Pawn->GetActorTransform().InverseTransformPosition(G->Camera->GetComponentLocation());
     const double Clearance = FMath::Lerp(FMath::Lerp(26.,52.,Low),12.,Crawl);

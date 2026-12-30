@@ -9,6 +9,8 @@ public class ProductionContinues : ModuleRules
         bUseUnity = false;
         if (Target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] { "PythonScriptPlugin", "UnrealEd" });
+        // The two Workshop picture tubes share a curved mesh built once at runtime.
+        PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription" });
         PrivateDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "UMG", "Slate", "SlateCore", "NavigationSystem" });
     }
 }

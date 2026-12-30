@@ -29,7 +29,9 @@ void FServiceDuct::Test(int Step)
     auto MoveTo=[&](double X,double Y)
     {
         const FVector Delta=FVector(X,Y,Position.Z)-Position;
-        if(Delta.Size2D()>1.5) G->Pawn->AddMovementInput(Delta.GetSafeNormal2D(),1.);
+        // Stop within one frame of travel, avoiding repeated reversals at fast crawl speed.
+        if(Delta.Size2D()>FMath::Clamp(G->Movement->MaxWalkSpeed/45.,1.5,3.2))
+            G->Pawn->AddMovementInput(Delta.GetSafeNormal2D(),1.);
     };
     if(Step==3) AtSill();
     if(Step>=12 && Step<=38) G->Held.Add(EKeys::E);
@@ -91,92 +93,132 @@ void FServiceDuct::Test(int Step)
     }
 
     // From here to the return drop the sole driver of position is pawn input.
-    if(Step>=376 && Step<670) MoveTo(-1850,4150);
-    if(Step==657)
+    auto CheckCrawl=[&](double Speed,double Hearing,const TCHAR* Caption)
+    {
+        Check(G->CurrentGait()==EGait::Crawl && Height<40 && G->Movement->IsMovingOnGround() &&
+            FMath::IsNearlyEqual(G->Pawn->GetVelocity().Size2D(),Speed,1.) && G->NoiseRadius==Hearing &&
+            G->Sounds.FindRef("PlayerCloth"),Caption);
+    };
+    if(Step>=376 && Step<565) MoveTo(-1850,4150);
+    if(Step==412) CheckCrawl(80.,0.,TEXT("Normal crawl moves at 80 cm/s below hearing threshold"));
+    // At 45 Hz the faster crawl covers just over three hand contacts in 40 frames.
+    static int Contacts;
+    static double PreviousStride;
+    if(Step==415) { Contacts=0; PreviousStride=G->StepDistance; }
+    if(Step>=415 && Step<455)
+    {
+        G->Held.Add(EKeys::LeftShift);
+        if(G->StepDistance>PreviousStride) ++Contacts;
+        PreviousStride=G->StepDistance;
+    }
+    if(Step==455) Check(Contacts>=3 && Contacts<=4,TEXT("Fast cloth sounds follow 38 cm hand contacts"));
+    if(Step==450) CheckCrawl(140.,700.,TEXT("Left Shift keeps low posture and raises hearing range to seven metres"));
+    if(Step==486) CheckCrawl(80.,0.,TEXT("Releasing Shift restores quiet movement without standing"));
+    if(Step>=535 && Step<560) G->Held.Add(EKeys::RightShift);
+    if(Step==555)
+        Check(G->Pawn->GetVelocity().IsNearlyZero() && G->NoiseRadius==0 && G->StepDistance==0 &&
+            G->CurrentGait()==EGait::Crawl,TEXT("Holding Shift at rest makes no crawl noise"));
+    if(Step==565)
     {
         Check(FMath::Abs(Position.Y-4150)<9,TEXT("High elbow reached on hands and knees"));
         G->Player->SetControlRotation({-10,180,0});
     }
-    if(Step==675) Shot(TEXT("Ramp"));
-    if(Step>=670 && Step<1775) MoveTo(-3000,4150);
-    if(Step==1190)
+    if(Step==575) Shot(TEXT("Ramp"));
+    if(Step>=580 && Step<1270) MoveTo(-3000,4150);
+    if(Step==905)
     {
         Check(FMath::Abs(Position.X+2425)<47 && FMath::Abs(Position.Z-Height-100)<13 &&
             G->Movement->IsMovingOnGround(),TEXT("Supported on the continuous descending incline"));
         Shot(TEXT("Middle"));
     }
-    if(Step==1760)
+    if(Step==1260)
     {
         Check(FMath::Abs(Position.X+3000)<9 && Position.Z<Height+7,TEXT("Reach low elbow without falling through floor"));
         G->Player->SetControlRotation({4,-90,0});
     }
-    if(Step>=1775 && Step<2040) MoveTo(-3000,3890);
-    if(Step==2039)
+    if(Step>=1275 && Step<1440) MoveTo(-3000,3890);
+    if(Step==1439)
     {
         Check(FMath::Abs(Position.Y-3890)<9 && AtCover(1),TEXT("Second cover still blocks exit from inside"));
         Shot(TEXT("Return"));
     }
-    if(Step>=2045 && Step<2150) G->Held.Add(EKeys::E);
-    if(Step==2180)
+    if(Step>=1445 && Step<1550) G->Held.Add(EKeys::E);
+    if(Step==1580)
     {
         Check(Ports[1].Open() && !AtCover(1),TEXT("Undo second cover from inside the duct"));
         Shot(TEXT("Exit"));
     }
-    if(Step>=2181 && Step<2405) MoveTo(-3000,3680);
-    if(Step==2405)
+    if(Step>=1581 && Step<1720) MoveTo(-3000,3680);
+    if(Step==1720)
     {
         Check(Position.Y<3700 && G->CurrentGait()==EGait::Crawl,TEXT("Continuous route to the floor exit"));
         G->Pressed.Add(EKeys::C);
         G->Player->SetControlRotation({-37,90,0});
     }
-    if(Step==2434)
+    if(Step==1749)
     {
         Check(G->CurrentGait()==EGait::Walk,TEXT("Stand again in the aisle"));
         Shot(TEXT("Low"));
     }
-    if(Step>=2435 && Step<2470) MoveTo(-3000,4150);
-    if(Step==2470)
+    if(Step>=1750 && Step<1785) MoveTo(-3000,4150);
+    if(Step==1785)
     {
         Check(Position.Y>3720 && Position.Y<3790,TEXT("Low header physically stops a standing player"));
         G->Pressed.Add(EKeys::C);
     }
-    if(Step>=2470 && Step<2500) G->Held.Add(EKeys::C);
-    if(Step>=2500 && Step<2915) MoveTo(-3000,4150);
-    if(Step==2630) G->Pressed.Add(EKeys::C);
-    if(Step==2670)
-    {
+    if(Step>=1785 && Step<1815) G->Held.Add(EKeys::C);
+    if(Step>=1815 && Step<2080) MoveTo(-3000,4150);
+    if(Step==1945) G->Pressed.Add(EKeys::C);
+    if(Step==1985)
         Check(Position.Y>3880 && G->CurrentGait()==EGait::Crawl,TEXT("Duct prevents standing even after a stand request"));
-    }
-    if(Step==2900)
+    if(Step==2065)
     {
         Check(FMath::Abs(Position.Y-4150)<9,TEXT("Enter low opening in reverse"));
         G->Player->SetControlRotation({10,0,0});
     }
-    if(Step>=2915 && Step<4015) MoveTo(-1850,4150);
-    if(Step==3125) Shot(TEXT("Uphill"));
-    if(Step==4000)
+    if(Step>=2080 && Step<2490)
+    {
+        G->Held.Add(EKeys::RightShift);
+        MoveTo(-1850,4150);
+    }
+    if(Step==2155)
+    {
+        CheckCrawl(140.,700.,TEXT("Right Shift climbs at full crawl speed after a blocked stand request"));
+        Shot(TEXT("Uphill"));
+    }
+    if(Step==2475)
     {
         Check(FMath::Abs(Position.X+1850)<9 && Position.Z-Height>197,TEXT("Climb the incline in reverse"));
         G->Player->SetControlRotation({-6,-90,0});
     }
-    if(Step>=4015 && Step<4680) MoveTo(-1850,3650);
-    if (Step==4360 || Step==4380 || Step==4410 || Step==4450)
-        UE_LOG(LogTemp,Display,TEXT("Return duct %d %s height %.1f mode %d vel %s floor %s"),Step,*Position.ToString(),
-            double(Height),int(G->Movement->MovementMode),*G->Movement->Velocity.ToString(),*GetNameSafe(G->Movement->CurrentFloor.HitResult.GetActor()));
-    if (Step==4460)
-        Check(Position.Y<3710 && Position.Z<Height+6 && G->Movement->IsMovingOnGround(),
-            TEXT("High exit clears the sill after a blocked stand request"));
-    if (Step==4670) Shot(TEXT("Landing"));
-    if(Step==4680)
+    // Observe the actual fall and landing rather than assuming a specific frame of contact.
+    static bool FellLow, HeardLanding;
+    if(Step==2490) FellLow=HeardLanding=false;
+    if(Step>=2490 && Step<2710)
     {
-        Check(Position.Y<3710 && Position.Z<Height+6 && G->Movement->IsMovingOnGround(),
-            TEXT("Return to aisle under gravity through the upper opening"));
+        G->Held.Add(EKeys::LeftShift);
+        MoveTo(-1850,3650);
+        if(G->Movement->IsFalling() && Position.Z<180 && G->CurrentGait()==EGait::Crawl &&
+            G->NoiseRadius==0 && G->StepDistance==0) FellLow=true;
+        if(FellLow && G->Movement->IsMovingOnGround() && G->NoiseRadius>=1000) HeardLanding=true;
+    }
+    if(Step==2690)
+    {
+        Check(FellLow && HeardLanding,TEXT("Fast crawl goes quiet in free fall and lands audibly"));
+        Check(Position.Y<3710 && Position.Z<Height+6 && G->Movement->IsMovingOnGround() &&
+            G->CurrentGait()==EGait::Crawl,TEXT("High exit clears the sill after a blocked stand request"));
+        Shot(TEXT("Landing"));
+    }
+    if(Step==2710)
+    {
+        Check(Position.Y<3710 && Position.Z<Height+6 && G->Movement->IsMovingOnGround() &&
+            G->NoiseRadius==0,TEXT("Return to rest in the aisle under gravity through the upper opening"));
         Reset();
         Check(!Equipped && !Busy() && AtCover(0) && AtCover(1),TEXT("Restore both physical covers and the tool"));
         Jump();
     }
-    if(Step==4700) G->Pressed.Add(EKeys::LeftMouseButton);
-    if(Step==4705)
+    if(Step==2730) G->Pressed.Add(EKeys::LeftMouseButton);
+    if(Step==2735)
     {
         Check(Equipped,TEXT("Can retrieve the screwdriver with LMB after reset"));
         G->FinishTest();

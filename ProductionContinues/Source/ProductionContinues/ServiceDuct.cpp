@@ -147,7 +147,7 @@ FString FServiceDuct::Tick(double Dt,bool Allow)
         if(!Port.Open() || FMath::Abs(Position.X-Port.Center.X)>129) continue;
         if(Inside || Position.Y<3600 || G->Forward.Y<.32) continue;
         if(&Port==&Ports[1])
-            return G->CurrentGait()==EGait::Crawl?TEXT("Crawl into the return duct"):TEXT("Hold C  /  Crawl");
+            return G->CurrentGait()==EGait::Crawl?TEXT("Hold Shift  /  Crawl faster and louder"):TEXT("Hold C  /  Crawl");
         if(FMath::Abs(Position.X-Port.Center.X)>63 || Position.Y<3650) return TEXT("Approach the striped sill");
         if(G->CurrentGait()==EGait::Crawl || G->CurrentGait()==EGait::Sneak) return TEXT("C  /  Stand to climb");
         if(G->bExhausted) return TEXT("Catch your breath");
@@ -161,6 +161,8 @@ FString FServiceDuct::Tick(double Dt,bool Allow)
     if(Inside && Position.X>=-3075 && Position.X<=-1775 && Position.Y<=4225)
     {
         if(Position.Y>4050) return {};
+        if(Position.X>-1925 && G->Forward.Y>.4 && G->CurrentGait()==EGait::Crawl)
+            return TEXT("Hold Shift  /  Crawl faster and louder");
         if(Position.X<-2925 && G->Forward.Y<-.4 && Ports[1].Open()) return TEXT("Tap C beyond the sill to stand");
         if(Position.X>-1925 && G->Forward.Y<-.4 && Ports[0].Open()) return TEXT("High drop");
     }

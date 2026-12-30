@@ -1,4 +1,5 @@
 #include "MemoryBench.h"
+#include "CRTMonitor.h"
 #include "FactoryGame.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -193,25 +194,19 @@ void FMemoryBench::Paint()
     Panel.Paint(Font.Get(),[&](FLabCanvas& C)
     {
         const FLinearColor Ink(.009f,.014f,.012f),Bone(.85f,.81f,.63f), Amber(1.f,.55f,.13f);
-        C.Rect(0,0,1024,800,{.14f,.145f,.12f});
-        C.Rect(150,47,724,488,Ink);
-        C.Text(TEXT("OPTICAL MEMORY   /   MR-6"),244,12,3.6,Bone);
-        C.Text(TEXT("PLAY"),214,577,4.2,Bone);
-        C.Text(TEXT("MEMORY"),619,589,4.7,Bone);
-        C.Text(TEXT("PUSH TO SEAT"),578,759,3.8,Bone);
-        for (double X:{43.,903.})
-            for (int I=0;I<16;++I) C.Rect(X,70.+I*28.,77.,10.,Ink);
-        if (Stage==EStage::Playing && Film.IsValidIndex(Frame))
+        const bool Running=Stage==EStage::Playing && Film.IsValidIndex(Frame);
+        CRTMonitor::Picture(C,Running?Film[Frame].Get():nullptr);
+        CRTMonitor::Legend(C,TEXT("PLAY"),-15,-18.05,4.6);
+        CRTMonitor::Legend(C,TEXT("MEMORY"),12,-18.05,4.6);
+        if (Running)
         {
-            C.Image(Film[Frame].Get(),150,47,724,488);
-            C.Rect(150,47,724,488,{.15f,.087f,.013f,.058f});
-            for (int I=0;I<81;++I) C.Rect(150,47+6*I,724,1.4,{0,0,0,.31f});
-            C.Rect(163,62,222,39,{0,0,0,.78f});
-            C.Text(TEXT("A-17 / OPT"),175,82,3.4,Amber);
-            C.Rect(610,62,249,39,{0,0,0,.78f});
-            C.Text(FString::Printf(TEXT("00:0%d.%02d"),Frame/9,(Frame%9)*100/9),659,82,3.8,Amber);
-            C.Rect(172,508,680.,5.,Ink);
-            C.Rect(172,508,680.*(Frame+1)/Count,5.,Amber);
+            C.Rect(128,8,768,576,{.15f,.087f,.013f,.058f});
+            C.Rect(194,64,241,43,{0,0,0,.78f});
+            C.Text(TEXT("A-17 / OPT"),206,86,3.7,Amber);
+            C.Rect(607,64,216,43,{0,0,0,.78f});
+            C.Text(FString::Printf(TEXT("00:0%d.%02d"),Frame/9,(Frame%9)*100/9),626,86,3.8,Amber);
+            C.Rect(214,520,596.,5.,Ink);
+            C.Rect(214,520,596.*(Frame+1)/Count,5.,Amber);
             for (double S:{-1.,1.})
             {
                 C.Rect(511+S*41,292,21,3,Amber);
@@ -219,7 +214,8 @@ void FMemoryBench::Paint()
             }
             if (Frame>34)
                 for (int I=0;I<Frame-34;++I)
-                    C.Rect(150,117+(I*79+Frame*51)%371,724,2+I%6,{.63f,.41f,.14f,.45f});
+                    C.Rect(128,117+(I*79+Frame*51)%371,768,2+I%6,{.63f,.41f,.14f,.45f});
+            CRTMonitor::Glaze(C);
             return;
         }
         const bool Ready=Stage==EStage::Ready, End=Stage==EStage::End;
@@ -227,5 +223,6 @@ void FMemoryBench::Paint()
         C.Rect(198,165,626,4,Amber);
         C.Text(Ready?TEXT("A-17   00:05"):End?TEXT("SIGNAL LOST"):TEXT("NO CARD"),198,270,7.,Amber);
         C.Text(Ready?TEXT("PRESS PLAY"):End?TEXT("PLAY TO REPEAT"):TEXT("INSERT MEMORY"),198,384,4.7,Bone);
+        CRTMonitor::Glaze(C);
     });
 }

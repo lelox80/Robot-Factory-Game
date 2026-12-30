@@ -63,7 +63,18 @@ void FFactoryGame::Locomotion(double Dt, bool Concealed)
     EGait Desired = Stance == EGait::Walk && Sprint && !bExhausted ? EGait::Sprint : Stance;
     if (Desired != Gait)
         ChangeStance(Desired);
-    const auto &Settings = Gaits[int(Gait)];
+    auto Settings = Gaits[int(Gait)];
+    // Use the actual posture, including a blocked stand request under a low ceiling.
+    // Shift changes the effort of the crawl, never the capsule or the sprint timer.
+    const bool WorkshopCrawl = Gait == EGait::Crawl && Scenario == "Workshop";
+    if (WorkshopCrawl)
+    {
+        Settings.Speed = Sprint ? 140 : 80;
+        Settings.Volume = Sprint ? .54 : .12;
+        Settings.Hearing = Sprint ? 700 : 0;
+        // A running stride must not delay the first hand contact after dropping low.
+        if (StepDistance > Settings.Stride) StepDistance = 0;
+    }
     Movement->MaxWalkSpeed = Settings.Speed;
     if (EyeDrop != Settings.Drop || Settings.Height)
     {
@@ -81,7 +92,8 @@ void FFactoryGame::Locomotion(double Dt, bool Concealed)
     {
         bLeftStep = !bLeftStep;
         Sound(Gait == EGait::Crawl ? "PlayerCloth" : "PlayerBoot", Settings.Volume, bLeftStep ? .95f : 1.04f);
-        StepDistance = Settings.Stride;
+        // Carry the fractional frame forward so the sound keeps pace with the rig.
+        StepDistance = Settings.Stride + (WorkshopCrawl ? StepDistance : 0);
     }
     StepDistance -= Speed * Dt;
     NoiseRadius = Settings.Hearing;

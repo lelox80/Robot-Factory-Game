@@ -1,6 +1,6 @@
 # THALOS One handover · 2026-12-30
 
-- **Service wing** — Workshop playtest on `feature/workshop-terminal` following 05c9606. [F1 → Service wing](../WorkshopAccess.md) has D for the security door, A for a guard breach, S for the broken unit and its separate card reader, W for the connected vents. F1 → Backspace resets these and the Systems benches. Test mouse feel, visibility, hand contact and the climb in both directions. Director review pending. No changes to the campaign.
+- **Service wing** — Workshop playtest on `feature/workshop-terminal` following b7fc0e1. [F1 → Service wing](../WorkshopAccess.md) has D for the security door, A for a guard breach, S for the broken unit and its separate card reader, W for the connected vents. F1 → Backspace resets these and the Systems benches. Tap E or left click for a full swing. Hold and walk with W/S for a controlled swing. Test both hands on the cabinet, Shift to hurry while crawling, and the stacked CRTs at F1 → Insert and S. Director review pending. No changes to the campaign.
 
 - **Robot control** — Workshop playtest on `feature/workshop-terminal` following 5ef1d98. Use `-RobotStart` or [F1 → Systems → Home](../WorkshopSystems.md) for the console. Select TYPE A or R04 and use CONTROL. R returns Type A to peaceful patrol or parks R04. F1 → P enables pursuit. Check the faster look, amber object labels, cabinet wiring after closing, and a thrown object striking a camera (F1 → J). Director feedback pending. Main and Opening remain separate.
 

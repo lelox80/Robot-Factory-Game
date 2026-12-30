@@ -34,8 +34,9 @@ void FServiceLab::Install(FFactoryGame& Game,int I,const FTransform& Mount)
     if (I==0 || I==3)
     {
         Video[I/3].Setup(*G,Panels[I],Center,Facing,I==3);
-        Lab::Mesh(*G,TEXT("/Game/Kits/Terminal/SM_TerminalCase"),Center,Facing);
-        auto* Hull=Lab::Box(*G,At({24,0,88}),{46,76,174},Facing,nullptr,true);
+        if (I==3) Lab::Mesh(*G,TEXT("/Game/Kits/Terminal/SM_TerminalCase"),Center,Facing);
+        const double Height=I==0?179.:174.;
+        auto* Hull=Lab::Box(*G,At({24,0,1.+Height*.5}),{46,76,Height},Facing,nullptr,true);
         Hull->SetActorHiddenInGame(true);
     }
     else
@@ -85,6 +86,7 @@ void FServiceLab::Reset()
     Watch.Reset();
     DockWatch.Reset();
     Second=false;
+    Video[0].ReleaseKeys();
     Travel=0;
     if (Shutter) Shutter->SetActorLocation({444,2084,134});
     if (Supply) Supply->SetActorHiddenInGame(false);
@@ -160,7 +162,7 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
             FVector::DotProduct(Glass->GetActorLocation()-G->Eye,G->Forward)>0;
     };
     const bool Local=Allow && !Remote.Active() && Near;
-    const auto CCTV=Panels[0].Input(*G,Dt,Local,9);
+    const auto CCTV=Panels[0].Input(*G,Dt,Local,15,29); // The bottom of the keyboard extends below the glass.
     const auto Dial=Panels[1].Input(*G,Dt,Local,12);
     auto Wire=Panels[2].Input(*G,Dt,Local,15);
     const auto Robot=Panels[3].Input(*G,Dt,Local,9);
@@ -170,10 +172,12 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
     DockWatch.Supply(Incoming);
     const bool Alarm=Watch.Alarm() || DockWatch.Alarm();
     const bool Act=CCTV.Left || CCTV.Use;
-    const bool Change=Act && (Switch==EControl::Bench || Switch==EControl::Dock);
+    const bool Change=Act && (Switch==EControl::Previous || Switch==EControl::Next);
     if (Change)
     {
-        Second=Switch==EControl::Dock;
+        // With two inputs both directions wrap to the other channel.
+        Second=!Second;
+        Video[0].PressChannel(Switch);
         G->Sound("Relay",.37f,1.23f);
     }
     auto& ActiveCamera=Second?DockWatch:Watch;
@@ -221,7 +225,8 @@ void FServiceLab::Tick(double Dt,bool Allow,bool Concealed,FRobot* Guard,bool In
     }
     if (!Powered && Remote.Active()) Remote.Disconnect();
     const TCHAR* Hint=nullptr;
-    if (Switch==EControl::Bench || Switch==EControl::Dock) Hint=TEXT("[E]  Select camera");
+    if (Switch==EControl::Previous) Hint=TEXT("[E]  Previous camera");
+    if (Switch==EControl::Next) Hint=TEXT("[E]  Next camera");
     if (Switch==EControl::Lever) Hint=ActiveCamera.Broken()?TEXT("Lens damaged"):
         ActiveCamera.Enabled()?TEXT("[E]  Isolate camera"):TEXT("[E]  Restore camera power");
     if (Dial.Hover && !Scope.Solved())

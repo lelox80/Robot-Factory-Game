@@ -389,6 +389,7 @@ void FWorkshop::Play(double Dt)
     {
         const FString Note=Memory.Tick(Dt,CanUse || Memory.Busy());
         if (!Note.IsEmpty()) AccessCaption=Note;
+        Access.PoseHands();
         AccessHint((HasDied() || bOpen) ? FString() : AccessCaption);
     }
     Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),&Robot);

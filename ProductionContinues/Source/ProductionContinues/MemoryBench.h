@@ -20,8 +20,8 @@ private:
     EStage Stage=EStage::Installed;
     FFactoryGame* G=nullptr;
     FVector Head{-2770,3275,147}, Reader{-2200,3275,147};
-    FVector Slot() const { return Reader+FVector(12,2,-16); }
-    FVector PlayKey() const { return Reader+FVector(-15,3,-16); }
+    FVector Slot() const { return Reader+FVector(12,8.35,-23.8); }
+    FVector PlayKey() const { return Reader+FVector(-15,9.5,-23.8); }
     FLabParts Cartridge,Latch,Key;
     FLabSurface Panel;
     TStrongObjectPtr<UTexture2D> Font;

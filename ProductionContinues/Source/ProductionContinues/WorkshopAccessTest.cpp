@@ -72,6 +72,30 @@ void FWorkshop::TestAccess(int Step)
     if (Step==1155)
     {
         Expect(!Access.Broken() && !Access.Barred() && Access.Blows()==0 && Access.Blocks() && !bOpen,TEXT("F1 restores door and clears damage"));
+    }
+    // Same guard and position on the far side of the door. The sound of
+    // hurried crawling alone must be enough to change its state.
+    if (Step==1160) Pressed.Add(EKeys::C);
+    if (Step>=1160 && Step<1185) Held.Add(EKeys::C);
+    if (Step>=1185 && Step<1210) Pawn->AddMovementInput(FVector(1,0,0),1.);
+    if (Step==1191)
+    {
+        Robot.BeginDoorDrill();
+        Robot.EndDoorDrill();
+        // Patrol may have used the door while we were setting up the crawl.
+        Access.Reset();
+        bPeaceful=false;
+    }
+    if (Step==1196)
+        Expect(Access.Blocks() && Robot.SightFraction(Eye)<1. && CurrentGait()==Factory::EGait::Crawl && !Robot.bVisible && !Robot.bHeard &&
+            !Robot.Last.IsSet() && Pawn->GetVelocity().Size2D()>75,TEXT("normal crawl goes unheard behind closed steel"));
+    if (Step>=1196 && Step<=1208) Held.Add(EKeys::LeftShift);
+    if (Step==1207)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Crawl test guard %s, player %s, speed %.1f, noise %.0f, sight %d, heard %d, memory %d"),
+            *Robot.Position.ToString(),*Eye.ToString(),Pawn->GetVelocity().Size2D(),double(NoiseRadius),int(Robot.bVisible),int(Robot.bHeard),int(Robot.Last.IsSet()));
+        Expect(Access.Blocks() && Robot.SightFraction(Eye)<1. && CurrentGait()==Factory::EGait::Crawl && !Robot.bVisible && Robot.bHeard && Robot.Last.IsSet() &&
+            Pawn->GetVelocity().Size2D()>130,TEXT("guard hears the faster crawl without line of sight"));
         FinishTest();
     }
 }

@@ -21,19 +21,22 @@ void FMemoryBench::Test(int Step)
             Check(Wreck.Num()==17 && !Wreck.Contains(G->Part("A_Head")),TEXT("Independent Type A chassis and head"));
             ReaderStart();
             break;
-        case 15: AimAt(PlayKey()); break;
+        case 10: AimAt(Reader); break;
+        case 15: Shot(TEXT("CRT")); AimAt(PlayKey()); break;
         case 24:
             Check(Aim(PlayKey(),10,8),TEXT("Reader key visible from the aisle"));
             Press(EKeys::E);
             break;
         case 27:
             Check(ButtonTime>0 && Frame<0 && Stage==EStage::Installed,TEXT("Physical PLAY key refuses empty reader"));
+            Check(Key.Location().Y<PlayKey().Y-1.,TEXT("Empty reader still depresses PLAY"));
             Shot(TEXT("Empty"));
             Press(EKeys::F1);
             break;
         case 31: Press(EKeys::S); break;
         case 43:
             Check(!G->bOpen && FVector::Dist(G->Eye,Head)<130,TEXT("F1 opens memory recovery station"));
+            Check(Key.Location().Equals(PlayKey(),.1),TEXT("Reader key released on its own"));
             AimAt(Head);
             break;
         case 53:
@@ -107,6 +110,8 @@ void FMemoryBench::Test(int Step)
         case 377: Press(EKeys::E); break;
         case 382:
             Check(Stage==EStage::Playing && Frame>=0,TEXT("Playback starts on the reader key"));
+            Check(Key.Location().Y<PlayKey().Y-1.,TEXT("Seated memory accepts the physical key stroke"));
+            Shot(TEXT("PlayKey"));
             AimAt(Reader+FVector(0,0,6));
             break;
         case 412:
@@ -114,6 +119,11 @@ void FMemoryBench::Test(int Step)
             Shot(TEXT("Playback"));
             break;
         case 477: Shot(TEXT("Inspect")); break;
+        case 483: G->Place({Reader.X-59.,Reader.Y+77.,99},-52); break;
+        case 492: AimAt(Reader); break;
+        case 512: Shot(TEXT("CRT-Side")); break;
+        case 530: ReaderStart(); break;
+        case 542: AimAt(Reader+FVector(0,0,6)); break;
         case 590:
             Check(Frame>38,TEXT("Final sensor failure recorded"));
             Shot(TEXT("Fall"));

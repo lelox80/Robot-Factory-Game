@@ -143,6 +143,14 @@ bool FSecurityDoor::Setup(FFactoryGame& Game)
         Rails.Box({0,S*29,86},{86,3,6},Ochre);
     }
     Rails.Rod({55,-19,86},{55,19,86},2,Ochre);
+    // A worker faces the wide side to move the cabinet across the doorway.
+    for (double S:{-1.,1.})
+    {
+        Rails.Rod({S*36,28,83},{S*36,39,94},2.1,Steel);
+        Rails.Rod({S*35,39,94},{S*15,39,94},2.12,Ink);
+        for (double X:{15.,35.}) Rails.Rod({S*(X-.65),39,94},{S*(X+.65),39,94},2.35,Steel);
+    }
+    Rails.Rod({-37,39,94},{37,39,94},1.95,Ochre);
     Scope=Game.World->SpawnActor<ACameraActor>();
     Scope->Tags.Add("WorkshopSystemFixture");
     Scope->GetCameraComponent()->bConstrainAspectRatio=false;
@@ -165,11 +173,20 @@ void FSecurityDoor::Release()
     Mask.Reset();
     if (IsValid(G->Player))
     {
+        if (Grabbing || Rolling) G->Player->SetControlRotation(InitialView);
         if (Looking && IsValid(G->Pawn) && G->Player->GetViewTarget()==Scope) G->Player->SetViewTarget(G->Pawn);
         G->Player->SetIgnoreLookInput(false);
         G->Player->SetIgnoreMoveInput(false);
     }
-    Grabbing=Looking=false;
+    if (Grabbing && IsValid(G->Pawn))
+    {
+        LastHeld=G->Time;
+        LastStand=G->Pawn->GetActorLocation();
+    }
+    Grabbing=Looking=Rolling=false;
+    Hands.Contacts=0;
+    Weight=Focus=Latch=0;
+    LetGo=-1;
 }
 
 void FSecurityDoor::Shutdown()
@@ -183,7 +200,8 @@ void FSecurityDoor::Reset()
     if (!G) return;
     Release();
     Angle=Goal=Grip=Slide=Destination=Kick=Hold=0;
-    Braced=Ruined=Dragged=false;
+    Braced=Ruined=false;
+    LastHeld=-100.;
     Damage=0;
     Leaf->SetActorEnableCollision(true);
     Cart->SetActorEnableCollision(true);
@@ -274,13 +292,13 @@ bool FSecurityDoor::Strike(FVector2D From)
 
 void FSecurityDoor::Animate(double Dt)
 {
-    const double GripTarget=Grabbing || (Goal!=Angle && !Ruined)?1.:0.;
+    const double GripTarget=Grabbing ? Latch : (Goal!=Angle && !Ruined ? 1.:0.);
     if (Kick==0 && Angle==Goal && Grip==GripTarget && Slide==Destination) return;
-    Grip=FMath::FInterpConstantTo(Grip,GripTarget,Dt,7.);
+    Grip=FMath::FInterpConstantTo(Grip,GripTarget,Dt,11.);
     Kick=FMath::Max(0.,Kick-2.6*Dt);
     const FVector Body=G->Pawn->GetActorLocation()-Origin-Pivot;
     const double Radius=G->Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius()+5.;
-    if (Slide!=Destination)
+    if (Slide!=Destination && !Rolling)
     {
         const double NextSlide=FMath::FInterpConstantTo(Slide,Destination,Dt,Ruined?2.9:.95);
         // Walking into the rolling cabinet pauses its travel until the player steps clear.
@@ -305,7 +323,7 @@ void FSecurityDoor::Animate(double Dt)
         return FVector2D(Local.X-FMath::Clamp(Local.X,0.,Span),Local.Y).Size();
     };
     // Sweep the leaf in short arcs. A player can stop it with their shoulder and back away.
-    double Budget=Ruined && Slide>.63 ? 0. : Dt*(Ruined?310.:Grabbing?260.:128.);
+    double Budget=Ruined && Slide>.63 ? 0. : Dt*(Ruined?310.:Grabbing?192.:168.);
     while (Angle!=Goal && Budget>0)
     {
         const double Step=FMath::Min(2.,Budget);
@@ -326,6 +344,10 @@ bool FSecurityDoor::InReach() const
 {
     const FVector Body=G->Pawn->GetActorLocation()-Origin;
     if (Body.Size2D()>198 || FMath::Abs(Body.X)>96 || Body.Z>175) return false;
+    // A fully open leaf can be just outside the original view after a push.
+    // Permit a quick re-grip in place, never after walking away or crossing.
+    if (Angle!=0 && G->Time-LastHeld<1.6 && FVector::DistSquared(LastStand,G->Pawn->GetActorLocation())<22.*22.)
+        return true;
     const FVector Face=Origin+FVector(0,0,124);
     // When the leaf swings out of sight its frame remains a valid close target.
     for (FVector Target:{Face,Leaf->GetActorLocation()})
@@ -342,20 +364,15 @@ bool FSecurityDoor::InReach() const
 
 void FSecurityDoor::Engage(bool Peek)
 {
+    if (!Peek)
+    {
+        BeginAction(false);
+        return;
+    }
     G->Movement->StopMovementImmediately();
     G->Player->SetIgnoreMoveInput(true);
     G->Player->SetIgnoreLookInput(true);
     Side=G->Pawn->GetActorLocation().Y>Origin.Y?1.:-1.;
-    if (!Peek)
-    {
-        Grabbing=true;
-        Dragged=false;
-        Hold=Travel=0;
-        Swing=Angle!=0?FMath::Sign(Angle):-Side;
-        Goal=Angle;
-        Rattle("Latch",.17f,.91f);
-        return;
-    }
     Looking=true;
     Azimuth=Elevation=0;
     Scope->GetCameraComponent()->PostProcessSettings=G->Camera->PostProcessSettings;
@@ -366,19 +383,6 @@ void FSecurityDoor::Engage(bool Peek)
         Mask=SNew(SLockAperture);
         G->World->GetGameViewport()->AddViewportWidgetContent(Mask.ToSharedRef());
     }
-}
-
-void FSecurityDoor::Drag(double Delta)
-{
-    if (FMath::Abs(Delta)<.01) return;
-    if (!Dragged)
-    {
-        Travel+=Delta;
-        if (FMath::Abs(Travel)<1.5) return;
-        Delta=Travel;
-    }
-    Dragged=true;
-    Goal=Swing*FMath::Clamp(FMath::Abs(Goal)+Delta*.48,0.,OpenAngle);
 }
 
 FString FSecurityDoor::Tick(double Dt,bool Allow)
@@ -403,29 +407,7 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         }
         return {};
     }
-    if (Grabbing)
-    {
-        Hold+=Dt;
-        if (!G->Held.Contains(EKeys::E))
-        {
-            if (!Dragged && Hold<.23)
-            {
-                Goal=Angle!=0?0:Swing*OpenAngle;
-                Rattle("Latch",.48f);
-            }
-            else Goal=Angle;
-            Release();
-            return {};
-        }
-        float X,Y;
-        G->Player->GetInputMouseDelta(X,Y);
-#if !UE_BUILD_SHIPPING
-        Y+=MouseSample;
-        MouseSample=0;
-#endif
-        Drag(Y);
-        return TEXT("Mouse up / down");
-    }
+    if (Grabbing || Rolling) return Operate(Dt);
     if (!InReach()) return {};
     const FVector Local=G->Pawn->GetActorLocation()-Origin;
     const bool Inside=Local.Y>0;
@@ -438,23 +420,19 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
     }
     if (Closed && Inside && G->Hit(EKeys::B))
     {
-        if (Local.Y<92.+G->Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius())
-            return TEXT("Step back");
+        if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to move the cart");
         if (Braced && Damage>=3) BreakFree();
-        else
-        {
-            Destination=Braced?0.:1.;
-            Rattle("Metall_Gehen_2",.57f,.56f);
-        }
+        else BeginAction(true);
         return {};
     }
     if (Braced) return Inside?TEXT("B  Clear   RMB  Peek"):TEXT("Blocked   RMB  Peek");
-    if (G->Hit(EKeys::E))
+    if (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton))
     {
+        if (!G->Movement->IsMovingOnGround() || Local.Z<48.) return TEXT("Stand or crouch to reach the handle");
         Engage(false);
-        return TEXT("Hold + mouse");
+        return TEXT("Hold and use W / S");
     }
-    if (!Closed) return TEXT("E  Close   Hold E + mouse  Ease");
-    return Inside?TEXT("E  Open / hold + mouse   RMB  Peek   B  Barricade"):
-                  TEXT("E  Open / hold + mouse   RMB  Peek");
+    if (!Closed) return TEXT("E or LMB  Close    Hold + W / S  Ease");
+    return Inside?TEXT("E or LMB  Open    Hold + W / S  Ease    RMB  Peek    B  Barricade"):
+                  TEXT("E or LMB  Open    Hold + W / S  Ease    RMB  Peek");
 }
