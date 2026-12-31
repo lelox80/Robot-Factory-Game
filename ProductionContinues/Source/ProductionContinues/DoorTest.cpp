@@ -118,7 +118,7 @@ void FSecurityDoor::Test(int Step)
     HoldKey(EKeys::B,406,406);
     if (Step==410)
     {
-        G->Expect(!Barred() && !Rolling && Destination==0,TEXT("Cart cannot be moved from the wrong side"));
+        G->Expect(!Barred() && !Rolling && Slide==0,TEXT("Cart cannot be moved from the wrong side"));
         G->Place(Origin+FVector(0,-125,98),90);
         G->Player->SetControlRotation({-12,90,0});
     }
@@ -135,21 +135,29 @@ void FSecurityDoor::Test(int Step)
         G->Expect(Rolling && Hands.Contacts==2 && Slide==0,TEXT("Both hands on rail before wheels roll"));
         Shot(TEXT("Brace"));
     }
-    if (Step==536)
+    HoldKey(EKeys::A,502,531);
+    if (Step==529)
     {
         G->Expect(Slide>.4 && Slide<.8 && !Barred() && Hands.Contacts==2,TEXT("Step with the loaded tool cart"));
-        Shot(TEXT("Rolling"));
+        Shot(TEXT("Rolling"),true);
     }
-    HoldKey(EKeys::E,592,592);
-    if (Step==596)
+    static double Paused=0.;
+    if (Step==532) Paused=Slide;
+    if (Step==538) G->Expect(Slide==Paused && Rolling && Hands.Contacts==2,
+        TEXT("Releasing A stops the cart without dropping the rail"));
+    HoldKey(EKeys::D,539,542);
+    if (Step==543) G->Expect(Slide<Paused-.05 && Hands.Contacts==2,TEXT("D reverses the cart in the same grip"));
+    HoldKey(EKeys::A,543,580);
+    if (Step==602)
     {
         G->Expect(Barred() && Released() && Angle==0 && Goal==0 && Cart->GetActorEnableCollision() &&
-                  FMath::Abs(Cart->GetActorLocation().X-Origin.X)<1.,TEXT("Cabinet physically bars the leaf"));
+                  FMath::Abs(Cart->GetActorLocation().X-Origin.X)<1.,TEXT("Cart physically bars the leaf"));
         OpenForPatrol(FVector2D(Origin)-FVector2D(0,120));
         G->Expect(Goal==0,TEXT("A peaceful patrol cannot bypass a barricade"));
         Shot(TEXT("Barricade"));
     }
     HoldKey(EKeys::B,606,606);
+    HoldKey(EKeys::D,629,693);
     if (Step==658)
     {
         G->Expect(Hands.Contacts==2 && Slide>.3 && Slide<.7,TEXT("Hold the rail when pulling back"));
@@ -218,8 +226,9 @@ void FSecurityDoor::Test(int Step)
     }
     HoldKey(EKeys::B,1097,1097);
     if (Step==1145)
-        G->Expect(Rolling && Hands.Contacts==2 && G->Pawn->GetActorLocation().Y>Origin.Y+134,
-                  TEXT("Angled approach clears the side of the cabinet"));
+        G->Expect(Rolling && Slide==0. && Hands.Contacts==2 && G->Pawn->GetActorLocation().Y>Origin.Y+134,
+                  TEXT("Angled approach clears the cart and waits for input"));
+    HoldKey(EKeys::A,1145,1208);
     if (Step==1230)
     {
         G->Expect(Released() && Barred(),TEXT("Finish the angled push without blocking the operator"));
@@ -234,7 +243,7 @@ void FSecurityDoor::Test(int Step)
         const FVector Offset=G->Pawn->GetActorLocation()-CabinetBase(Slide);
         UE_LOG(LogTemp,Display,TEXT("Cabinet direction %.0f, offset %s, contacts %d, travel %.3f, load %.2f"),
             Direction,*Offset.ToString(),Hands.Contacts,Slide,Weight);
-        return TallCabinet && Rolling && Weight>.98 && Hands.Contacts>=1 &&
+        return TallCabinet && Rolling && Weight>.98 && Hands.Contacts==2 &&
             FMath::Abs(Offset.X+Direction*94.)<6. && FMath::Abs(Offset.Y-6.)<6.;
     };
     if (Step==1244)
@@ -252,33 +261,39 @@ void FSecurityDoor::Test(int Step)
         Shot(TEXT("Cabinet"));
     }
     HoldKey(EKeys::B,1250,1250);
-    if (Step==1323)
+    HoldKey(EKeys::D,1308,1312);
+    if (Step==1314)
     {
-        G->Expect(CabinetContact(1.) && Slide==1.,TEXT("Plant right shoulder before breaking the cabinet loose"));
-        Shot(TEXT("Plant"));
+        G->Expect(CabinetContact(-1.) && Slide==1.,TEXT("From the right, brace to push left and ignore D"));
+        Shot(TEXT("Plant"),true);
     }
+    HoldKey(EKeys::W,1314,1355);
+    if (Step==1356) Paused=Slide;
     HoldKey(EKeys::F1,1361,1361);
     if (Step==1378)
     {
-        G->Expect(!G->bOpen && CabinetContact(1.) && Slide>.30 && Slide<.70,TEXT("Right shoulder and feet track the cabinet out of the doorway"));
-        Shot(TEXT("Clear"));
+        G->Expect(!G->bOpen && CabinetContact(-1.) && Slide>.30 && Slide<.70 && Slide==Paused,
+            TEXT("Release W to rest against the stationary cabinet without opening the menu"));
+        Shot(TEXT("Clear"),true);
     }
+    HoldKey(EKeys::W,1379,1439);
     if (Step==1430) Shot(TEXT("Settle"));
     if (Step==1497)
     {
         G->Expect(TallCabinet && Released() && !Barred() && Slide==0 && InReach() &&
-            Cart->GetActorLocation().X>Origin.X+150,TEXT("Door is in reach after shouldering the cabinet aside"));
+            Cart->GetActorLocation().X<Origin.X-150,TEXT("Resume W to park left and return to the latch"));
         Shot(TEXT("Parked"));
     }
     HoldKey(EKeys::B,1505,1505);
-    if (Step==1587)
+    if (Step==1598)
     {
-        G->Expect(CabinetContact(-1.) && Slide==0.,TEXT("Walk around and brace the opposite shoulder"));
+        G->Expect(CabinetContact(1.) && Slide==0.,TEXT("Walk around and brace the opposite shoulder"));
         Shot(TEXT("Lean"));
     }
-    if (Step==1640)
+    HoldKey(EKeys::W,1603,1703);
+    if (Step==1655)
     {
-        G->Expect(CabinetContact(-1.) && Slide>.30 && Slide<.70,TEXT("Push back with the left shoulder instead of pulling"));
+        G->Expect(CabinetContact(1.) && Slide>.30 && Slide<.70,TEXT("Push back from the left instead of pulling"));
         Shot(TEXT("Replace"));
     }
     if (Step==1765)
@@ -290,9 +305,10 @@ void FSecurityDoor::Test(int Step)
         G->Player->SetControlRotation((Cart->GetActorLocation()-G->Eye).Rotation());
     }
     HoldKey(EKeys::LeftMouseButton,1771,1771);
+    HoldKey(EKeys::W,1836,1858);
     if (Step==1860)
     {
-        G->Expect(Rolling && Slide<1. && Slide>0.,TEXT("Click the cabinet directly to move it"));
+        G->Expect(Rolling && Slide<1. && Slide>0.,TEXT("Click the cabinet directly and hold W to move it"));
         Reset();
         G->Expect(!TallCabinet && Released() && !Barred() && !Cabinet->IsHidden() && Slide==0.,
             TEXT("Interrupt shoulder motion and restore the cart and input"));
@@ -311,33 +327,37 @@ void FSecurityDoor::Test(int Step)
         Jump(true,true);
     }
     HoldKey(EKeys::B,1921,1921);
+    HoldKey(EKeys::W,1987,2090);
     HoldKey(EKeys::E,2170,2170);
     if (Step==2234)
     {
         G->Expect(TallCabinet && Released() && !Barred() && Angle< -88 && !Crosses(),
             TEXT("Tap the lever after a full shoulder push and walk through"));
         Jump(true,true);
+        G->Place(Origin+FVector(-80,158,100),-60);
+        G->Player->SetControlRotation({-22,-60,0});
     }
-    HoldKey(EKeys::A,2241,2241);
-    HoldKey(EKeys::B,2241,2241);
+    HoldKey(EKeys::E,2241,2241);
+    HoldKey(EKeys::W,2310,2410);
     if (Step==2372)
     {
-        G->Expect(ParkingSide<0 && CabinetContact(-1.) && Slide>0 && Slide<1.,
-            TEXT("A and B start a leftward shoulder push"));
-        Shot(TEXT("SlideLeft"));
+        G->Expect(ParkingSide>0 && CabinetContact(1.) && Slide>0 && Slide<1.,
+            TEXT("Approach from the left and push right with E and W alone"));
+        Shot(TEXT("SlideRight"),true);
     }
     if (Step==2490)
     {
-        G->Expect(Released() && !Barred() && Cart->GetActorLocation().X<Origin.X-150 && InReach(),
-            TEXT("Cabinet parked left leaves the door and operator clear"));
-        Shot(TEXT("LeftPark"),true);
+        G->Expect(Released() && !Barred() && Cart->GetActorLocation().X>Origin.X+150 && InReach(),
+            TEXT("Cabinet parked right leaves the door and operator clear"));
+        Shot(TEXT("RightPark"),true);
     }
     HoldKey(EKeys::B,2495,2495);
-    if (Step==2623) G->Expect(CabinetContact(1.),TEXT("Opposite shoulder replaces from left"));
+    HoldKey(EKeys::W,2585,2685);
+    if (Step==2623) G->Expect(CabinetContact(-1.),TEXT("Opposite shoulder replaces from right"));
     if (Step==2770)
     {
         G->Expect(Barred() && Released() && Cart->GetActorLocation().Equals(CabinetBase(1)+FVector(0,0,93),1.),
-            TEXT("Left return seats the cabinet at the same stop"));
+            TEXT("Right return seats the cabinet at the same stop"));
         Jump();
     }
     auto AimCart=[&](){ G->Player->SetControlRotation((Cart->GetActorLocation()-G->Eye).Rotation()); };
@@ -348,17 +368,67 @@ void FSecurityDoor::Test(int Step)
         Shot(TEXT("CartUse"),true);
     }
     HoldKey(EKeys::E,2787,2787);
-    if (Step==2850) G->Expect(Rolling && Hands.Contacts==2,TEXT("E on the cart starts a two-hand push"));
-    if (Step==2914)
+    if (Step==2819) G->Expect(Rolling && Hands.Contacts==2 && Slide==0.,TEXT("E grips the cart without rolling it"));
+    HoldKey(EKeys::A,2820,2850);
+    if (Step==2851) Paused=Slide;
+    HoldKey(EKeys::B,2853,2853);
+    if (Step==2867)
     {
-        G->Expect(Released() && Barred(),TEXT("Cart is engaged without using B"));
+        OpenForPatrol(Attacker);
+        G->Expect(Released() && Slide==Paused && Obstructed() && !Barred() && Goal==0.,
+            TEXT("Dismount leaves the cart in place without granting full protection or opening the door"));
         AimCart();
     }
-    HoldKey(EKeys::LeftMouseButton,2920,2920);
-    if (Step==3060)
+    HoldKey(EKeys::E,2870,2870);
+    HoldKey(EKeys::A,2895,2928);
+    if (Step==2948)
+    {
+        G->Expect(Released() && Barred(),TEXT("Grip the cart again and finish the barricade"));
+        AimCart();
+    }
+    HoldKey(EKeys::LeftMouseButton,2952,2952);
+    HoldKey(EKeys::D,2976,3040);
+    if (Step==3090)
     {
         G->Expect(Released() && !Barred() && Slide==0 && InReach(),
-            TEXT("Left-click on the cart removes it and returns to the lock"));
+            TEXT("Left-click and D park the cart and return to the lock"));
+        Jump(false,true);
+        ParkingSide=-1.;
+        Transform();
+    }
+    // At 64% of the left-hand return the operator occupies the parking bay.
+    HoldKey(EKeys::B,3098,3098);
+    HoldKey(EKeys::W,3202,3264);
+    if (Step==3265)
+    {
+        G->Expect(CabinetContact(1.) && FVector::Dist2D(G->Pawn->GetActorLocation(),CabinetBase(0.))<10.,
+            TEXT("Shouldering the cabinet back puts the operator in its parking bay"));
+        for (int I=0;I<3;++I) Strike(Attacker);
+        G->Expect(Broken() && Released(),TEXT("Breach during a partial push releases both hands and controls"));
+    }
+    if (Step==3305)
+    {
+        G->Expect(Slide==0. && Angle==Goal && !Cart->GetActorEnableCollision() &&
+            FVector::Dist2D(G->Pawn->GetActorLocation(),Cart->GetActorLocation())<10.,
+            TEXT("Parked cabinet stays nonblocking while the operator is inside"));
+        G->Place(Origin+FVector(-159,176,100),-90);
+    }
+    if (Step==3311)
+    {
+        G->Expect(Cart->GetActorEnableCollision(),TEXT("Cabinet collision returns after the operator steps clear"));
+        Jump(true);
+        for (int I=0;I<5;++I) Strike(Attacker);
+        G->Place(Origin+FVector(165,56,100),-90);
+    }
+    if (Step==3351)
+    {
+        G->Expect(Broken() && Slide==0. && !Cart->GetActorEnableCollision(),
+            TEXT("Walking into the cart bay during a breach also delays collision"));
+        G->Place(Origin+FVector(165,176,100),-90);
+    }
+    if (Step==3357)
+    {
+        G->Expect(Cart->GetActorEnableCollision() && Released(),TEXT("Unoccupied cart bay becomes solid again"));
         G->FinishTest();
     }
 }

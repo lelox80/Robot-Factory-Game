@@ -2,13 +2,16 @@
 #include "CoreMinimal.h"
 
 class FFactoryGame;
+class FWorkerMovement;
 
 struct FWorkshopSwim
 {
-    void Setup(FFactoryGame& Game);
+    void Setup(FFactoryGame& Game,FWorkerMovement& Movement);
     bool Tick(double Dt,bool Allow);
     void Reset();
     bool Active() const { return Swimming; }
+    bool Climbing() const { return Pulling; }
+    double EntryIntensity() const { return Impact; }
     bool Under() const { return Submerged; }
     double Air() const { return Reserve; }
     double Speed() const { return Rate; }
@@ -17,11 +20,11 @@ struct FWorkshopSwim
 
 private:
     FFactoryGame* G=nullptr;
-    bool Swimming=false,Submerged=false,Sprint=false;
-    double Stand=0.,Reserve=1.,Rate=0.,Pull=-1.;
-    FVector Velocity{},Start{},Landing{};
+    FWorkerMovement* Worker=nullptr;
+    bool Swimming=false,Submerged=false,Sprint=false,Pulling=false,WaitRelease=false;
+    double Stand=0.,Reserve=1.,Rate=0.,Impact=0.;
+    FVector Velocity{};
     void Enter();
     void Leave();
     void Stroke(double Dt);
-    void Climb(double Dt);
 };

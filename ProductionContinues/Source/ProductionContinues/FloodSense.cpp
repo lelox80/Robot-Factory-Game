@@ -1,7 +1,8 @@
 #include "FloodSense.h"
 #include "FactoryGame.h"
 #include "WorkshopSwim.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "FloodHall.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/PointLight.h"
 #include "Components/PointLightComponent.h"
@@ -41,14 +42,6 @@ public:
                 const double Rim=H*(.008+.015*I);
                 Box(0,0,H-Rim,W,Rim,{0,.006f,.009f},.055*Depth);
                 Box(0,0,0,W,Rim,{0,.024f,.025f},.032*Depth);
-            }
-            for (int I=0;I<39;++I)
-            {
-                const double U=Factory::Wrap(I*.3123+.024*FMath::Sin(Clock*.6+I),1.);
-                const double V=Factory::Wrap(I*.1453-Clock*(.014+.009*(I%4)),1.);
-                const double Size=(I%3)+1;
-                const FLinearColor Mote=I%3 ? FLinearColor(.59f,.51f,.27f) : FLinearColor(.017f,.012f,.004f);
-                Box(1,W*U,H*V,Size+1,Size,Mote,.22*Depth);
             }
         }
         if (Splash>0.) Box(1,0,0,W,H,{.103f,.11f,.046f},.26*Splash);
@@ -100,9 +93,15 @@ APointLight* WetLight(FFactoryGame& Game,FVector P,FLinearColor Color,double Rad
 void FFloodSense::Setup(FFactoryGame& Game)
 {
     G=&Game;
+    LoadKit();
     if (Game.World->GetGameViewport() && FApp::CanEverRender())
     {
-        WaterLens=Game.Asset<UMaterialInterface>(TEXT("/Game/Lens/M_Submerged"));
+        auto Lens=[&](const TCHAR* Name)->UMaterialInstanceDynamic*{
+            auto* Base=Game.Asset<UMaterialInterface>(Name);
+            return Base?UMaterialInstanceDynamic::Create(Base,Game.Camera):nullptr;
+        };
+        WaterLens.Reset(Lens(TEXT("/Game/Lens/M_Submerged")));
+        Vision.Reset(Lens(TEXT("/Game/Lens/M_WetVision")));
         Overlay=SNew(SSubmersion);
         Game.World->GetGameViewport()->AddViewportWidgetContent(Overlay.ToSharedRef(),2);
     }
@@ -137,7 +136,12 @@ void FFloodSense::Setup(FFactoryGame& Game)
 
 void FFloodSense::Shutdown()
 {
-    if (G && IsValid(G->Camera) && WaterLens.IsValid()) G->Camera->RemoveBlendable(WaterLens.Get());
+    StopKit();
+    if (G && IsValid(G->Camera))
+    {
+        if (WaterLens.Get()) G->Camera->RemoveBlendable(WaterLens.Get());
+        if (Vision.Get()) G->Camera->RemoveBlendable(Vision.Get());
+    }
     if (Speaker.IsValid()) Speaker->Stop();
     if (Overlay && G && IsValid(G->World) && G->World->GetGameViewport())
         G->World->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
@@ -147,7 +151,17 @@ void FFloodSense::Shutdown()
 
 void FFloodSense::Reset()
 {
-    if (G && IsValid(G->Camera) && WaterLens.IsValid()) G->Camera->RemoveBlendable(WaterLens.Get());
+    StopKit();
+    if (G && IsValid(G->Camera))
+    {
+        if (WaterLens.Get()) G->Camera->RemoveBlendable(WaterLens.Get());
+        if (Vision.Get()) G->Camera->RemoveBlendable(Vision.Get());
+    }
+    VisionActive=HitWater=WasClimbing=false;
+    Submersion=NextBeat=NextStroke=NextBreath=Thump=Rinse=Dry=0.;
+    Impact=Tunnel=Runoff=LastBreath=0.;
+    Beats=Inhales=Strokes=Clutches=Played=0;
+    if (Overlay) Overlay->Depth=Overlay->Dark=Overlay->Splash=0.;
     Pings=Replies=0;
     PulseAge=ReplyAge=ReplySound=PingSound=10.;
     NearMachine=Lit=WasUnder=SeenReturn=false;
@@ -211,16 +225,30 @@ void FFloodSense::Sonar(double Dt,const FWorkshopSwim& Swim)
     MachineLight->GetLightComponent()->SetIntensity(Alarm*(2.5+6.*FMath::Exp(-ReplyAge*.68)));
 }
 
-void FFloodSense::Tick(double Dt,const FWorkshopSwim& Swim,bool Sight,double Black)
+void FFloodSense::Tick(double Dt,const FWorkshopSwim& Swim,bool Sight,double Black,bool LampOn)
 {
     if (!G) return;
     Time+=Dt;
     const bool Under=Swim.Under();
     const bool Wet=Swim.Active();
     if (Wet || Dry>0 || Lit || PulseAge<3.) Sonar(Dt,Swim);
+    Events(Dt,Swim);
+    if (Under && WaterLens.Get()) WaterLens->SetScalarParameterValue(TEXT("LampOn"),LampOn?1.f:0.f);
+    if (Vision.Get())
+    {
+        const bool Show=Runoff>0. || Tunnel>.001;
+        if (Show)
+        {
+            Vision->SetScalarParameterValue(TEXT("Runoff"),Runoff);
+            Vision->SetScalarParameterValue(TEXT("Narrow"),FMath::Min(1.,Tunnel*(1.+.054*Thump)));
+        }
+        if (Show && !VisionActive) G->Camera->AddOrUpdateBlendable(Vision.Get(),1.f);
+        if (!Show && VisionActive) G->Camera->RemoveBlendable(Vision.Get());
+        VisionActive=Show;
+    }
     if (Under!=WasUnder)
     {
-        if (WaterLens.IsValid())
+        if (WaterLens.Get())
         {
             if (Under) G->Camera->AddOrUpdateBlendable(WaterLens.Get(),1.f);
             else G->Camera->RemoveBlendable(WaterLens.Get());
@@ -229,7 +257,7 @@ void FFloodSense::Tick(double Dt,const FWorkshopSwim& Swim,bool Sight,double Bla
         WasUnder=Under;
         if (Overlay) Overlay->Splash=1.;
     }
-    Dry=Wet?1.2:FMath::Max(0.,Dry-Dt);
+    Dry=Wet && !Swim.Drowned()?1.2:FMath::Max(0.,Dry-Dt*2.);
     Sound(Dt,Under,Swim.Speed());
     if (Overlay)
     {

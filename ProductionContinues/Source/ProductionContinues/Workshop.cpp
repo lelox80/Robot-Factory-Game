@@ -113,7 +113,7 @@ bool FWorkshop::Setup()
         Systems.Setup(*this,Robot);
         BuildServiceWing();
         Flood.Setup(*this);
-        Swim.Setup(*this);
+        Swim.Setup(*this,Worker);
         Sense.Setup(*this);
         if (!Access.Setup(*this)) return false;
         Robot.Passage=&Access;
@@ -154,7 +154,7 @@ void FWorkshop::Action(FName Command)
         Command=="hall" || Command=="locker" || Command=="restart"))
     {
         Swim.Reset();
-        Sense.Reset();
+        Sense.Reset(); Flood.Reset();
         Blackout=0.;
     }
     if (Systems.Ready() && (Command.ToString().StartsWith(TEXT("lab")) || Command.ToString().StartsWith(TEXT("service"))))
@@ -174,7 +174,7 @@ void FWorkshop::Action(FName Command)
             if (Command=="serviceFlood")
             {
                 Swim.Reset();
-                Sense.Reset();
+                Sense.Reset(); Flood.Reset();
                 Blackout=0.;
                 Lamp.Reset();
                 Place({-3580,3555,100},180);
@@ -348,7 +348,11 @@ bool FWorkshop::Workshop(double Dt)
             if (Blackout>=1. && Hit(EKeys::R)) Action("serviceFlood");
         }
         else Worker.Update(Dt,true,false);
-        if (bHasRobot) Robot.Update(Dt,false,true);
+        if (bHasRobot)
+        {
+            TGuardValue<float> Muffle(Robot.ListenerGain,Swim.Under()?.065f:.32f);
+            Robot.Update(Dt,false,true);
+        }
         if (Field.bHeld) Field.ReturnHeldItem();
         else if (Field.Busy()) Field.Update(Dt);
         Prompt({});
@@ -430,12 +434,14 @@ void FWorkshop::Play(double Dt)
         const FString Note=Memory.Tick(Dt,CanUse || Memory.Busy());
         if (!Note.IsEmpty()) AccessCaption=Note;
         Access.PoseHands();
-        if (Swim.Active() && !HasDied())
+        if (Swim.Climbing())
+            AccessCaption=Worker.Rig.Traverse.Hanging()?TEXT("Tap Space  Pull up     C  Let go"):TEXT("");
+        else if (Swim.Active() && !HasDied())
         {
             const double X=Pawn->GetActorLocation().X;
             const bool AtBank=FFloodHall::StartX-X<95. || X-FFloodHall::EndX<95.;
             if (Swim.Under()) AccessCaption=TEXT("Space  Rise     RMB  Echo     Shift  Fast");
-            else if (AtBank) AccessCaption=TEXT("C  Dive     Space  Climb out     Shift  Fast");
+            else if (AtBank) AccessCaption=TEXT("Face edge     Space  Grab     C  Dive");
             else AccessCaption=TEXT("C  Dive     Shift  Fast     L  Flashlight");
         }
         else if (Pawn->GetActorLocation().X<-3350 && Pawn->GetActorLocation().X>-3750)
@@ -448,9 +454,10 @@ void FWorkshop::Play(double Dt)
     if (Systems.Ready())
     {
         Lamp.Tick(Dt);
-        SwimPose.Animate(*this,Dt,Swim.Active() && !Swim.Drowned(),Swim.Under(),Swim.Speed(),Swim.Fast());
-        Flood.Tick(Time,Swim.Under());
-        Sense.Tick(Dt,Swim,(Sight || Swim.Active()) && !HasDied() && !bOpen,Blackout);
+        SwimPose.Animate(*this,Dt,Swim.Active() && !Swim.Climbing() && !Swim.Drowned(),Swim.Under(),Swim.Speed(),Swim.Fast());
+        Sense.Tick(Dt,Swim,(Sight || Swim.Active()) && !Swim.Climbing() && !HasDied() && !bOpen,
+                   Blackout,Swim.Under() && Worker.Value("torch")==TEXT("On"));
+        Flood.Tick(Time,Swim.Under(),Sense.Impact);
     }
     Hide("Aim", Systems.Ready() || !Sight);
     UpdateTerminals(Dt,CanUse && !Systems.Remote.Active() && !Stations.Driving());

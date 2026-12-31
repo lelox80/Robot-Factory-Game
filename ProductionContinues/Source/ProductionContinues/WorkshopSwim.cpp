@@ -1,10 +1,12 @@
 #include "WorkshopSwim.h"
 #include "FactoryGame.h"
 #include "FloodHall.h"
+#include "WorkerMovement.h"
 
-void FWorkshopSwim::Setup(FFactoryGame& Game)
+void FWorkshopSwim::Setup(FFactoryGame& Game,FWorkerMovement& Movement)
 {
     G=&Game;
+    Worker=&Movement;
     Stand=G->Pawn->GetSimpleCollisionHalfHeight();
 }
 
@@ -13,7 +15,11 @@ void FWorkshopSwim::Enter()
     // Keep the feet in place when someone crawls off the lip. Use the same
     // standing capsule, eye and pitch for the entire dive and both exits.
     const FRotator View=G->Player->GetControlRotation();
-    Velocity=G->Movement->Velocity.GetClampedToMaxSize(350.);
+    // Measure the actual fall before Place clears the jump velocity and
+    // before applying the swimming speed cap to the first stroke.
+    const FVector Approach=G->Movement->Velocity;
+    Impact=.2+.2*FMath::Min(1.,Approach.Size2D()/500.)+.6*Factory::Smooth(-Approach.Z,90.,400.);
+    Velocity=Approach.GetClampedToMaxSize(350.);
     FVector P=G->Pawn->GetActorLocation();
     P.Z+=Stand-G->Pawn->GetSimpleCollisionHalfHeight();
     G->Place(P,View.Yaw);
@@ -27,12 +33,12 @@ void FWorkshopSwim::Enter()
 void FWorkshopSwim::Leave()
 {
     if (!Swimming) return;
+    if (Pulling) Worker->Rig.Traverse.Stop(*G,true);
     G->Movement->SetMovementMode(MOVE_Walking);
     G->Player->SetIgnoreMoveInput(false);
     Velocity=FVector::ZeroVector;
-    Swimming=Submerged=Sprint=false;
-    Rate=0.;
-    Pull=-1.;
+    Swimming=Submerged=Sprint=Pulling=WaitRelease=false;
+    Rate=Impact=0.;
 }
 
 void FWorkshopSwim::Reset()
@@ -48,7 +54,21 @@ bool FWorkshopSwim::Tick(double Dt,bool Allow)
     const FVector P=G->Pawn->GetActorLocation();
     const bool InPool=P.X<FFloodHall::StartX && P.X>FFloodHall::EndX &&
         FMath::Abs(P.Y-FFloodHall::CenterY)<FFloodHall::HalfWidth;
-    if (Swimming && Pull<0. && !InPool) Leave();
+    if (Pulling)
+    {
+        // Worker.Update owns grip timing, energy, pose and movement. Keep
+        // the swimmer's move lock until both feet have crossed the lip.
+        if (Worker->Rig.Traverse.Active())
+        {
+            // A held rise key must not immediately undo a deliberate drop.
+            WaitRelease=G->Held.Contains(EKeys::SpaceBar);
+            Reserve=FMath::Min(1.,Reserve+Dt/3.);
+            return true;
+        }
+        Pulling=false;
+        G->NoiseRadius=0.;
+    }
+    if (Swimming && !InPool) Leave();
     if (!Swimming)
     {
         // A round capsule can remain perched on either lip, even with its feet
@@ -65,8 +85,7 @@ bool FWorkshopSwim::Tick(double Dt,bool Allow)
         Enter();
     }
     if (!Allow || Dt<=0.) return true;
-    if (Pull>=0.) Climb(Dt);
-    else Stroke(Dt);
+    Stroke(Dt);
 
     // A small dead band keeps ripples and head movement from switching
     // breathing and the underwater lens back and forth at the waterline.
@@ -85,6 +104,7 @@ void FWorkshopSwim::Stroke(double Dt)
 {
     auto Down=[this](const FKey& Key){ return G->Held.Contains(Key); };
     const bool Rise=Down(EKeys::SpaceBar) || G->Hit(EKeys::SpaceBar);
+    if (!Rise || G->Hit(EKeys::SpaceBar)) WaitRelease=false;
     const bool Dive=Down(EKeys::C) || Down(EKeys::LeftControl) || Down(EKeys::RightControl);
     const FRotator View=G->Player->GetControlRotation();
     const FVector Ahead=View.Vector();
@@ -99,15 +119,13 @@ void FWorkshopSwim::Stroke(double Dt)
     const double Gap=FFloodHall::WaterZ+22.-Eye;
     const bool NearStart=FFloodHall::StartX-P.X<95.;
     const bool NearEnd=P.X-FFloodHall::EndX<95.;
-    if (Rise && !Dive && Gap>=-2. && Gap<=20. &&
-        ((NearStart && Wish.X>=-.1) || (NearEnd && Wish.X<=.1)))
+    if (Rise && !WaitRelease && !Dive && Gap>=-2. && Gap<=12. &&
+        ((NearStart && Wish.X>=-.1) || (NearEnd && Wish.X<=.1)) && Worker->GripFromWater())
     {
-        Start=P;
-        Landing=FVector(NearStart?FFloodHall::StartX+65.:FFloodHall::EndX-65.,P.Y,Stand+4.);
+        Pulling=true;
         Velocity=FVector::ZeroVector;
         Sprint=false;
-        Rate=Pull=0.;
-        Climb(Dt);
+        Rate=0.;
         return;
     }
 
@@ -136,17 +154,4 @@ void FWorkshopSwim::Stroke(double Dt)
     }
     Rate=FVector::Dist(P,G->Pawn->GetActorLocation())/Dt;
     Sprint=Sprint && Rate>5.;
-}
-
-void FWorkshopSwim::Climb(double Dt)
-{
-    // Lift clear before transferring weight over the lip. Sweep both phases
-    // so an obstruction on the landing can never pull the player through it.
-    Pull=FMath::Min(1.,Pull+Dt/.78);
-    FVector Next=FMath::Lerp(Start,Landing,Factory::Smooth(Pull,.58,1.));
-    Next.Z=FMath::Lerp(Start.Z,Landing.Z,Factory::Smooth(Pull,0.,.58));
-    FHitResult Hit;
-    G->Pawn->SetActorLocation(Next,true,&Hit,ETeleportType::TeleportPhysics);
-    if (Hit.bBlockingHit) Pull=-1.;
-    else if (Pull>=1.) Leave();
 }

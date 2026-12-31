@@ -16,7 +16,7 @@ struct FTraversal
     bool Hanging() const { return Kind==ETraverse::PullUp && Phase>=Contact && Presses<RequiredPresses && !Dropping && Slip==0; }
     void BeginSlip(FFactoryGame &Game);
     bool Active() const { return Kind != ETraverse::None; }
-    bool Start(FFactoryGame &Game, double JumpHeight, bool Running);
+    bool Start(FFactoryGame &Game, double JumpHeight, bool Running, bool FromWater=false);
     void Tick(FFactoryGame &Game, double Dt);
     void Stop(FFactoryGame &Game, bool Aborted);
     const TCHAR *Name() const;
@@ -26,7 +26,7 @@ struct FTraversal
     static constexpr double Contact = .18, Catch = .27;
     int32 Presses = 0;
     double IdleTime = 0;
-    bool Dropping = false;
+    bool Dropping = false, WaterStart = false;
     void AdvanceGrip(FFactoryGame &Game, double Dt);
     FVector StartPos, EndPos;
     FRotator View;

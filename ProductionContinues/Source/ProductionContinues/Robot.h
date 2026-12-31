@@ -13,6 +13,8 @@ class FRobot
     void EndDoorDrill();
     bool Drilling() const { return Drill; }
     void WitnessEntry(int Index);
+    // A listener in a different medium still hears the guard faintly.
+    float ListenerGain = 1.f;
     double Vigilance = 0;
     int SearchLocker = INDEX_NONE;
     bool bInvestigating = false;

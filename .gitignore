@@ -11,3 +11,4 @@
 __pycache__/
 *.py[cod]
 *.blend[0-9]
+/ProductionContinues/Content/Kits/PumpAudio/

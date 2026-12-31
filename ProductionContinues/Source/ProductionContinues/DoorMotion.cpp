@@ -45,9 +45,9 @@ void FSecurityDoor::BeginAction(bool MoveCart)
     InitialView=G->Player->GetControlRotation();
     Start=G->Pawn->GetActorLocation();
     Side=Leaf->GetActorTransform().InverseTransformPositionNoScale(Start).Y>=0?1.:-1.;
-    FirstSlide=Slide;
     StartAngle=Angle;
     Hold=Weight=Focus=Latch=Push=0.;
+    if (Rolling) Push=Slide;
     LetGo=-1;
     if (Grabbing)
     {
@@ -58,14 +58,62 @@ void FSecurityDoor::BeginAction(bool MoveCart)
     if (Rolling && Start.Y-Origin.Y<128.) Approach+=.24;
     if (Rolling && TallCabinet)
     {
-        const double X=CabinetBase(Slide).X-PushSide()*94.;
+        ShoulderDirection=PushSide();
+        if (Barred()) ParkingSide=ShoulderDirection;
+        const double X=CabinetBase(Slide).X-ShoulderDirection*94.;
         Approach=.70+FMath::Abs(X-Start.X)/275.;
+    }
+}
+
+FString FSecurityDoor::PushHint() const
+{
+    if (LetGo>=0.) return Barred()?TEXT("Barricaded"):TEXT("Door clear");
+    if (!TallCabinet) return TEXT("Hold A / D  Roll left / right    E / Click / B  Let go");
+    return ShoulderDirection>0. ? TEXT("Hold W  Push right    E / Click / B  Let go") :
+                                  TEXT("Hold W  Push left    E / Click / B  Let go");
+}
+
+void FSecurityDoor::MoveBarricade(double Dt,double Direction)
+{
+    // Both fixtures use a rail with 0 at the parking spot and 1 at the door.
+    // The operator's stance fixes the cabinet direction for this grip.
+    const double Delta=-Direction*(TallCabinet?ParkingSide:1.)*Dt/(TallCabinet?2.18:1.36);
+    const double Next=FMath::Clamp(Slide+Delta,0.,1.);
+    if (Slide==Next) { Sent=false; return; }
+    if (Barred() && Damage>=3) { BreakFree(); return; }
+    if (!Sent) Rattle("Metall_Gehen_2",TallCabinet?.69f:.51f,TallCabinet?.5f:Delta<0.?.79f:.65f);
+    Sent=true;
+    const double Prev=Slide;
+    Push=Slide=Next;
+    Transform();
+    auto Crossed=[&](double Beat){ return Prev<Beat ? Slide>=Beat : Prev>Beat && Slide<=Beat; };
+    if (TallCabinet)
+    {
+        for (double Beat:{.12,.45,.78})
+            if (Crossed(Beat))
+            {
+                Rattle("PlayerBoot",.57f,.83f);
+                Rattle("Metall_Gehen_1",.43f,.52f+Beat*.14f);
+            }
+    }
+    else if (Crossed(.27) || Crossed(.69)) Rattle("PlayerBoot",.45f,Slide>.5?.83f:.93f);
+    if (Slide==0. || Slide==1.)
+    {
+        LetGo=Hold;
+        Rattle("Latch",TallCabinet?.74f:.61f,TallCabinet?.60f:.72f);
     }
 }
 
 FString FSecurityDoor::Operate(double Dt)
 {
     using Factory::Smooth;
+    if (Rolling && LetGo<0. && (G->Hit(EKeys::B) || G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton)))
+    {
+        if (Hold>=Approach)
+            InitialView=(Cart->GetActorLocation()-G->Eye).Rotation();
+        Release();
+        return {};
+    }
     if (Rolling && TallCabinet) return ShoulderMove(Dt);
     const double Old=Hold;
     Hold+=Dt;
@@ -74,9 +122,6 @@ FString FSecurityDoor::Operate(double Dt)
         // Plant the hands first. Give the loaded casters time to turn, then
         // side-step with the cart and ease the handle into its resting stop.
         const double Begin=Approach+.14;
-        const double End=Begin+1.36;
-        Focus=Smooth(Hold,0.,Approach)*(1.-Smooth(Hold,End+.08,End+.40));
-        Weight=Smooth(Hold,Approach*.41,Approach)*(1.-Smooth(Hold,End+.04,End+.29));
         if (Old<Begin && Hold>=Begin)
         {
             if (FVector::Dist2D(G->Pawn->GetActorLocation(),Stand())>15.)
@@ -84,30 +129,22 @@ FString FSecurityDoor::Operate(double Dt)
                 Release();
                 return TEXT("Step back to reach the bar");
             }
-            Destination=FirstSlide>.5?0.:1.;
-            Rattle("Metall_Gehen_2",.51f,FirstSlide>.5?.79f:.65f);
         }
-        const double Prev=Push;
-        Push=FMath::Clamp((Hold-Begin)/1.36,0.,1.);
-        if (Push>0.)
+        if (Hold>=Begin && LetGo<0.)
         {
-            // Transform applies the eased displacement. Reverse uses the same rail.
-            Slide=FMath::Lerp(FirstSlide,Destination,Push);
-            Transform();
-            if ((Prev<.27 && Push>=.27) || (Prev<.69 && Push>=.69))
-                Rattle("PlayerBoot",.45f,Push>.5?.83f:.93f);
-            if (Prev<1. && Push>=1.)
-            {
-                Braced=Slide>.5;
-                Cart->SetActorEnableCollision(true);
-                Rattle("Latch",.61f,.72f);
-            }
+            const int Right=G->Held.Contains(EKeys::D) || G->Held.Contains(EKeys::Right);
+            const int Left=G->Held.Contains(EKeys::A) || G->Held.Contains(EKeys::Left);
+            MoveBarricade(Dt,Right-Left);
+            if (!Rolling) return {};
         }
+        const double Settle=LetGo<0.?0.:Hold-LetGo;
+        Focus=Smooth(Hold,0.,Approach)*(1.-Smooth(Settle,.08,.40));
+        Weight=Smooth(Hold,Approach*.41,Approach)*(1.-Smooth(Settle,.04,.29));
         FVector Position=Stand();
         // Once the fingers have left the bar, step back to the lock so the
         // next E or B works without the player needing to line up again.
-        if (FirstSlide>.5)
-            Position=FMath::Lerp(Position,Origin+FVector(22.,152.,0.),Smooth(Hold,End+.25,End+.81));
+        if (Slide==0. && LetGo>=0.)
+            Position=FMath::Lerp(Position,Origin+FVector(22.,152.,0.),Smooth(Settle,.25,.81));
         // From an oblique approach, back out of the caster lane before moving sideways.
         const double Clear=Start.Y-Origin.Y<128.?.24:0.;
         if (Clear>0.)
@@ -117,8 +154,8 @@ FString FSecurityDoor::Operate(double Dt)
             Follow(Position,1.);
         }
         else Follow(Position,Smooth(Hold,0.,Approach));
-        if (Hold>=End+(FirstSlide>.5?.81:.40)) Release();
-        return {};
+        if (Settle>=(Slide==0.?.81:.40)) Release();
+        return Rolling?PushHint():FString();
     }
 
     const bool Pressing=G->Held.Contains(Mouse?EKeys::LeftMouseButton:EKeys::E);

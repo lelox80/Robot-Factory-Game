@@ -41,7 +41,7 @@ bool FRobot::AtPassage(double Dt,FVector2D Next,bool Pursuing)
     const double Side=ToDoor.Y>=0 ? 1. : -1.;
     const double Before=Heading;
     Heading+=FMath::Clamp(FMath::UnwindRadians(Side*UE_DOUBLE_PI*.5-Heading),-4.8*Dt,4.8*Dt);
-    const FVector2D Stand=Center-FVector2D(0,Side*(Passage->Barred() && Side<0 ? 141. : Range));
+    const FVector2D Stand=Center-FVector2D(0,Side*(Passage->Obstructed() && Side<0 ? 141. : Range));
     const FVector2D Offset=Stand-Position;
     if (Offset.Size()>2. && BlowTime<=0)
     {
@@ -57,7 +57,7 @@ bool FRobot::AtPassage(double Dt,FVector2D Next,bool Pursuing)
     if (!Pursuing)
     {
         BlowTime=0;
-        if (!Passage->Barred()) Passage->OpenForPatrol(Position);
+        if (!Passage->Obstructed()) Passage->OpenForPatrol(Position);
         else if (Patrol.Num())
         {
             // Stay on the near side of a barricade while patrolling.

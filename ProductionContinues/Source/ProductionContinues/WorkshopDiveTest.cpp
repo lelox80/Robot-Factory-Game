@@ -2,11 +2,35 @@
 #include "UnrealClient.h"
 
 #if !UE_BUILD_SHIPPING
+#include "AudioDevice.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
 void FWorkshop::TestDive(int Step)
 {
     static const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("DiveReel"));
-    if (Reel && Step%3==0 && Step>=15 && Step<=1380)
+    if (Reel && Step%2==1 && ((Step>=15 && Step<=1467) ||
+        (Step>=2121 && Step<=2397) || (Step>=2835 && Step<=3057)))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("SwimFrame-%04d"),Step),true,false);
+    // Explicit offline test only. Capture the game mixer, never a microphone
+    // or desktop audio. This permits checking the actual mix against frames.
+    if (FParse::Param(FCommandLine::Get(),TEXT("DiveMix")) && (Step==15 || Step==3060))
+    {
+        if (auto* Device=World->GetAudioDeviceRaw())
+        {
+            if (Step==15) Device->StartRecording(nullptr,69.f);
+            else
+            {
+                float Channels=0,Hz=0;
+                const auto& Data=Device->StopRecording(nullptr,Channels,Hz);
+                UE_LOG(LogTemp,Display,TEXT("DiveMix %d samples %d channels %d Hz"),Data.Num(),int(Channels),int(Hz));
+                const auto Bytes=MakeArrayView(reinterpret_cast<const uint8*>(Data.GetData()),int32(Data.Num()*sizeof(float)));
+                Expect(Data.Num()>0 && FFileHelper::SaveArrayToFile(Bytes,*(FPaths::ProjectSavedDir()/TEXT("DiveMix.f32"))),
+                       TEXT("mixer capture saved"));
+            }
+        }
+        else Expect(false,TEXT("audio device for dive mix"));
+    }
     auto Shot=[](const TCHAR* Name){
         if (!Reel && FParse::Param(FCommandLine::Get(),TEXT("FactoryShots")))
             FScreenshotRequest::RequestScreenshot(FString(TEXT("Dive-"))+Name,true,false);
@@ -49,6 +73,11 @@ void FWorkshop::TestDive(int Step)
     }
     if (Step==29) Expect(Worker.Value("torch")==TEXT("On"),TEXT("L illuminates the approach"));
     if (Between(30,165) && X<740.) Walk(-1.);
+    if (Step==104)
+    {
+        Expect(Flood.Spraying(),TEXT("walk-in splashes at the waterline"));
+        Shot(TEXT("Wade"));
+    }
     if (Step==170)
     {
         Expect(Swim.Active() && !Swim.Under() && X>700 && X<850 && Swim.Air()==1.,
@@ -108,9 +137,18 @@ void FWorkshop::TestDive(int Step)
             TEXT("space surfaces in the refuge"));
         Player->SetControlRotation({10,-143,0});
     }
+    if (Step==500) Shot(TEXT("BreakSurface"));
+    if (Step==506) Shot(TEXT("Sheet"));
+    if (Step==518)
+    {
+        Expect(Sense.Inhales==1 && Sense.LastBreath>.25 && Sense.Runoff>0. && Sense.HasVision(),
+            TEXT("the first long swim triggers a recovery breath and running water"));
+        Shot(TEXT("Rivulets"));
+    }
     if (Step==550) Shot(TEXT("Refuge"));
     if (Step==595)
     {
+        Expect(Sense.Runoff==0. && !Sense.HasVision() && Sense.Strokes>3,TEXT("water clears and swim strokes tracked"));
         Expect(Swim.Air()==1. && Swim.Speed()<1.,TEXT("the air pocket fully restores breath without drift"));
         Player->SetControlRotation({0,-108,0});
     }
@@ -160,66 +198,121 @@ void FWorkshop::TestDive(int Step)
     if (Step==1240)
     {
         Expect(!Swim.Under() && Swim.Active(),TEXT("breathe again beyond the offset tunnel"));
+        Expect(Sense.Inhales==2 && Sense.LastBreath>.72 && Sense.Runoff>0.,
+            TEXT("second passage ends with an urgent gasp and visible runoff"));
         Shot(TEXT("Exit"));
     }
     if (Between(1240,1320) && X<3930.) Held.Add(EKeys::W);
-    if (Between(1320,1370)) Held.Add(EKeys::SpaceBar);
-    if (Step==1360) Shot(TEXT("Landing"));
-    if (Step==1385)
+    if (Between(1320,1358)) Held.Add(EKeys::SpaceBar);
+    if (Step==1337)
+    {
+        Expect(Swim.Climbing() && Worker.Rig.Traverse.Hanging(),TEXT("catch west lip with ordinary ledge grip"));
+        Shot(TEXT("Catch"));
+    }
+    if (Step==1338) Pressed.Add(EKeys::SpaceBar);
+    if (Step==1344) Pressed.Add(EKeys::C);
+    if (Step==1364)
+    {
+        Expect(!Swim.Climbing() && Swim.Active() && Player->IsMoveInputIgnored(),
+            TEXT("C drops back into water even with a held rise key"));
+        Shot(TEXT("Drop"));
+    }
+    if (Between(1371,1385)) Held.Add(EKeys::SpaceBar);
+    if (Step==1371 || Step==1391 || Step==1399 || Step==1407 || Step==1415) Pressed.Add(EKeys::SpaceBar);
+    if (Step==1406) Shot(TEXT("PullUp"));
+    if (Step==1433) Shot(TEXT("Vault"));
+    if (Step==1465) Shot(TEXT("Landing"));
+    if (Step==1480)
     {
         Expect(!Swim.Active() && X>4040 && Movement->IsMovingOnGround() && !Player->IsMoveInputIgnored(),
             TEXT("space climbs out and restores normal walking on the west deck"));
+        Expect(Sense.Clutches==2 && Sense.Inhales==2,TEXT("two catches and two surface breaths"));
         Player->SetControlRotation({0,0,0});
         Action("bait");
     }
 
     // Return from the other bank. Let oxygen run out at rest against the floor.
-    if (Step==1395) Expect(Field.bHeld,TEXT("carry a throwable down to the western pool lip"));
-    if (Between(1396,1490)) Held.Add(EKeys::RightMouseButton);
-    if (Step==1399) Expect(Field.Visible>0,TEXT("aim preview active before entering the water"));
-    if (Between(1400,1490) && X>3760.) Walk(1.);
-    if (Step==1490) Expect(Swim.Active() && !Field.bHeld && Field.Visible==0,
+    if (Step==1490) Expect(Field.bHeld,TEXT("carry a throwable down to the western pool lip"));
+    if (Between(1491,1585)) Held.Add(EKeys::RightMouseButton);
+    if (Step==1494) Expect(Field.Visible>0,TEXT("aim preview active before entering the water"));
+    if (Between(1495,1585) && X>3760.) Walk(1.);
+    if (Step==1585) Expect(Swim.Active() && !Field.bHeld && Field.Visible==0,
         TEXT("water entry releases the carried object and hides its trajectory"));
-    if (Between(1490,1620)) Held.Add(EKeys::RightControl);
-    if (Step==1650)
+    if (Between(1585,1715)) Held.Add(EKeys::RightControl);
+    if (Step==1745)
     {
         Expect(Swim.Under() && P.Z-H>=-611 && P.Z-H<-604,TEXT("right Ctrl dives to the solid pool floor"));
         Rest=P;
     }
-    if (Step==2190)
+    if (Step==2285)
     {
         Expect(P.Equals(Rest,1.) && Swim.Air()<.2 && !Swim.Drowned(),TEXT("holding depth is stable at low air"));
+        Expect(Sense.Tunnel>.45 && Sense.Beats>=5 && Sense.HasVision(),TEXT("low air narrows peripheral vision with repeated heartbeats"));
+        if (FParse::Param(FCommandLine::Get(),TEXT("PoolAudioTest")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("Pool mix: %d samples, %d starts"),Sense.Loaded,Sense.Played);
+            Expect(Sense.Loaded==11 && Sense.Played>=18,TEXT("eleven private water samples loaded and mixer starts confirmed"));
+        }
         Shot(TEXT("LowAir"));
     }
-    if (Step==2370)
+    if (Step==2366) Shot(TEXT("Critical"));
+    if (Step==2465)
     {
         Expect(Swim.Drowned() && Swim.Air()==0. && HasDied(),TEXT("exhausted air latches blackout until retry"));
         Shot(TEXT("Blackout"));
     }
-    if (Step==2380) Pressed.Add(EKeys::R);
-    if (Step==2390)
+    if (Step==2475) Pressed.Add(EKeys::R);
+    if (Step==2485)
     {
         Expect(!Swim.Active() && !HasDied() && Swim.Air()==1. && FMath::Abs(X-250)<3 && FMath::Abs(Y)<3,
             TEXT("R restarts only the flood route with full air"));
         Expect(Systems.Second && !Player->IsMoveInputIgnored() && Worker.Value("torch")==TEXT("Off"),
             TEXT("retry preserves the selected CCTV feed and restores movement and lamp"));
+        Expect(!Sense.HasVision() && !Sense.Beats && Sense.Tunnel==0. && !Flood.Spraying(),TEXT("retry clears air distress and spray"));
         Shot(TEXT("Retry"));
     }
-    if (Step==2392) Pressed.Add(EKeys::C);
-    if (Between(2400,2540) && X<665.)
+    if (Step==2487) Pressed.Add(EKeys::C);
+    if (Between(2495,2635) && X<665.)
     {
         Held.Add(EKeys::W);
         if (!Swim.Active()) Pawn->AddMovementInput(FVector(-1,.27,0).GetSafeNormal(),1);
     }
-    if (Step==2540)
+    if (Step==2635)
         Expect(Swim.Active() && Y>35 && X>610 && CurrentGait()==Factory::EGait::Walk,
             TEXT("slow oblique entry clears the rounded lip and releases sneak"));
-    if (Between(2540,2580) && X>563.) Held.Add(EKeys::S);
-    if (Between(2580,2630)) Held.Add(EKeys::SpaceBar);
-    if (Step==2640)
+    if (Between(2635,2675) && X>563.) Held.Add(EKeys::S);
+    if (Step==2673) Player->SetControlRotation({0,0,0});
+    if (Between(2675,2706)) Held.Add(EKeys::SpaceBar);
+    if (Between(2677,2695)) Held.Add(EKeys::C);
+    if (Step==2710)
+        Expect(!Swim.Climbing() && Swim.Active() && Sense.Clutches==1,TEXT("early held C releases even during first grab"));
+    if (Between(2712,2740)) Held.Add(EKeys::SpaceBar);
+    if (Step==2712 || Step==2747 || Step==2755 || Step==2763 || Step==2771) Pressed.Add(EKeys::SpaceBar);
+    if (Step==2828)
     {
         Expect(X<460 && !Swim.Active() && Movement->IsMovingOnGround() && !Player->IsMoveInputIgnored(),
             TEXT("backstroke to the first lip and climb onto the east deck after retry"));
+        Action("serviceFlood");
+    }
+    if (Between(2835,2950) && X<850.) Walk(-1.);
+    if (Step==2858) Pressed.Add(EKeys::SpaceBar);
+    static int SplashFrame;
+    if (Step==2835) SplashFrame=-1;
+    if (Step>2858 && Sense.Impact>0.)
+    {
+        SplashFrame=Step;
+        UE_LOG(LogTemp,Display,TEXT("Pool entry %.3f frame %d"),Sense.Impact,Step);
+        Expect(Sense.Impact>.6 && Flood.Spraying(),TEXT("jump velocity triggers a heavy splash"));
+    }
+    if (Step==SplashFrame+12 && SplashFrame>0) Shot(TEXT("Impact"));
+    if (Step==SplashFrame+17 && SplashFrame>0) Shot(TEXT("Splash"));
+    if (Step==2980)
+        Expect(Swim.Active() && !Swim.Under() && SplashFrame>0 && !Flood.Spraying(),TEXT("spray settles after jumping into the basin"));
+    if (Between(2980,3006)) Held.Add(EKeys::C);
+    if (Between(3008,3050)) Held.Add(EKeys::SpaceBar);
+    if (Step==3060)
+    {
+        Expect(Sense.Inhales==1 && Sense.LastBreath<.20 && !Sense.Beats,TEXT("short dip gets a quiet breath and no distress"));
         FinishTest();
     }
 }

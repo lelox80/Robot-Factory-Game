@@ -29,15 +29,23 @@ bool FSecurityDoor::AimingAtCabinet() const
         FCollisionQueryParams(SCENE_QUERY_STAT(ShoulderCabinet),false,G->Pawn)) && Hit.GetActor()==Cart;
 }
 
+double FSecurityDoor::PushSide() const
+{
+    // At either parking stop the only available push is back toward the door.
+    // Everywhere else brace on the side the operator approached.
+    if (Slide==0.) return -ParkingSide;
+    return G->Pawn->GetActorLocation().X<CabinetBase(Slide).X ? 1. : -1.;
+}
+
 FString FSecurityDoor::ShoulderMove(double Dt)
 {
     using Factory::Smooth;
     const double Old=Hold;
     Hold+=Dt;
-    const double Dir=PushSide();
-    const double Begin=Approach+.41, End=Begin+2.18;
+    const double Dir=ShoulderDirection;
+    const double Begin=Approach+.41;
     const double Align=Approach-.38;
-    const FVector Plant=CabinetBase(FirstSlide)+FVector(-Dir*94.,6.,0.);
+    const FVector Plant=CabinetBase(Slide)+FVector(-Dir*94.,6.,0.);
     // Cross in front, then step into the gap on the pushing side. On reversal
     // change shoulders by walking around the case, never through it.
     if (Hold<=Begin)
@@ -57,49 +65,33 @@ FString FSecurityDoor::ShoulderMove(double Dt)
         }
         Rattle("PlayerCloth",.62f,.81f);
     }
-    Weight=Smooth(Hold,Align+.04,Approach+.21)*(1.-Smooth(Hold,End+.16,End+.50));
-    Focus=Smooth(Hold,.0,Approach+.12)*(1.-Smooth(Hold,End+.19,End+.97));
-    Latch=Smooth(Hold,Approach+.03,Begin+.08)*(1.-Smooth(Hold,End,End+.27));
-    if (Old<Begin && Hold>=Begin)
+    if (Hold>=Begin && LetGo<0.)
     {
-        Destination=1.-FirstSlide;
-        Rattle("Metall_Gehen_2",.69f,.5f);
+        const bool Forward=G->Held.Contains(EKeys::W) || G->Held.Contains(EKeys::Up);
+        MoveBarricade(Dt,Forward?Dir:0.);
+        if (!Rolling) return {};
     }
-    if (Hold<Begin) return {};
-    const double Prev=Push;
-    Push=FMath::Clamp((Hold-Begin)/2.18,0.,1.);
-    // Three efforts. The cabinet loses speed between each pair of foot plants.
-    const double Travel=Push-.037*FMath::Sin(6.*UE_DOUBLE_PI*Push);
-    Slide=FMath::Lerp(FirstSlide,Destination,Travel);
-    if (Push>=1.) Slide=Destination;
-    Transform();
-    for (double Beat:{.12,.45,.78})
-        if (Prev<Beat && Push>=Beat)
-        {
-            Rattle("PlayerBoot",.57f,.83f);
-            Rattle("Metall_Gehen_1",.43f,.52f+Beat*.14f);
-        }
-    if (Prev<1. && Push>=1.)
-    {
-        Braced=Slide>.5;
-        Rattle("Latch",.74f,.60f);
-    }
+    const double Settle=LetGo<0.?0.:Hold-LetGo;
+    Weight=Smooth(Hold,Align+.04,Approach+.21)*(1.-Smooth(Settle,.16,.50));
+    Focus=Smooth(Hold,.0,Approach+.12)*(1.-Smooth(Settle,.19,.97));
+    Latch=Smooth(Hold,Approach+.03,Begin+.08)*(1.-Smooth(Settle,0.,.27));
+    if (Hold<Begin) return PushHint();
     // Back out before returning to the lock, leaving both interactions reachable.
     FVector Point=CabinetBase(Slide)+FVector(-Dir*94.,6.,0.);
-    Point.Y=FMath::Lerp(Point.Y,Origin.Y+176.,Smooth(Hold,End+.38,End+.83));
-    Point.X=FMath::Lerp(Point.X,Origin.X+34.,Smooth(Hold,End+.82,End+1.24));
+    Point.Y=FMath::Lerp(Point.Y,Origin.Y+176.,Smooth(Settle,.38,.83));
+    Point.X=FMath::Lerp(Point.X,Origin.X+34.,Smooth(Settle,.82,1.24));
     Follow(Point,1.);
-    if (Hold>=End+1.27)
+    if (Settle>=1.27)
     {
         InitialView=FRotator(-14,-101,0);
         Release();
     }
-    return {};
+    return Rolling?PushHint():FString();
 }
 
 void FSecurityDoor::PoseShoulder()
 {
-    const double Dir=PushSide();
+    const double Dir=ShoulderDirection;
     const FVector Base=CabinetBase(Slide);
     const double Step=FMath::Sin(6.*UE_DOUBLE_PI*Push);
     const double Drive=Latch*(.94+.06*FMath::Cos(6.*UE_DOUBLE_PI*Push));
@@ -112,7 +104,7 @@ void FSecurityDoor::PoseShoulder()
     FRotator Aim=(Look-Eye-Lean).Rotation();
     Aim.Roll=Dir*Drive*(7.+1.55*Step);
     const FRotator Return=FRotator(-14,-101,0);
-    const FRotator From=Push>=1.?Return:InitialView;
+    const FRotator From=LetGo>=0.?Return:InitialView;
     const FRotator View=FQuat::Slerp(From.Quaternion(),Aim.Quaternion(),Focus).Rotator();
     G->Player->SetControlRotation(View);
     G->Camera->AddAdditiveOffset(FTransform(FQuat::Identity,View.UnrotateVector(Lean)),0.);

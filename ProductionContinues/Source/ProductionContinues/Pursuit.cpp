@@ -255,7 +255,7 @@ void FRobot::Advance(double Dt, bool Concealed)
                 Pause += Dt;
                 if (Previous < .64 && Pause >= .64)
                     UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds["Latch"],
-                        Slot.Center.GetLocation() + FVector(0,0,120), .85f, .73f);
+                        Slot.Center.GetLocation() + FVector(0,0,120), .85f*ListenerGain, .73f);
                 Hiding->Inspect(SearchLocker, Smooth(Pause, .64, .98) - Smooth(Pause, 2., 2.65));
                 if (Pause >= .98 && Hiding->bHidden && Hiding->Locker == SearchLocker)
                 {
@@ -331,7 +331,7 @@ void FRobot::MoveRig(double Dt, double Moved, double OldHeading, bool Changed)
             continue;
         FName Name = Indexed(bWalking ? TEXT("Metall_Gehen_") : TEXT("Metall_Rennen_"), StepIndex++ % 4 + 1);
         UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], FVector(Position, Floor + 12),
-                                              bWalking ? .45f : .72f);
+                                              (bWalking ? .45f : .72f)*ListenerGain);
     }
     int Level = FMath::RoundHalfToEven(Blend * 5);
     if (!Changed && Moved == 0 && OldHeading == Heading && OldLevel == Level && (bControlled || (Age > 0 && Phase > 0)))

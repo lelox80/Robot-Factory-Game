@@ -2,11 +2,11 @@
 
 ## Flooded pump works
 
-In Workshop press **F1**, then **Tab** to reach the [diving route](Docs/WorkshopAccess.md#tab--flooded-pump-works), or start with `-FloodStart`. Toggle the light with **L**. Swim with **WASD**, dive with **C / Ctrl**, rise or climb out with **Space**, and hold **Shift** for faster strokes. Surface in the middle shaft to catch your breath. Try **right click** underwater.
+In Workshop press **F1**, then **Tab** to reach the [diving route](Docs/WorkshopAccess.md#tab--flooded-pump-works), or start with `-FloodStart`. Toggle the light with **L**. Swim with **WASD**, dive with **C / Ctrl**, rise with **Space**, face a ledge and tap **Space** to pull up, and hold **Shift** for faster strokes. Surface in the middle shaft to catch your breath. Try **right click** underwater.
 
 ## Workshop service wing
 
-In Workshop press **F1**, then **D** to try the door and tool cart, **F10** to shoulder a tall cabinet left or right with **A / D + B** and push it back with **B**, **A** to watch the guard break through the barricade, **S** to recover a damaged unit's memory or **W** to reach the screwdriver. Tap **E** or **left click** to swing the door, or hold and use **W/S**. Hold **Shift** while crawling for a faster, louder pace. Try **F1 → Insert** for the new CRT camera keyboard. The card reader and the robot control desk are independent. See the [service wing playtest](Docs/WorkshopAccess.md) for controls, location and reset.
+In Workshop press **F1**, then **D** to try the door and tool cart, **F10** to try a tall cabinet, **A** to watch the guard break through the barricade, **S** to recover a damaged unit's memory or **W** to reach the screwdriver. Grab a barricade with **E**, **left click** or **B**. Hold **A / D** to move the cart, or brace against the cabinet from either side and hold **W**. Tap **E** or **left click** on the handle to swing the door, or hold and use **W/S**. Hold **Shift** while crawling for a faster, louder pace. Try **F1 → Insert** for the new CRT camera keyboard. The card reader and the robot control desk are independent. See the [service wing playtest](Docs/WorkshopAccess.md) for controls, location and reset.
 
 ## Workshop systems
 

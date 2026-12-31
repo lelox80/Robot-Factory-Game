@@ -27,13 +27,14 @@ double FTraversal::Weight() const
 bool FTraversal::Clear(FFactoryGame &Game, FVector From, FVector To) const
 {
     FCollisionQueryParams Query(NAME_None,false,Game.Pawn);
-    // Only the measured support is handled by the authored body path.
-    if (Support.IsValid()) Query.AddIgnoredComponent(Support.Get());
+    // On dry land the body folds around the measured support. The swim
+    // pull-up clears the bank with the entire standing capsule.
+    if (!WaterStart && Support.IsValid()) Query.AddIgnoredComponent(Support.Get());
     auto Shape = FCollisionShape::MakeCapsule(Game.Pawn->GetSimpleCollisionRadius(),Half);
     return !Game.World->SweepTestByChannel(From,To,FQuat::Identity,ECC_Pawn,Shape,Query);
 }
 
-bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running)
+bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running, bool FromWater)
 {
     auto *Pawn = Game.Pawn;
     FCollisionQueryParams Params(NAME_None,false,Pawn);
@@ -45,11 +46,15 @@ bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running)
     View = Game.Player->GetControlRotation().GetNormalized();
     FVector Aim = FRotator(0,View.Yaw,0).Vector();
     FHitResult Floor, Front, Top;
-    if (!Trace(Floor,StartPos,StartPos-Up*(Half+12))) return false;
-    FVector Foot = Floor.ImpactPoint;
+    if (!FromWater && !Trace(Floor,StartPos,StartPos-Up*(Half+12))) return false;
+    const FVector Foot = FromWater ? StartPos-Up*Half : Floor.ImpactPoint;
     const FVector Probe = Foot+Up*(JumpHeight+.1);
     if (!Trace(Front,Probe,Probe+Aim*(Running ? 164 : 103))) return false;
-    if (Front.GetActor() && Front.GetActor()->ActorHasTag("NoTraversal")) return false;
+    if (FromWater)
+    {
+        if (!Front.GetActor() || !Front.GetActor()->ActorHasTag("WaterExit")) return false;
+    }
+    else if (Front.GetActor() && Front.GetActor()->ActorHasTag("NoTraversal")) return false;
     Forward = -Front.ImpactNormal.GetSafeNormal2D();
     if (FMath::Abs(Front.ImpactNormal.Z)>.14 || (Forward|Aim)<.80) return false;
     // Project the capsule onto the face so an angled approach does not drift along it.
@@ -76,12 +81,12 @@ bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running)
     {
         if (!Supported(75,0) || !Supported(44,30) || !Supported(44,-30)) return false;
         EndPos = Edge+Forward*45+Up*(Half+2);
-        Choice = Height>LowLimit ? ETraverse::PullUp : ETraverse::StepUp;
+        Choice = FromWater || Height>LowLimit ? ETraverse::PullUp : ETraverse::StepUp;
         Duration = Choice==ETraverse::PullUp ? 1.32+.003*(Height-LowLimit) : .81;
     }
     else
     {
-        if (!Running || Height>LowLimit) return false;
+        if (FromWater || !Running || Height>LowLimit) return false;
         FHitResult Far, Landing;
         if (!Trace(Far,Face+Forward*46+Up*(Height-4),Face+Up*(Height-4)) ||
             Far.GetComponent()!=Front.GetComponent() || (Far.ImpactNormal|Forward)<.9) return false;
@@ -96,6 +101,7 @@ bool FTraversal::Start(FFactoryGame &Game, double JumpHeight, bool Running)
     auto Capsule = FCollisionShape::MakeCapsule(Pawn->GetSimpleCollisionRadius(),Half);
     if (Game.World->OverlapBlockingTestByChannel(EndPos,FQuat::Identity,ECC_Pawn,Capsule,Params)) return false;
     Kind=Choice;
+    WaterStart=FromWater;
     // Keep the real capsule clear of the support when gravity takes over.
     GripDistance=FMath::Max(31.,Pawn->GetSimpleCollisionRadius()+3.);
     Support=Front.GetComponent();
@@ -140,10 +146,12 @@ FVector FTraversal::Sample(double T) const
     }
     const FVector Grip = Edge-Forward*GripDistance;
     FVector P=FMath::Lerp(StartPos,Grip,Smooth(T,0,.19));
-    P=FMath::Lerp(P,EndPos,Smooth(T,.52,1));
+    P=FMath::Lerp(P,EndPos,Smooth(T,WaterStart?.70:.52,1));
     const double Hang=FMath::Max(StartPos.Z+4,Edge.Z-87);
+    const double Lift=WaterStart ? Smooth(T,Catch,.74) :
+        .61*Smooth(T,Catch,.72)+.39*Smooth(T,.66,1);
     P.Z=FMath::Lerp(StartPos.Z,Hang+7,Smooth(T,0,.17))-7*Smooth(T,.17,Catch)
-        +(EndPos.Z-Hang)*(.61*Smooth(T,Catch,.72)+.39*Smooth(T,.66,1));
+        +(EndPos.Z-Hang)*Lift;
     return P;
 }
 
@@ -153,7 +161,7 @@ void FTraversal::AdvanceGrip(FFactoryGame &Game,double Dt)
     if (Hanging())
     {
         IdleTime+=Dt;
-        if (Game.Hit(EKeys::C))
+        if (Game.Hit(EKeys::C) || (WaterStart && Game.Held.Contains(EKeys::C)))
             Dropping=true;
         else if (Game.Hit(EKeys::SpaceBar))
         {
@@ -212,11 +220,14 @@ void FTraversal::Stop(FFactoryGame &Game,bool Aborted)
     Game.Player->SetControlRotation(View);
     Game.Player->SetIgnoreLookInput(false);
     Game.Player->SetIgnoreMoveInput(false);
-    const bool Falling=!Aborted && Slip>0;
-    Game.Movement->SetMovementMode(Falling ? MOVE_Falling : MOVE_Walking);
+    const bool BackInWater=WaterStart && (Aborted || Dropping || Slip>0);
+    const bool Falling=!BackInWater && !Aborted && Slip>0;
+    // The swimmer still owns the original move lock on release. Keep
+    // gravity off and let swimming resume without a dry landing sound.
+    if (!BackInWater) Game.Movement->SetMovementMode(Falling ? MOVE_Falling : MOVE_Walking);
     if (Falling)
         Game.Movement->Velocity=-Forward*86.-Up*125.;
-    else if (!Aborted)
+    else if (!Aborted && !BackInWater)
     {
         if (Kind==ETraverse::Vault) Game.Movement->Velocity=Forward*Speed;
         Game.Sound("PlayerBoot",.63f,.91f);

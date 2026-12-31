@@ -5,8 +5,6 @@
 #include "Engine/PointLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "MeshDescription.h"
-#include "StaticMeshAttributes.h"
 
 namespace
 {
@@ -34,11 +32,12 @@ void Light(FFactoryGame& Game,FVector At,FLinearColor Tint,float Range,float Pow
 }
 
 // Structural collision is independent of cladding ribs, painted seams and pipe flanges.
-void Solid(FFactoryGame& Game,FVector At,FVector Size)
+AActor* Solid(FFactoryGame& Game,FVector At,FVector Size)
 {
     auto* A=Lab::Box(Game,At,Size,{},nullptr,true);
     A->Tags.Add("NoTraversal");
     A->SetActorHiddenInGame(true);
+    return A;
 }
 
 void Deck(FFactoryGame& Game,double A,double B,double Z,bool Ceiling)
@@ -80,7 +79,7 @@ void Landing(FFactoryGame& Game,bool Exit)
     const double Edge=Exit?4000:500;
     const double Mid=Exit?3625:800;
     const double S=Exit?-1.:1.;
-    Solid(Game,P(Exit?4250:250,0,-310),{500,960,620});
+    Solid(Game,P(Exit?4250:250,0,-310),{500,960,620})->Tags.Add("WaterExit");
     Deck(Game,Exit?4000:0,Exit?4500:500,0,false);
     Deck(Game,Start,Mid,550,true);
     Deck(Game,Mid,End,550,true);
@@ -206,41 +205,12 @@ enum class EWaterPart { Film, Reflection, Drip };
 UStaticMesh* WaterMesh(FFactoryGame& Game,EWaterPart Part)
 {
     const bool Trail=Part==EWaterPart::Reflection;
-    auto* Result=NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
-    FMeshDescription Mesh;
-    FStaticMeshAttributes Attr(Mesh);
-    Attr.Register();
-    auto UVs=Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(1);
-    auto Positions=Attr.GetVertexPositions();
-    auto Normals=Attr.GetVertexInstanceNormals();
-    auto Tangents=Attr.GetVertexInstanceTangents();
-    auto Signs=Attr.GetVertexInstanceBinormalSigns();
-    const auto Group=Mesh.CreatePolygonGroup();
-    const FName Slot(TEXT("Current"));
-    Attr.GetPolygonGroupMaterialSlotNames()[Group]=Slot;
+    TArray<FWaterQuad> Quads;
     auto* Finish=Game.Asset<UMaterialInterface>(Part==EWaterPart::Film?TEXT("/Game/Lens/M_PumpWater"):
         TEXT("/Game/Arrival/Works/M_Spatter"));
-    Result->GetStaticMaterials().Emplace_GetRef(Finish,Slot).UVChannelData=FMeshUVChannelInfo(120.f);
     auto Ripple=[&](FVector Mid,FVector U,FVector V)
     {
-        FVertexInstanceID Corner[4];
-        int Index=0;
-        for (FVector Point:{Mid-U-V,Mid-U+V,Mid+U+V,Mid+U-V})
-        {
-            const auto Node=Mesh.CreateVertex();
-            Positions[Node]=FVector3f(Point);
-            const auto I=Mesh.CreateVertexInstance(Node);
-            Corner[Index++]=I;
-            Normals[I]=FVector3f(0,0,1);
-            Tangents[I]=FVector3f(1,0,0);
-            Signs[I]=1.f;
-            UVs.Set(I,0,FVector2f(Point.X/120.,Point.Y/120.));
-        }
-        FVertexInstanceID First[]={Corner[0],Corner[1],Corner[2]};
-        FVertexInstanceID Last[]={Corner[0],Corner[2],Corner[3]};
-        Mesh.CreateTriangle(Group,First);
-        Mesh.CreateTriangle(Group,Last);
+        Quads.Add(FWaterQuad{Mid,U,V});
     };
     // The thin sheet slides a few centimetres within the side walls. Short,
     // staggered crests break the specular streak into low-resolution facets.
@@ -269,11 +239,7 @@ UStaticMesh* WaterMesh(FFactoryGame& Game,EWaterPart Part)
         const FVector At(X*(Trail?92.:289.),Y*(Trail?43.:455.),Noise.FRandRange(.1f,.72f));
         Ripple(At,{Noise.FRandRange(.5f,1.8f),0,0},{Tilt*Half*.14,Half,.08});
     }
-    UStaticMesh::FBuildMeshDescriptionsParams Params;
-    Params.bFastBuild=true;
-    Params.bMarkPackageDirty=false;
-    Params.bCommitMeshDescription=false;
-    return Result->BuildFromMeshDescriptions({&Mesh},Params)?Result:nullptr;
+    return BuildWaterMesh(Finish,Quads);
 }
 }
 
@@ -308,6 +274,7 @@ void FFloodHall::Setup(FFactoryGame& Game)
     auto* Sheet=FApp::CanEverRender()?WaterMesh(Game,EWaterPart::Film):nullptr;
     auto* Trail=FApp::CanEverRender()?WaterMesh(Game,EWaterPart::Reflection):nullptr;
     auto* Rings=FApp::CanEverRender()?WaterMesh(Game,EWaterPart::Drip):nullptr;
+    Spray.Setup(Game,Rings);
     for (double X:{800.,2065.,3625.})
     {
         const bool Warm=X==2065;
@@ -354,8 +321,9 @@ void FFloodHall::Setup(FFactoryGame& Game)
     }
 }
 
-void FFloodHall::Tick(double Time,bool Under)
+void FFloodHall::Tick(double Time,bool Under,double Impact)
 {
+    Spray.Tick(*G,Time,Under,Impact);
     for (const FPool& Pool:Pools)
     {
         const FVector Eye=G->Eye-Pool.Centre;

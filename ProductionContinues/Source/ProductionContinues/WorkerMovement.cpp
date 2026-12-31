@@ -96,7 +96,7 @@ void FWorkerMovement::Update(double Dt, bool Concealed, bool Drill)
         UpdateGripEnergy(Dt);
         Rig.Traverse.Tick(*G, Dt);
         G->NoiseRadius = Rig.Traverse.Hanging() && !G->Hit(EKeys::SpaceBar) ? 0 : 550;
-        if (!Rig.Traverse.Active() && !G->Movement->IsFalling()) Landing = .24;
+        if (!Rig.Traverse.Active() && G->Movement->IsMovingOnGround()) Landing = .24;
         return;
     }
     if (G->Hit(EKeys::V) && !Concealed) Action("orbit");
@@ -114,27 +114,37 @@ void FWorkerMovement::Update(double Dt, bool Concealed, bool Drill)
     }
     DownSpeed = Move->IsFalling() ? -Move->Velocity.Z : 0.;
     if (Landing > 0) G->NoiseRadius = FMath::Max(1000., G->NoiseRadius);
-    if (!Ground || G->bOpen || Drill || G->bExhausted || !G->Hit(EKeys::SpaceBar) ||
+    if (!Ground || G->bOpen || Drill || !G->Hit(EKeys::SpaceBar) ||
         G->Player->IsMoveInputIgnored() || G->Hit(EKeys::E) || G->Held.Contains(EKeys::C) ||
         (G->CurrentGait() != EGait::Walk && G->CurrentGait() != EGait::Sprint)) return;
-    if (G->Meter.IsValid())
+    TryJump(false);
+}
+bool FWorkerMovement::TryJump(bool FromWater)
+{
+    if (!G || G->bExhausted || Rig.Traverse.Active()) return false;
+    const double Cost = G->SprintCapacity * .12;
+    void *Data = G->Meter.IsValid() ? G->Meter->ContainerPtrToValuePtr<void>(G->Pawn) : nullptr;
+    const double Energy = Data ? G->Meter->GetFloatingPointPropertyValue(Data) : 0.;
+    if (Data && Energy < Cost) return false;
+    const bool Run = !FromWater && G->CurrentGait()==EGait::Sprint && G->Time<=RunUntil;
+    const bool Climb = !G->Field.Busy() && Rig.Ready() && Rig.Traverse.Start(*G,JumpHeight,Run,FromWater);
+    // At the surface, Space also means rise. A missed grab must cost
+    // nothing and must never launch a swimmer into the air.
+    if (FromWater && !Climb) return false;
+    if (Data)
     {
-        void *Data = G->Meter->ContainerPtrToValuePtr<void>(G->Pawn);
-        double Energy = G->Meter->GetFloatingPointPropertyValue(Data);
-        const double Cost = G->SprintCapacity * .12;
-        if (Energy < Cost) return;
         GripEnergy=Energy-Cost;
         G->Meter->SetFloatingPointPropertyValue(Data, GripEnergy);
     }
-    bool Run = G->CurrentGait()==EGait::Sprint && G->Time<=RunUntil;
-    if (!G->Field.Busy() && Rig.Ready() && Rig.Traverse.Start(*G,JumpHeight,Run))
+    if (Climb)
     {
         Landing = 0;
-        return;
+        return true;
     }
     // The inherited horror pawn disables native jump input. Keep Space owned by the active scenario.
-    G->Pawn->LaunchCharacter(FVector(0,0,FMath::Sqrt(2 * FMath::Abs(Move->GetGravityZ()) * JumpHeight)),false,true);
+    G->Pawn->LaunchCharacter(FVector(0,0,FMath::Sqrt(2 * FMath::Abs(G->Movement->GetGravityZ()) * JumpHeight)),false,true);
     G->Sound("PlayerCloth", .38f);
+    return true;
 }
 void FWorkerMovement::Animate(double Dt, bool Concealed)
 {

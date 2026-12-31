@@ -212,7 +212,7 @@ FTransform FRobot::SensorTransform() const
 
 void FRobot::Sound(FName Name, double Volume, double Pitch)
 {
-    UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], Hinge.TransformPosition({68,12,150}), Volume, Pitch);
+    UGameplayStatics::PlaySoundAtLocation(Game->World, Game->Sounds[Name], Hinge.TransformPosition({68,12,150}), Volume*ListenerGain, Pitch);
 }
 void FRobot::Update(double Dt, bool Replay, bool Concealed)
 {

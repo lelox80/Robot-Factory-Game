@@ -203,8 +203,8 @@ void FSecurityDoor::Reset()
     if (!G) return;
     Release();
     SelectBarricade(false);
-    Angle=Goal=Grip=Slide=Destination=Kick=Hold=0;
-    Braced=Ruined=false;
+    Angle=Goal=Grip=Slide=Kick=Hold=0;
+    Ruined=false;
     LastHeld=-100.;
     Damage=0;
     Leaf->SetActorEnableCollision(true);
@@ -220,8 +220,7 @@ void FSecurityDoor::Jump(bool Barricaded,bool Tall)
     if (Tall) SelectBarricade(true);
     if (Barricaded)
     {
-        Slide=Destination=1.;
-        Braced=true;
+        Slide=1.;
         Transform();
     }
     if (Tall)
@@ -281,7 +280,7 @@ bool FSecurityDoor::Intersects(FVector2D From,FVector2D To,double Radius) const
 
 void FSecurityDoor::OpenForPatrol(FVector2D From)
 {
-    if (!G || Ruined || Braced || Slide>0 || Busy() || FMath::Abs(Goal)>=OpenAngle) return;
+    if (!G || Ruined || Obstructed() || Busy() || FMath::Abs(Goal)>=OpenAngle) return;
     Swing=Angle!=0 ? FMath::Sign(Angle) : From.Y<Origin.Y?1.:-1.;
     Goal=Swing*OpenAngle;
     Rattle("Latch",.22f);
@@ -291,8 +290,6 @@ void FSecurityDoor::BreakFree()
 {
     Release();
     Ruined=true;
-    Braced=false;
-    Destination=0;
     Goal=OpenAngle*ImpactSide;
     Leaf->SetActorEnableCollision(false);
     if (Slide>0) Cart->SetActorEnableCollision(false);
@@ -307,42 +304,34 @@ bool FSecurityDoor::Strike(FVector2D From)
     ++Damage;
     Rattle(Factory::Indexed(TEXT("Hammer_"),FMath::Min(4,Damage)),.92f,1.08f-Damage*.075f);
     if (Damage<=4) Tear[Damage-1].Show(true);
-    if (Damage>=(Braced?5:3)) BreakFree();
+    if (Damage>=(Barred()?5:3)) BreakFree();
     Transform();
     return Ruined;
 }
 
 void FSecurityDoor::Animate(double Dt)
 {
+    // A breach may send the case back through the operator's stance. Wait for
+    // the final parked transform, then keep checking even after the door stops.
+    if (Ruined && Slide==0. && Kick==0. && !Cart->GetActorEnableCollision())
+    {
+        const FVector Local=Cart->GetActorTransform().InverseTransformPositionNoScale(G->Pawn->GetActorLocation());
+        const double X=TallCabinet?49.:40.5, Y=TallCabinet?27.:28.5;
+        const FVector2D Gap(Local.X-FMath::Clamp(Local.X,-X,X),Local.Y-FMath::Clamp(Local.Y,-Y,Y));
+        if (Gap.Size()>G->Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius()+2.)
+            Cart->SetActorEnableCollision(true);
+    }
     const double GripTarget=Grabbing ? Latch : (Goal!=Angle && !Ruined ? 1.:0.);
-    if (Kick==0 && Angle==Goal && Grip==GripTarget && Slide==Destination) return;
+    if (Kick==0 && Angle==Goal && Grip==GripTarget && !(Ruined && Slide>0.)) return;
     Grip=FMath::FInterpConstantTo(Grip,GripTarget,Dt,11.);
     Kick=FMath::Max(0.,Kick-2.6*Dt);
     const FVector Body=G->Pawn->GetActorLocation()-Origin-Pivot;
     const double Radius=G->Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius()+5.;
-    if (Slide!=Destination && !Rolling)
+    // Only the impact of a breach can move an unattended barricade.
+    if (Ruined && Slide>0.)
     {
-        const double NextSlide=FMath::FInterpConstantTo(Slide,Destination,Dt,Ruined?2.9:.95);
-        // Walking into the rolling cabinet pauses its travel until the player steps clear.
-        auto Distance=[&](double T)
-        {
-            if (TallCabinet)
-            {
-                const FVector P=Body+Origin+Pivot-CabinetBase(T);
-                return FVector2D(P.X-FMath::Clamp(P.X,-49.,49.),P.Y-FMath::Clamp(P.Y,-27.,27.)).Size();
-            }
-            const double X=Body.X+Pivot.X-165.*(1.-Factory::Smooth(T));
-            const double Y=Body.Y-56.;
-            return FVector2D(X-FMath::Clamp(X,-43.,43.),Y-FMath::Clamp(Y,-30.,30.)).Size();
-        };
-        if (Ruined || Distance(NextSlide)>=Radius || Distance(NextSlide)>=Distance(Slide))
-            Slide=NextSlide;
-        if (Slide==Destination)
-        {
-            Braced=Slide>0;
-            Cart->SetActorEnableCollision(true);
-            Rattle("Latch",.52f,.68f);
-        }
+        Slide=FMath::FInterpConstantTo(Slide,0.,Dt,2.9);
+        if (Slide==0.) Rattle("Latch",.52f,.68f);
     }
     auto Clearance=[&](double A)
     {
@@ -440,7 +429,6 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
     const FVector Local=G->Pawn->GetActorLocation()-Origin;
     const bool Inside=Local.Y>0;
     const bool Closed=Angle==0 && Goal==0;
-    if (Slide!=Destination) return TallCabinet?TEXT("Moving cabinet"):TEXT("Moving cart");
     if (OnCase && !Closed) return TEXT("Close the door first");
     if (Closed && Inside)
     {
@@ -448,20 +436,14 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         if (G->Hit(EKeys::B) || UseCase)
         {
             if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to push");
-            if (Braced && Damage>=3) { BreakFree(); return {}; }
-            if (TallCabinet && Braced)
-            {
-                const bool Left=G->Held.Contains(EKeys::A) || G->Held.Contains(EKeys::Left);
-                const bool Right=G->Held.Contains(EKeys::D) || G->Held.Contains(EKeys::Right);
-                ParkingSide=Left && !Right ? -1. : 1.;
-            }
             BeginAction(true);
-            return {};
+            return PushHint();
         }
         if (OnCase)
         {
-            if (TallCabinet && Braced) return TEXT("A + B  Push left    D + B  Push right    E  Push");
-            return Braced ? TEXT("E / Click / B  Move aside") : TEXT("E / Click / B  Barricade");
+            if (TallCabinet) return PushSide()>0. ? TEXT("E / Click / B  Brace to push right    Hold W") :
+                                                    TEXT("E / Click / B  Brace to push left    Hold W");
+            return TEXT("E / Click / B  Grip cart    Hold A / D to roll");
         }
     }
     if (Closed && G->Held.Contains(EKeys::RightMouseButton))
@@ -469,8 +451,13 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         Engage(true);
         return {};
     }
-    if (Braced && TallCabinet && Inside) return TEXT("A + B  Push left    D + B  Push right    RMB  Peek");
-    if (Braced) return Inside?TEXT("B  Clear   RMB  Peek"):TEXT("Blocked   RMB  Peek");
+    if (Obstructed())
+    {
+        if (!Inside) return TEXT("Blocked   RMB  Peek");
+        if (TallCabinet) return PushSide()>0. ? TEXT("B  Brace to push right    W  Push    RMB  Peek") :
+                                                TEXT("B  Brace to push left    W  Push    RMB  Peek");
+        return TEXT("B  Grip cart    A / D  Roll    RMB  Peek");
+    }
     if (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton))
     {
         if (!G->Movement->IsMovingOnGround() || Local.Z<48.) return TEXT("Stand or crouch to reach the handle");
@@ -478,6 +465,6 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         return TEXT("Hold and use W / S");
     }
     if (!Closed) return TEXT("E or LMB  Close    Hold + W / S  Ease");
-    return Inside?TEXT("E or LMB  Open    Hold + W / S  Ease    RMB  Peek    B  Barricade"):
+    return Inside?TEXT("E or LMB  Open    Hold + W / S  Ease    RMB  Peek    B  Brace"):
                   TEXT("E or LMB  Open    Hold + W / S  Ease    RMB  Peek");
 }
