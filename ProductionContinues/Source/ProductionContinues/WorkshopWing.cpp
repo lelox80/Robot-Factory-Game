@@ -76,7 +76,17 @@ void FWorkshop::BuildServiceWing()
     // Same construction kit, plinth and finish as the adjacent maintenance hall.
     Solid({-2440,3700,-12},{1780,1400,24});
     Solid({-2440,3700,584},{1780,1400,34});
-    Solid({-3330,3700,290},{20,1400,580});
+    // Continue the service wing through the west wall to the pump works.
+    Solid({-3330,3197.5,290},{20,415,580});
+    Solid({-3330,4060,290},{20,710,580});
+    Solid({-3330,3555,435},{20,300,290});
+    Face({-3330,3197.5,290},{22,415,580},Steel);
+    Face({-3330,4060,290},{22,710,580},Steel);
+    Face({-3330,3555,435},{22,300,290},Iron);
+    for (double Y:{3395.,3715.}) Face({-3330,Y,145},{59,21,290},Iron);
+    Face({-3330,3555,293},{60,350,14},Iron);
+    Lab::Box(*this,{-3330,3555,282},{43,150,6},{},TEXT("/Game/Factory/M_Filament"));
+    Light({-3380,3555,218},390,4.2f,{.42f,.76f,.81f});
     Solid({-2440,2990,290},{1780,20,580});
     Solid({-2440,4410,290},{1780,20,580});
     for (double X:{-3020.,-2420.,-1820.})
@@ -96,7 +106,6 @@ void FWorkshop::BuildServiceWing()
             Lab::Box(*this,{Mid,Y,432},{204,7,5},{},TEXT("/Game/Factory/M_Filament"));
         Light({Mid,3500,382},610,14.f,X<-2700?FLinearColor(.97f,.61f,.31f):FLinearColor(.42f,.72f,.81f));
     }
-    for (double Y:{3300.,3900.,4300.}) Lab::Mesh(*this,Wall,{-3330,Y,0},{},{1,Y>4200?1./3.:1.,1});
     for (double X:{-3230.,-2520.,-1690.})
         Lab::Mesh(*this,TEXT("/Game/Kits/ServiceAccess/Column600"),{X,3050,0},{});
     // Put the light in front of the work, including the worker's hands.

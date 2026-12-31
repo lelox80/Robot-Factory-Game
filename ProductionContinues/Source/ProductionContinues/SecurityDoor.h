@@ -33,12 +33,13 @@ private:
     ACameraActor* Scope=nullptr;
     FLabParts Frame, Skin, Lever, Rails, Cupboard, Tear[4];
     bool TallCabinet=false;
+    double ParkingSide=1.;
     void SelectBarricade(bool Tall);
     FVector CabinetBase(double Fraction) const;
     bool AimingAtCabinet() const;
     FString ShoulderMove(double Dt);
     void PoseShoulder();
-    double PushSide() const { return FirstSlide>.5 ? 1. : -1.; }
+    double PushSide() const { return FirstSlide>.5 ? ParkingSide : -ParkingSide; }
     TSharedPtr<SWidget> Mask;
     bool Grabbing=false, Looking=false, Rolling=false, Braced=false, Ruined=false;
     bool Mouse=false, Tapped=false, Sent=false;

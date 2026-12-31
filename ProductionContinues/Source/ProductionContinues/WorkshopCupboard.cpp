@@ -7,6 +7,7 @@
 void FSecurityDoor::SelectBarricade(bool Tall)
 {
     TallCabinet=Tall;
+    ParkingSide=1.;
     Cupboard.Show(Tall);
     Cabinet->SetActorHiddenInGame(Tall);
     Rails.Show(!Tall);
@@ -17,14 +18,14 @@ void FSecurityDoor::SelectBarricade(bool Tall)
 FVector FSecurityDoor::CabinetBase(double Fraction) const
 {
     // Leave the latch, keyway and a strip of the painted leaf visible on the right.
-    return Origin+FVector(FMath::Lerp(159.,-24.,Factory::Smooth(Fraction)),62.,0.);
+    return Origin+FVector(FMath::Lerp(159.*ParkingSide,-24.,Factory::Smooth(Fraction)),62.,0.);
 }
 
 bool FSecurityDoor::AimingAtCabinet() const
 {
     if (G->Eye.Y<=Origin.Y) return false;
     FHitResult Hit;
-    return G->World->LineTraceSingleByChannel(Hit,G->Eye,G->Eye+G->Forward*195.,ECC_Visibility,
+    return G->World->LineTraceSingleByChannel(Hit,G->Eye,G->Eye+G->Forward*242.,ECC_Visibility,
         FCollisionQueryParams(SCENE_QUERY_STAT(ShoulderCabinet),false,G->Pawn)) && Hit.GetActor()==Cart;
 }
 

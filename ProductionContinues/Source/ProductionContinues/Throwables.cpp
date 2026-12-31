@@ -64,6 +64,16 @@ void FFieldInteractions::Preview(const TArray<FVector> &Points)
         Segments[i]->SetActorHiddenInGame(true);
     Visible = Count;
 }
+void FFieldInteractions::ReturnHeldItem()
+{
+    if (!bHeld || !Throwables.IsValidIndex(Item)) return;
+    const auto& Object=Throwables[Item];
+    G->Part(Object.Name)->SetActorTransform(Object.Home);
+    G->Hide(Object.Name,false);
+    Preview({});
+    bHeld=false;
+    Item=INDEX_NONE;
+}
 void FFieldInteractions::Reset(bool RestoreKits)
 {
     if (RestoreKits)

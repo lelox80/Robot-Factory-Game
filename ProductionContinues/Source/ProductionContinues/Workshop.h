@@ -7,6 +7,11 @@
 #include "SecurityDoor.h"
 #include "MemoryBench.h"
 #include "ServiceDuct.h"
+#include "OpeningLamp.h"
+#include "FloodHall.h"
+#include "WorkshopSwim.h"
+#include "SwimPose.h"
+#include "FloodSense.h"
 
 class FWorkshop final : public FFactoryGame
 {
@@ -21,7 +26,7 @@ class FWorkshop final : public FFactoryGame
     FString MenuValue(FName Command) const override { return Worker.Value(Command); }
     bool HasDied() const override
     {
-        return Death >= 0;
+        return Death >= 0 || Swim.Drowned();
     }
     bool CanOpenMenu() const override
     {
@@ -44,6 +49,12 @@ class FWorkshop final : public FFactoryGame
     FString AccessCaption;
     bool AtFixture=false;
     void ResetAccess();
+    FFloodHall Flood;
+    FWorkshopSwim Swim;
+    FSwimPose SwimPose;
+    FFloodSense Sense;
+    double Blackout=0.;
+    FOpeningLamp Lamp;
     FWorkerMovement Worker;
     TMap<FName, UMaterialInterface *> Frames;
     FInspectionStation Station;
@@ -56,6 +67,7 @@ class FWorkshop final : public FFactoryGame
     void TestTerminal(int Step);
     void TestSystems(int Step);
     void TestAccess(int Step);
+    void TestDive(int Step);
 #endif
     FHideouts Hiding;
     bool bHasStation = false, bHasRobot = false;

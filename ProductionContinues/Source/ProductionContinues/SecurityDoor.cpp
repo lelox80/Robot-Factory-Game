@@ -233,7 +233,7 @@ void FSecurityDoor::Jump(bool Barricaded,bool Tall)
     else
     {
         G->Place(Origin+FVector(0,152,100),-90);
-        G->Player->SetControlRotation({-13,-90,0});
+        G->Player->SetControlRotation(Barricaded?FRotator(-13,-90,0):FRotator(-18,-64,0));
     }
     G->bOpen=false;
 }
@@ -435,37 +435,41 @@ FString FSecurityDoor::Tick(double Dt,bool Allow)
         return {};
     }
     if (Grabbing || Rolling) return Operate(Dt);
-    const bool OnCupboard=TallCabinet && AimingAtCabinet();
-    if (!OnCupboard && !InReach()) return {};
+    const bool OnCase=AimingAtCabinet();
+    if (!OnCase && !InReach()) return {};
     const FVector Local=G->Pawn->GetActorLocation()-Origin;
     const bool Inside=Local.Y>0;
     const bool Closed=Angle==0 && Goal==0;
     if (Slide!=Destination) return TallCabinet?TEXT("Moving cabinet"):TEXT("Moving cart");
-    if (TallCabinet && Closed && Inside)
+    if (OnCase && !Closed) return TEXT("Close the door first");
+    if (Closed && Inside)
     {
-        if (G->Hit(EKeys::B) || (OnCupboard && (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton))))
+        const bool UseCase=OnCase && (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton));
+        if (G->Hit(EKeys::B) || UseCase)
         {
             if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to push");
-            if (Braced && Damage>=3) BreakFree();
-            else BeginAction(true);
+            if (Braced && Damage>=3) { BreakFree(); return {}; }
+            if (TallCabinet && Braced)
+            {
+                const bool Left=G->Held.Contains(EKeys::A) || G->Held.Contains(EKeys::Left);
+                const bool Right=G->Held.Contains(EKeys::D) || G->Held.Contains(EKeys::Right);
+                ParkingSide=Left && !Right ? -1. : 1.;
+            }
+            BeginAction(true);
             return {};
         }
-        if (OnCupboard)
-            return Braced?TEXT("E or B  Shoulder aside"):TEXT("E or B  Barricade");
+        if (OnCase)
+        {
+            if (TallCabinet && Braced) return TEXT("A + B  Push left    D + B  Push right    E  Push");
+            return Braced ? TEXT("E / Click / B  Move aside") : TEXT("E / Click / B  Barricade");
+        }
     }
-    if (OnCupboard && !Closed) return TEXT("Close the door first");
     if (Closed && G->Held.Contains(EKeys::RightMouseButton))
     {
         Engage(true);
         return {};
     }
-    if (Closed && Inside && !TallCabinet && G->Hit(EKeys::B))
-    {
-        if (!G->Movement->IsMovingOnGround() || Local.Z<80.) return TEXT("Stand to move the cart");
-        if (Braced && Damage>=3) BreakFree();
-        else BeginAction(true);
-        return {};
-    }
+    if (Braced && TallCabinet && Inside) return TEXT("A + B  Push left    D + B  Push right    RMB  Peek");
     if (Braced) return Inside?TEXT("B  Clear   RMB  Peek"):TEXT("Blocked   RMB  Peek");
     if (G->Hit(EKeys::E) || G->Hit(EKeys::LeftMouseButton))
     {

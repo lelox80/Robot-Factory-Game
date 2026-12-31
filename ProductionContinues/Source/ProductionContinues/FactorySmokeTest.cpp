@@ -491,6 +491,7 @@ void FWorkshop::TestFrame(int Step)
 {
     if (Scenario=="Workshop")
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("DiveTest"))) return TestDive(Step);
         if (FParse::Param(FCommandLine::Get(),TEXT("DoorTest"))) return Access.Test(Step);
         if (FParse::Param(FCommandLine::Get(),TEXT("MemoryTest"))) return Memory.Test(Step);
         if (FParse::Param(FCommandLine::Get(),TEXT("DuctTest"))) return Duct.Test(Step);
@@ -744,9 +745,11 @@ void FWorkshop::TestFrame(int Step)
         Expect(Movement->IsFalling() && FMath::IsNearlyEqual(Pawn->GetActorLocation().Z,178.,4.), TEXT("80 cm single jump"));
     if (Step == 2840)
         Expect(Movement->IsMovingOnGround() && NoiseRadius >= 900, TEXT("audible landing"));
+    if (Step == 2834) Expect(Lamp.Ready() && Worker.Value("torch") == TEXT("Off"),
+                              TEXT("Workshop starts with the campaign flashlight off"));
     if (Step == 2835 || Step == 2839) Pressed.Add(EKeys::L);
-    if (Step == 2837) Expect(Worker.Value("torch") == TEXT("Off"),TEXT("flashlight off"));
-    if (Step == 2841) Expect(Worker.Value("torch") == TEXT("On"),TEXT("flashlight on"));
+    if (Step == 2837) Expect(Worker.Value("torch") == TEXT("On"),TEXT("flashlight on"));
+    if (Step == 2841) Expect(Worker.Value("torch") == TEXT("Off"),TEXT("flashlight off"));
     if (Step == 2842) Pressed.Add(EKeys::C);
     if (Step == 2846) Pressed.Add(EKeys::SpaceBar);
     if (Step == 2858)

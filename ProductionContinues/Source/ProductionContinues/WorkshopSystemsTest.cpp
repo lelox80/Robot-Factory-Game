@@ -2,6 +2,7 @@
 #include "FactoryStation.h"
 #include "Camera/CameraActor.h"
 #include "InputKeyEventArgs.h"
+#include "GameFramework/PlayerInput.h"
 #include "UnrealClient.h"
 
 #if !UE_BUILD_SHIPPING
@@ -35,6 +36,23 @@ void FWorkshop::TestSystems(int Step)
         Player->InputKey(FInputKeyEventArgs(nullptr,Device,Key,IE_Released,Stamp));
         Player->InputKey(FInputKeyEventArgs(nullptr,Device,EKeys::MouseWheelAxis,Up?1.f:-1.f,1.f/45,1,Stamp));
     };
+    // Exercise the actual controller path. Directly adding R to Pressed
+    // bypassed DebugExecBindings, which used to reload the entire world.
+    static FVector OperatorPosition;
+    if (Step==940 || Step==1133)
+    {
+        OperatorPosition=Pawn->GetActorLocation();
+        const auto Device=FInputDeviceId::CreateFromInternalId(0);
+        const auto Stamp=FPlatformTime::Cycles64();
+        Expect(Player->PlayerInput && !Player->PlayerInput->DebugExecBindings.ContainsByPredicate(
+            [](const FKeyBind& B){return B.Key==EKeys::R && B.Command.Contains(TEXT("RestartLevel"));}),
+            TEXT("No R debug binding may reload this world"));
+        Player->InputKey(FInputKeyEventArgs(nullptr,Device,EKeys::R,IE_Pressed,Stamp));
+        Player->InputKey(FInputKeyEventArgs(nullptr,Device,EKeys::R,IE_Released,Stamp));
+    }
+    if (Step==941 || Step==1134) Expect(Hit(EKeys::R),TEXT("Real controller R reaches the active station"));
+    if (Step==972 || Step==1135) Expect(Pawn->GetActorLocation().Equals(OperatorPosition,1.),
+        TEXT("R keeps the operator in place"));
     auto Left=[&](){ Pressed.Add(EKeys::LeftMouseButton); };
     auto Right=[&](){ Pressed.Add(EKeys::RightMouseButton); };
     auto Connect=[&](int J,int Slot,int Dest){
@@ -417,7 +435,6 @@ void FWorkshop::TestSystems(int Step)
     if (Step==941)
     {
         Expect(Bay.Holding() && Bay.Connected()==1,TEXT("Loose lead beside a patched lead"));
-        Pressed.Add(EKeys::R);
     }
     if (Step==946) Expect(!Bay.Holding() && Bay.Closing(),TEXT("Closing releases the loose plug"));
     if (Step==972)
@@ -476,7 +493,6 @@ void FWorkshop::TestSystems(int Step)
         ReleasePoint=Robot.Position;
         ReleaseFloor=Robot.Floor;
         ReleaseHeading=Robot.Heading;
-        Pressed.Add(EKeys::R);
     }
     if (Step==1135)
         Expect(!Remote.Active() && !Remote.HasExitHint() && Remote.Markers()==0 && !Robot.Controlled() && !Player->IsMoveInputIgnored() &&

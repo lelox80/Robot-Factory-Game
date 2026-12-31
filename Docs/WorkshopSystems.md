@@ -2,6 +2,8 @@
 
 The four machines sit against the south wall of the test hall. Start Workshop with `-RobotStart` to face the independent robot console or `-SystemsStart` for the oscilloscope. Walk between instruments in first person. The reticle targets the actual buttons, levers, knobs and plugs. Only remote operation changes your view. Use **E** or **left click** to operate hardware, and the **mouse wheel** for rotary controls.
 
+Press **R** to leave robot control or close the patch cabinet. The old Unreal debug binding for restarting the map on R has been removed. The operator stays at the console, the robot resumes local control from its current position and the bench retains its state. **F1 → Backspace** remains the explicit station reset.
+
 ## Play through
 
 1. **Surveillance.** Press **PREV** or **NEXT** on the keyboard below the curved CRT with **E** or **left click**. Both keys wrap between the two feeds, **01 BENCH** and **02 DOCK**. Only the pressed key moves. The independent [memory reader](WorkshopAccess.md) uses the same tube above a cartridge deck. The needle shows how close that camera is to raising an alarm. The lever cuts or restores power to the selected camera. On impact the camera sparks, falls and swings from its lead. Only a station reset repairs it. To try a physical hit, use F1 → Perception → Equip throwable (J), hold the right mouse button to aim and left click to throw. The exposure meter still works in peaceful mode. Detection alerts a hostile guard.

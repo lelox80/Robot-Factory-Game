@@ -1,4 +1,6 @@
-# THALOS One handover · 2026-12-30
+# THALOS One handover · 2026-12-31
+
+- **Flooded pump works** — Workshop playtest following 72bb8f9. [F1 → Tab](../WorkshopAccess.md) for two submerged passages, an air pocket and echo response. L operates the campaign lamp. Try R after a blackout and at both the robot console and the patch cabinet. The old engine restart shortcut is gone. Check both shoulder directions with A/D + B at F10, and aim at the cart with E or click at D. The shared fault cue is muted, including on guard capture. Director feedback pending. No campaign map changes.
 
 - **Service wing** — Workshop playtest on `feature/workshop-terminal` following 815dd48. [F1 → Service wing](../WorkshopAccess.md) has D for the security door and cart, F10 for the steel cabinet (B in both directions), A for a guard breach, S for the broken unit and its separate card reader, W for the connected vents. F1 → Backspace resets these and the Systems benches. Tap E or left click for a full swing. Hold and walk with W/S for a controlled swing. Test both hands on the cabinet, Shift to hurry while crawling, and the stacked CRTs at F1 → Insert and S. Director review pending. No changes to the campaign.
 

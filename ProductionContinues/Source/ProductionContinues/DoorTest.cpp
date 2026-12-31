@@ -316,6 +316,49 @@ void FSecurityDoor::Test(int Step)
     {
         G->Expect(TallCabinet && Released() && !Barred() && Angle< -88 && !Crosses(),
             TEXT("Tap the lever after a full shoulder push and walk through"));
+        Jump(true,true);
+    }
+    HoldKey(EKeys::A,2241,2241);
+    HoldKey(EKeys::B,2241,2241);
+    if (Step==2372)
+    {
+        G->Expect(ParkingSide<0 && CabinetContact(-1.) && Slide>0 && Slide<1.,
+            TEXT("A and B start a leftward shoulder push"));
+        Shot(TEXT("SlideLeft"));
+    }
+    if (Step==2490)
+    {
+        G->Expect(Released() && !Barred() && Cart->GetActorLocation().X<Origin.X-150 && InReach(),
+            TEXT("Cabinet parked left leaves the door and operator clear"));
+        Shot(TEXT("LeftPark"),true);
+    }
+    HoldKey(EKeys::B,2495,2495);
+    if (Step==2623) G->Expect(CabinetContact(1.),TEXT("Opposite shoulder replaces from left"));
+    if (Step==2770)
+    {
+        G->Expect(Barred() && Released() && Cart->GetActorLocation().Equals(CabinetBase(1)+FVector(0,0,93),1.),
+            TEXT("Left return seats the cabinet at the same stop"));
+        Jump();
+    }
+    auto AimCart=[&](){ G->Player->SetControlRotation((Cart->GetActorLocation()-G->Eye).Rotation()); };
+    if (Step==2779) AimCart();
+    if (Step==2785)
+    {
+        G->Expect(AimingAtCabinet() && !TallCabinet,TEXT("Look at the parked tool cart beside the door"));
+        Shot(TEXT("CartUse"),true);
+    }
+    HoldKey(EKeys::E,2787,2787);
+    if (Step==2850) G->Expect(Rolling && Hands.Contacts==2,TEXT("E on the cart starts a two-hand push"));
+    if (Step==2914)
+    {
+        G->Expect(Released() && Barred(),TEXT("Cart is engaged without using B"));
+        AimCart();
+    }
+    HoldKey(EKeys::LeftMouseButton,2920,2920);
+    if (Step==3060)
+    {
+        G->Expect(Released() && !Barred() && Slide==0 && InReach(),
+            TEXT("Left-click on the cart removes it and returns to the lock"));
         G->FinishTest();
     }
 }

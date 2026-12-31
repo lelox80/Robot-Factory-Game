@@ -2,6 +2,7 @@
 #include "FactoryStation.h"
 #include "Arrival.h"
 #include "Workshop.h"
+#include "GameFramework/PlayerInput.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/LightComponent.h"
@@ -128,6 +129,14 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
     if (!Camera || !Movement || (!bStationsOnly && !Camera->GetAttachParent()))
         return false;
     Scenario = Map;
+#if !UE_BUILD_SHIPPING
+    // Older development builds could persist this debug shortcut in local
+    // input settings. R belongs to the active station or the death screen.
+    if (Player->PlayerInput)
+        Player->PlayerInput->DebugExecBindings.RemoveAll([](const FKeyBind& B){
+            return B.Key==EKeys::R && B.Command.Equals(TEXT("RestartLevel"),ESearchCase::IgnoreCase);
+        });
+#endif
     if (bStationsOnly)
     {
         LoadSounds(TEXT("Arrival"), {"Relay"});
@@ -187,7 +196,8 @@ bool FFactoryGame::Start(APlayerController *Controller, ACharacter *Character, c
             Action("labRemote");
         if (Scenario=="Workshop")
         {
-            if (FParse::Param(FCommandLine::Get(),TEXT("CabinetStart"))) Action("serviceCabinet");
+            if (FParse::Param(FCommandLine::Get(),TEXT("FloodStart"))) Action("serviceFlood");
+            else if (FParse::Param(FCommandLine::Get(),TEXT("CabinetStart"))) Action("serviceCabinet");
             else if (FParse::Param(FCommandLine::Get(),TEXT("DoorStart"))) Action("serviceDoor");
             if (FParse::Param(FCommandLine::Get(),TEXT("MemoryStart"))) Action("serviceCard");
             if (FParse::Param(FCommandLine::Get(),TEXT("DuctStart"))) Action("serviceVent");
@@ -227,7 +237,9 @@ void FFactoryGame::LoadSounds(const FString &Folder, std::initializer_list<FName
 }
 void FFactoryGame::Sound(FName Name, float Volume, float Pitch)
 {
-    UGameplayStatics::PlaySound2D(World, Sounds.FindRef(Name), Volume, Pitch);
+    // Failures still use each device's lamps and mechanical feedback.
+    if (Name==TEXT("Fault")) return;
+    if (auto* Clip=Sounds.FindRef(Name)) UGameplayStatics::PlaySound2D(World, Clip, Volume, Pitch);
 }
 void FFactoryGame::SetLens(int Mode)
 {
@@ -304,7 +316,7 @@ void FFactoryGame::Update(double Dt)
             Pressed.Add(Key);
     };
     for (const FKey &Key : {EKeys::E, EKeys::R, EKeys::F1, EKeys::F2, EKeys::C, EKeys::LeftShift,
-                            EKeys::W, EKeys::A, EKeys::S, EKeys::D,
+                            EKeys::W, EKeys::A, EKeys::S, EKeys::D, EKeys::B, EKeys::LeftControl, EKeys::RightControl,
                             EKeys::RightShift, EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::SpaceBar,
                             EKeys::Enter, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right})
         Read(Key);

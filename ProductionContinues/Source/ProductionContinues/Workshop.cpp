@@ -5,6 +5,7 @@
 using namespace Factory;
 FWorkshop::~FWorkshop()
 {
+    Sense.Shutdown();
     RestoreWing();
     Systems.HideHelp();
     Systems.Remote.Disconnect(true);
@@ -108,8 +109,12 @@ bool FWorkshop::Setup()
     }
     if (Original)
     {
+        Lamp.Setup(*this);
         Systems.Setup(*this,Robot);
         BuildServiceWing();
+        Flood.Setup(*this);
+        Swim.Setup(*this);
+        Sense.Setup(*this);
         if (!Access.Setup(*this)) return false;
         Robot.Passage=&Access;
         Duct.Setup(*this);
@@ -120,6 +125,7 @@ bool FWorkshop::Setup()
         Rows.Add({TEXT("Systems"), EKeys::C, TEXT("Power cabinet (signal ready)"), "labPatch"});
         Rows.Add({TEXT("Systems"), EKeys::Home, TEXT("Robot control"), "labRemote"});
         Rows.Add({TEXT("Systems"), EKeys::BackSpace, TEXT("Reset all stations"), "labReset"});
+        Rows.Add({TEXT("Service wing"), EKeys::Tab, TEXT("Flooded pump works"), "serviceFlood"});
         Rows.Add({TEXT("Service wing"), EKeys::D, TEXT("Security door"), "serviceDoor"});
         Rows.Add({TEXT("Service wing"), EKeys::F10, TEXT("Steel cabinet barricade"), "serviceCabinet"});
         Rows.Add({TEXT("Service wing"), EKeys::A, TEXT("Barricade and breach drill"), "serviceAttack"});
@@ -143,6 +149,14 @@ void FWorkshop::ResetRange()
 }
 void FWorkshop::Action(FName Command)
 {
+    if (Swim.Active() && (Command.ToString().StartsWith(TEXT("service")) || Command.ToString().StartsWith(TEXT("Start")) ||
+        Command.ToString().StartsWith(TEXT("lab")) || Command=="lineDesk" || Command=="desk" ||
+        Command=="hall" || Command=="locker" || Command=="restart"))
+    {
+        Swim.Reset();
+        Sense.Reset();
+        Blackout=0.;
+    }
     if (Systems.Ready() && (Command.ToString().StartsWith(TEXT("lab")) || Command.ToString().StartsWith(TEXT("service"))))
     {
         if (Hiding.bHidden) Hiding.Leave();
@@ -157,7 +171,16 @@ void FWorkshop::Action(FName Command)
         {
             Systems.Remote.Disconnect();
             bOpen=false;
-            if (Command=="serviceVent") Duct.Jump();
+            if (Command=="serviceFlood")
+            {
+                Swim.Reset();
+                Sense.Reset();
+                Blackout=0.;
+                Lamp.Reset();
+                Place({-3580,3555,100},180);
+                Player->SetControlRotation({-13,180,0});
+            }
+            else if (Command=="serviceVent") Duct.Jump();
             else if (Command=="serviceCard") Memory.Jump();
             else
             {
@@ -309,12 +332,27 @@ bool FWorkshop::Workshop(double Dt)
     AtFixture=false;
     if (Systems.Ready())
     {
-        const bool Available=!Linked && !Concealed && !bOpen && !bMenuInput && !Worker.Rig.Third &&
+        const bool Available=!Swim.Active() && !Linked && !Concealed && !bOpen && !bMenuInput && !Worker.Rig.Third &&
             !Field.Busy() && !Worker.Rig.Traverse.Active() && DrillTime<0;
         AccessCaption=Access.Tick(Dt,Available && !Duct.Busy() && !Memory.Busy());
         const FString Tool=Duct.Tick(Dt,Available && !Access.Busy() && !Memory.Busy());
         if (!Tool.IsEmpty()) AccessCaption=Tool;
         AtFixture=Access.Busy() || Memory.Busy() || Duct.Busy();
+    }
+    if (Systems.Ready() && Swim.Tick(Dt,!Linked && !Concealed && !bOpen && !AtFixture &&
+                                     !Worker.Rig.Traverse.Active() && !bMenuInput))
+    {
+        if (Swim.Drowned())
+        {
+            Blackout+=Dt;
+            if (Blackout>=1. && Hit(EKeys::R)) Action("serviceFlood");
+        }
+        else Worker.Update(Dt,true,false);
+        if (bHasRobot) Robot.Update(Dt,false,true);
+        if (Field.bHeld) Field.ReturnHeldItem();
+        else if (Field.Busy()) Field.Update(Dt);
+        Prompt({});
+        return true;
     }
     Locomotion(Dt,Linked || Concealed || Worker.Rig.Traverse.Active() || Access.Busy() || Memory.Busy());
     if (!Linked) Worker.Update(Dt,Concealed || AtFixture,DrillTime>=0);
@@ -352,7 +390,7 @@ bool FWorkshop::Workshop(double Dt)
         Player->SetIgnoreLookInput(true);
         Movement->StopMovementImmediately();
         Prompt({});
-        Sound("Fault", .78f);
+        // No alarm sting on capture.
         DeathScreen(Dt);
         return true;
     }
@@ -392,11 +430,29 @@ void FWorkshop::Play(double Dt)
         const FString Note=Memory.Tick(Dt,CanUse || Memory.Busy());
         if (!Note.IsEmpty()) AccessCaption=Note;
         Access.PoseHands();
+        if (Swim.Active() && !HasDied())
+        {
+            const double X=Pawn->GetActorLocation().X;
+            const bool AtBank=FFloodHall::StartX-X<95. || X-FFloodHall::EndX<95.;
+            if (Swim.Under()) AccessCaption=TEXT("Space  Rise     RMB  Echo     Shift  Fast");
+            else if (AtBank) AccessCaption=TEXT("C  Dive     Space  Climb out     Shift  Fast");
+            else AccessCaption=TEXT("C  Dive     Shift  Fast     L  Flashlight");
+        }
+        else if (Pawn->GetActorLocation().X<-3350 && Pawn->GetActorLocation().X>-3750)
+            AccessCaption=TEXT("C  Dive     Space  Rise     L  Flashlight");
         AccessHint((HasDied() || bOpen) ? FString() : AccessCaption);
     }
     Systems.Tick(Dt,CanUse && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied(),&Robot);
     Stations.Update(Dt,CanUse && !Systems.Remote.Active() && Movement->IsMovingOnGround(),Hiding.bHidden || HasDied());
-    Hide("Aim", Blocked || Memory.Busy() || Worker.Rig.Third || Systems.Remote.Active() || Stations.Driving());
+    const bool Sight=!Blocked && !Memory.Busy() && !Worker.Rig.Third && !Systems.Remote.Active() && !Stations.Driving();
+    if (Systems.Ready())
+    {
+        Lamp.Tick(Dt);
+        SwimPose.Animate(*this,Dt,Swim.Active() && !Swim.Drowned(),Swim.Under(),Swim.Speed(),Swim.Fast());
+        Flood.Tick(Time,Swim.Under());
+        Sense.Tick(Dt,Swim,(Sight || Swim.Active()) && !HasDied() && !bOpen,Blackout);
+    }
+    Hide("Aim", Systems.Ready() || !Sight);
     UpdateTerminals(Dt,CanUse && !Systems.Remote.Active() && !Stations.Driving());
     if (bHasStation) Station.Update(Dt, Blocked || Field.Busy());
 }
